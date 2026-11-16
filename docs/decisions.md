@@ -181,7 +181,7 @@ Source: a review of `a602f00` by a separate session. Two must-fix items, decisio
 
 ## v0.2: Hermes provider + extraction
 
-### D-027: How extraction reaches the owner's model under Hermes (§9.2 option 1 report) · v0.2 · **open: owner decision needed**
+### D-027: How extraction reaches the owner's model under Hermes (§9.2 option 1 report) · v0.2 · **decided: (a) with the (c) fallback, plus guard rails (D-034, D-035)**
 - **Question:** Extraction should use the model the owner already has in Hermes (GPT-6.1 Terra through a ChatGPT/Codex subscription login, with no API key) rather than a separate key.
 - **Findings** (Hermes `main`, 2026-11-16; full notes in the private v0.2 handoff):
   - Hermes has a **public, documented** plugin LLM facade, `agent.plugin_llm.PluginLlm`. Normal plugins get it as `ctx.llm`. `complete_structured(instructions=, input=, json_schema=/json_mode=, timeout=, task=...)` runs "against whatever provider and model the user is currently using". It never exposes tokens, and it works with the Codex OAuth login through the main route.
@@ -197,7 +197,8 @@ Source: a review of `a602f00` by a separate session. Two must-fix items, decisio
   - **(c)** Option 3 only: any OpenAI-compatible endpoint (an API key, or Ollama on the mini PC). Fully supported, but the owner has no API key, and a local model competes with the HA VM for 2 cores (background-only, so latency isn't the issue; RAM is).
   - **(d)** Ask Nous to expose `ctx.llm` to memory providers (an issue or PR upstream), and use (a) or (c) until then.
 - **Recommendation:** (a) behind `llm_mode = "hermes"`, with (c) always available. Before relying on it, the owner verifies on the real install that `hermes plugins validate` is clean and that one extraction succeeds under the Codex login. In parallel, file (d) upstream.
-- **Status:** not built. Everything else in v0.2 is built against the `LLMClient` protocol and tested with `FakeLLM`, so the Hermes client is one small class once a direction is chosen.
+- **Decision (owner, after review):** (a), with (c) as the fallback and the reviewer's guard rails: a startup self-test, an hourly cap, the Hermes version pinned in docs/hermes.md, and `hearth doctor` reporting `PluginLlm`. (d) is drafted for the owner to file upstream; it isn't filed. Built in D-035.
+- **Status before the decision:** not built. Everything else in v0.2 is built against the `LLMClient` protocol and tested with `FakeLLM`, so the Hermes client is one small class once a direction is chosen.
 
 ### D-028: Hermes adapter follows Hermes's real ABC, not the spec's table · v0.2 · [VERIFY] items resolved
 - **Entry point:** group `hermes_agent.memory_providers`, name `hearth` → `hearthmem.adapters.hermes:register`, which calls `ctx.register_memory_provider(HearthProvider())` with a new instance per call. Verified in Hermes `plugins/memory/__init__.py`. Discovery precedence is bundled, then `$HERMES_HOME/plugins`, then project, then entry points.
@@ -228,10 +229,59 @@ Source: a review of `a602f00` by a separate session. Two must-fix items, decisio
 ### D-031: Write-path design details · v0.2 · accepted
 - **`observe_turn`** writes both turns in **one** short transaction (`store.add_turn`): the user turn is pending, and the assistant turn is stored as already processed, because it's context and never a source. Then it queues extraction. The sync cost is that insert plus a queue put. A test checks that `observe_turn` returns while a 2 s fake LLM call is still running in the background; the assertion is < 250 ms, not the spec's 10 ms, because wall-clock assertions flaked under load (D-025).
 - **Scrub before anything else:** turns that are mostly secret are skipped, and candidates whose text contains a redacted secret are dropped. Generic labels like "code"/"token" are redacted only when the value contains a digit ("the code is ready" is untouched).
-- **Gate:** spec defaults (< 4 words, HA-intent and chit-chat regexes, needs a first-person word or a proper noun or known entity). It's configurable via `gate_min_words` / `gate_patterns`. Known miss: two-word facts like "I'm vegetarian" are skipped at the default 4, and the owner can lower it.
+- **Gate:** *(superseded by D-032)* spec defaults (< 4 words, HA-intent and chit-chat regexes, needs a first-person word or a proper noun or known entity). It's configurable via `gate_min_words` / `gate_patterns`. Known miss: two-word facts like "I'm vegetarian" are skipped at the default 4, and the owner can lower it.
 - **Decision step:** skipped (everything ADDs) when no candidate has a similar existing fact. "Similar" means same subject and current, from the top FTS and vector hits, at most 5 per candidate. Invalid actions, unknown `new_index` values and `target_id`s not among that candidate's listed facts are dropped with a log line. A candidate the model ignored that *had* similar facts is left alone rather than guessed. DELETE retracts without adding the "no longer" fact.
 - **Failures:** an `LLMError` (transport, HTTP, or invalid JSON after one retry with the validation error appended) leaves the episode pending. `engine.extract_pending()` re-queues it; the Hermes adapter does this at `initialize`, and `hearth extract` does it from the CLI. The writer thread never dies.
 - **Core profile (§10.4):** deterministic, with no LLM. Current user facts of kind instruction, then preference, then attribute, each ordered by recall count, about 300 tokens. Rebuilt after any extraction that touches them, after `remember` of such a fact, and after `forget`.
 - **`remember` with an LLM configured** goes through the same compare/decide/commit code (`Extractor.commit_candidates`), so it can return `updated`/`retracted`/`exists`, as §11.2 asks of `memory_remember`. `decide=False` forces a plain ADD; the Hermes built-in-memory mirror and `import-hermes` use that.
 - **Forget** also redacts the paired assistant turn (`user_id + 1`, same session), closing D-009's open item.
 - **`llm.py`:** `OpenAICompatClient` uses JSON mode and `temperature=0`. It drops `response_format` once if the server rejects it, tolerates ```json fences, and uses no SDK retries, only the single validation retry. `httpx` was already a core dependency.
+
+---
+
+## v0.2 review round
+
+Source: the v0.2 review (two must-fix items, D-027 decided, four should-fix items). The reviewer also did the first Linux run of v0.2 (3.11.18 and 3.12, 246 passed), which closes that gap from the handoff.
+
+### D-032: The extraction gate runs on normalized text, with whole-utterance chit-chat · review must-fix 1 · accepted (supersedes D-031's gate bullet)
+- **Bug:** the gate saw raw text, and its chit-chat patterns were *prefix* matches (`^(hey|hi|okay|…)\b`). Its device patterns `^set (the|a|an)` and `^play` were broad and ran before the first-person check. So "Hey Jarvis, my brother just moved to Denver", "Hi, I just adopted a cat named Miso", "Okay so my sister is visiting" and "Set the record straight, I don't play cello anymore" were all skipped before the LLM saw them. The scripted test didn't catch it because none of its turns started with a greeting.
+- **Fix:**
+  - `hearthmem.text.WakePhrases` is one normalizer shared by recall and the gate. It strips a leading wake phrase and knows the wake words, so a vocative "Jarvis" is never treated as a name. The LLM gets the normalized turn too.
+  - Chit-chat patterns must match the **whole** utterance.
+  - Device patterns are prefix matches narrowed to device verbs and objects. `set … (timer|alarm|reminder)` and `set X to Y` are skipped, and `play/shuffle … (music|playlist|jazz|…)` is skipped, but "set the record straight, I …" and "play it cool, my …" are not. "Turn off my bedroom lights" and "play my workout playlist" still skip.
+  - Request prefixes ("tell / remind / find / give … me") aren't first-person statements. "Tell me a joke" skips; "remind me to call my mom on Sunday" still extracts because of "my".
+  - A proper noun alone passes only in a **statement**: not a question (wh-/auxiliary start or a "?"), and not the wake word. "What's the capital of Australia" skips; "Sam got a new job at Google" extracts.
+  - Contractions count as two words. `gate_min_words` drops from 4 to 3, so "I'm vegetarian" (I am vegetarian) is extracted. That closes D-031's known miss.
+- **Labeled set:** `tests/data/gate_eval.jsonl` has 46 turns: the reviewer's table, wake-phrase and greeting variants, device commands with and without "my", requests, and general questions. I wrote the labels before changing any pattern. A fast test requires **zero misses** on the 22 extract rows and **at most one** false extract on the 24 skip rows. Measured: **0 and 0**.
+- **Caveat:** the same author wrote both the set and the patterns. The owner's real turns (in a local file, like D-030) are the real check.
+
+### D-033: One embedder per process and one engine per DB file under Hermes · review must-fix 2 · accepted (deviation from §15's "no global mutable state")
+- **Problem:** Hermes builds a new provider object every time it loads one (`load_memory_provider` doesn't cache), and how often that happens per process isn't documented. Each `initialize()` built a full engine with its own ONNX model (about 1.4 s cold load and about 100 MB on the mini PC), its own writer thread and its own NumPy index. A second `initialize()` on the same instance leaked the first engine.
+- **Fix:**
+  - `embed.shared_embedder` is a process-wide cache keyed by `(model, dim, threads)`. The model holds no user or profile state, so sharing it is safe. The cache dir is deliberately *not* in the key: each Hermes profile has its own (`<hermes_home>/hearth/models`), but it's the same model; the first engine's dir is used.
+  - The adapter has a reference-counted engine registry keyed by the resolved DB path. The path is `<hermes_home>/hearth/memory.db`, so it already encodes the profile: profiles never share an engine, while repeated provider instances for one profile do. `shutdown()` closes the engine when the last reference goes.
+  - `initialize()` is idempotent for the same home and releases the old engine when re-pointed at another.
+  - The "hearth ready" log line includes the PID, a provider instance counter, the refcount and the number of open engines. **Owner:** check the Hermes log after a few voice requests to see how often `initialize` actually runs.
+- **Why it's acceptable global state:** neither cache holds profile-specific data. The engine registry is keyed *by* the profile's path, which keeps Hermes's multi-profile rule.
+
+### D-034: Hourly cap on extraction calls; extraction is idempotent per episode · review guard rail · accepted
+- `max_extractions_per_hour` (default 60, 0 = off) is a sliding one-hour window counted at the LLM extraction call. Gated turns don't count. Over the cap, a turn stays **pending**, a warning is logged once per window, and the backlog is swept on the next turn once the window has room. It never exceeds the cap; a long backlog drains window by window, and a test covers that. Direct writes (`remember`, MCP) aren't capped.
+- `Extractor.process` skips episodes that are no longer pending (`Episode.extracted` is now loaded), so backlog sweeps and `extract_pending` can't extract a turn twice.
+
+### D-035: Extraction through the user's Hermes model (`llm_mode = "hermes"`), with self-test and fallback · review decision on D-027 · accepted
+- **Client** (`adapters/hermes/plugin_llm.py`): builds `PluginLlm(plugin_id="hearth")` and calls `complete_structured(instructions=, input=[{"type": "text", "text": …}], json_schema=<dict>, schema_name=, timeout=, task=, purpose="hearth memory extraction")`. It uses `.parsed` when the reply was JSON and `.text` otherwise, and retries once with the error appended. Errors map as follows: `PermissionError` (Hermes's `PluginLlmTrustError`) → `LLMUnavailableError` (permanent); `ValueError` (schema mismatch) → retry once; `RuntimeError`/`TimeoutError`/`OSError` (provider) → `LLMError` (transient: the turn stays pending). All verified against Hermes `main`, 2026-11-16 (v0.23.1 latest stable).
+- **Task routing:** `register(ctx)` calls `ctx.register_auxiliary_task("hearth_extraction", …)`. The memory-provider ctx forwards `register_*` calls and returns None if Hermes refused. When it's accepted, extraction passes `task="hearth_extraction"`, so the owner can route it to a cheaper model under `auxiliary.hearth_extraction` in config.yaml; otherwise it uses the main model.
+- **Default:** under the adapter, `llm_mode` defaults to `"hermes"` unless `hearth.json` or `HEARTH_LLM_MODE` sets it. The global `Config` default stays `openai_compat`.
+- **Self-test:** this is the writer's first job, before any extraction: one tiny call, logged once.
+  - If a task-routed call is denied, it retries on the main model, since the task registration might not have reached Hermes.
+  - If it still fails, the engine switches to the (c) endpoint if `llm_base_url` + `llm_model` are configured, and re-queues pending turns.
+  - Otherwise extraction is **off** for the process, with one warning saying how to fix it. Turns are still logged and drain once it's fixed.
+- **Old Hermes** (no `agent.plugin_llm`): goes straight to (c) or off, with one warning.
+- `engine.set_llm()` swaps the LLM. Writer jobs read the current extractor when they *run*, so turns queued before a fallback use the fallback.
+- `hearth doctor` reports whether `agent.plugin_llm.PluginLlm` is importable.
+- **Not verified live:** a real call through the owner's Codex login, whether `hearth` is the trust key Hermes uses for a memory provider's `PluginLlm`, and whether background threads see the live main runtime or fall back to config.yaml's `model.*`. The self-test log line at startup answers the first two on the real install.
+
+### D-036: Smaller review fixes · accepted
+- **Entities only on write:** extraction resolves subjects without creating them, and an entity is created only when a fact is written (ADD/UPDATE). Before, a batch whose decision call failed left new entities behind, which then fed the gate's known-entity check. A regression test fails on the old code.
+- **Turn pairing:** "assistant = user + 1" is commented where it's relied on, and pinned by a test with concurrent writers on two store instances.
+- **Unmatched removals:** when Hermes removes a built-in memory entry that matches no stored fact exactly, an INFO line says so (length only, never the text).

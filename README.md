@@ -2,7 +2,7 @@
 
 > Local-first memory engine for voice assistants. **Memory that stays home.**
 
-**Status: alpha (v0.2 in progress).** The storage core, hybrid recall, CLI, MCP server, background fact extraction and the Hermes Agent provider work and are tested. Extraction currently needs an OpenAI-compatible endpoint; using Hermes's own model is pending a decision. Expect breaking changes until v1.0.
+**Status: alpha (v0.2).** The storage core, hybrid recall, CLI, MCP server, background fact extraction and the Hermes Agent provider work and are tested. Under Hermes, extraction uses your own Hermes model, with any OpenAI-compatible endpoint as a fallback. Expect breaking changes until v1.0.
 
 Hearth gives an assistant long-term memory about its user. Everything lives in one local SQLite file, there's no server to run, and nothing leaves the machine. It's built for voice, where every extra second hurts. Recall runs inline *before* the model call: keyword search (SQLite FTS5) and vector search (an in-memory NumPy index by default, or sqlite-vec) gather candidates, which are ranked by semantic similarity, filtered by a relevance floor, and turned into a short block of facts for the prompt. Everything runs on the CPU with a small ONNX embedding model (`BAAI/bge-small-en-v1.5` via fastembed). It needs no GPU and no torch.
 
@@ -110,7 +110,7 @@ The set is small, so treat these as a regression floor, not a benchmark. bge-sma
 
 Settings load in this order, later wins: defaults, then `<data_dir>/hearth.toml`, then `HEARTH_*` environment variables. Common keys: `top_k` (5), `candidate_k` (20), `max_tokens` (400), `wake_phrases` (`["hey jarvis", "jarvis"]`), `embed_threads` (2), `vector_backend` (`numpy`, the default; `sqlite-vec`; or `auto`, which uses sqlite-vec when it loads), `embedding_model`. Recall tuning: `prefetch_gate` (`personal` | `always`), `fusion` (`score` | `rrf`), `fusion_alpha` (1.0), `min_cos` (0.45), `min_cos_keyword` (0.0), `max_cos_drop` (0, off), `recency_boost` (0.1), `recency_half_life_days` (30). After changing the model, run `hearth reindex`, then re-tune with `bench/recall_eval.py`. To add your own real queries to the eval, put them in `tests/data/recall_eval.local.jsonl` (same format, gitignored), and the script merges them in.
 
-Extraction: `llm_mode` (`openai_compat`), `llm_base_url`, `llm_model`, `llm_api_key` (better as the env var `HEARTH_LLM_API_KEY`), `llm_timeout_s` (30), `gate_min_words` (4), `gate_patterns` (regexes for device commands and small talk that never reach the LLM). Without an endpoint, turns are still logged, and `hearth extract` processes them later.
+Extraction: `llm_mode` (`openai_compat`; `hermes`, the default under Hermes), `llm_base_url`, `llm_model`, `llm_api_key` (better as the env var `HEARTH_LLM_API_KEY`), `llm_timeout_s` (30), `max_extractions_per_hour` (60), `gate_min_words` (3; contractions count as two words), `gate_patterns` (regexes for device commands and small talk that never reach the LLM). Without an endpoint, turns are still logged, and `hearth extract` processes them later.
 
 ## Development
 
@@ -124,7 +124,7 @@ ruff check . && ruff format --check . && mypy src
 
 ## Roadmap
 
-- **v0.2 (in progress):** Hermes Agent memory provider, async LLM fact extraction (ADD / UPDATE / DELETE / NONE), secret scrubbing, core profile, personal-query prefetch gate. Remaining: extraction through Hermes's own model.
+- **v0.2:** Hermes Agent memory provider, async LLM fact extraction (ADD / UPDATE / DELETE / NONE) through your Hermes model or any OpenAI-compatible endpoint, secret scrubbing, core profile, personal-query prefetch gate.
 - **v0.3:** entity graph hops in recall, nightly consolidation, local web inspector.
 - **v0.4:** LongMemEval and LoCoMo benchmarks against baselines, optional Neo4j backend.
 

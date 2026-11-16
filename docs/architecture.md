@@ -37,9 +37,10 @@ How the pieces fit together today. The original target design lives in a private
 | `engine.py` | `HearthEngine`: the public API. Wires the store, embedder, retriever, writer and (optional) LLM; owns the core profile | everything above |
 | `llm.py` | `LLMClient` protocol, `OpenAICompatClient`, `llm_from_config` | httpx |
 | `scrub.py` | Secret redaction before any LLM call | — |
+| `text.py` | `WakePhrases`: the one utterance normalizer shared by recall and the write gate | — |
 | `extract.py` | Write gate, extraction and decision prompts, pydantic schemas, `Extractor` pipeline | engine, store, LLM |
 | `tools.py` | The memory tools (schemas + one implementation) shared by MCP and Hermes | engine |
-| `adapters/hermes/` | `HearthProvider` (Hermes `MemoryProvider`), `register(ctx)`, `plugin.yaml` | engine, tools |
+| `adapters/hermes/` | `HearthProvider` (Hermes `MemoryProvider`), engine registry, `register(ctx)`, `plugin.yaml`; `plugin_llm.py`: `HermesPluginLLM` | engine, tools, Hermes `PluginLlm` |
 | `adapters/mcp_server.py` | `MCPServer` (MCP SDK v2): thin wrappers over `tools.py` (5 tools) | engine, tools |
 | `importers.py` | Parse Hermes `USER.md` / `MEMORY.md` (`§`-delimited) | — |
 | `bench.py` | Synthetic-DB latency benchmark, `RandomEmbedder` | engine, store |
@@ -66,7 +67,7 @@ Quality is tracked on `tests/data/recall_eval.jsonl` with `bench/recall_eval.py`
 
 **Conversation** (`observe_turn`, Hermes `sync_turn`): one short transaction logs the user and assistant turns (`add_turn`), then the user episode id goes on the writer queue. Never blocks the reply. On the writer thread, `Extractor.process` runs (§10.1, D-031):
 1. **Scrub** secrets; a turn that's mostly secret is skipped (`extracted = 2`).
-2. **Gate**: too short, HA intent or chit-chat, or nothing personal → skipped, with no LLM call.
+2. **Gate** (on the wake-stripped turn, D-032): too short, a device command, whole-utterance chit-chat, or nothing personal → skipped, with no LLM call. Over the hourly cap (D-034) the turn stays pending.
 3. **Extract**: one JSON LLM call returns candidate facts with subjects, kinds, dates and relations.
 4. **Compare**: up to 5 current facts about the same subject, from FTS and vector hits.
 5. **Decide**: one JSON LLM call for the batch returns ADD / UPDATE(id) / DELETE(id) / NONE per candidate. The call is skipped when nothing similar exists. Invalid decisions are dropped.
@@ -84,4 +85,4 @@ There is one write connection behind an `RLock` with `BEGIN IMMEDIATE`, and one 
 
 ## Hermes adapter
 
-`HearthProvider` (D-028) maps the hooks: `prefetch` → `recall(...).block` (behind the personal-query gate, D-029), `queue_prefetch` → `warm`, `sync_turn` → `observe_turn`, `system_prompt_block` → the core profile, `on_memory_write` → `remember(decide=False)` on the writer thread, and tools → `hearthmem.tools`. Every thread is created with Hermes's `spawn_context_thread` through `hermes_thread_factory`, so it runs in the caller's profile. Storage is `<hermes_home>/hearth/`. The LLM for extraction comes from `hearth.json` (`openai_compat`); using Hermes's own model is pending D-027.
+`HearthProvider` (D-028) maps the hooks: `prefetch` → `recall(...).block` (behind the personal-query gate, D-029), `queue_prefetch` → `warm`, `sync_turn` → `observe_turn`, `system_prompt_block` → the core profile, `on_memory_write` → `remember(decide=False)` on the writer thread, and tools → `hearthmem.tools`. Every thread is created with Hermes's `spawn_context_thread` through `hermes_thread_factory`, so it runs in the caller's profile. Storage is `<hermes_home>/hearth/`. Extraction uses the user's Hermes model through `HermesPluginLLM` (D-035), checked by a startup self-test that falls back to an OpenAI-compatible endpoint or turns extraction off. Provider instances share one engine per DB file and one embedder per process (D-033).
