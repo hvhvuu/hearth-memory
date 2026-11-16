@@ -554,3 +554,18 @@ def test_get_embeddings(store: SQLiteStore, embedder: FakeEmbedder) -> None:
     vecs = store.get_embeddings([fid, 999])
     assert set(vecs) == {fid}
     assert np.allclose(vecs[fid], embedder.embed_passages(["The user likes tea."])[0], atol=1e-6)
+
+
+def test_default_backend_is_numpy_without_vec_table(db_path: Path, embedder: FakeEmbedder) -> None:
+    """D-026: the default store never creates facts_vec, even where sqlite-vec would load."""
+    s = SQLiteStore(db_path, embedding_model=embedder.model_name, embedding_dim=embedder.dim)
+    fid = add(s, embedder, "The user likes tea.")
+    assert s.vector_backend == "numpy" and s.stats()["vector_backend"] == "numpy"
+    assert s.search_vector(embedder.embed_query("likes tea"), k=1)[0][0] == fid
+    s.close()
+    conn = sqlite3.connect(db_path)
+    assert (
+        conn.execute("SELECT count(*) FROM sqlite_master WHERE name = 'facts_vec'").fetchone()[0]
+        == 0
+    )
+    conn.close()

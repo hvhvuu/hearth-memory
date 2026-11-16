@@ -17,6 +17,7 @@ def test_defaults_match_spec(tmp_path: Path) -> None:
     assert (cfg.entity_boost, cfg.recency_weight, cfg.recency_half_life_days) == (0.02, 0.01, 30.0)
     assert cfg.embedding_model == "BAAI/bge-small-en-v1.5" and cfg.embed_threads == 2
     assert cfg.wake_phrases == ["hey jarvis", "jarvis"]
+    assert cfg.vector_backend == "numpy"  # D-026: measured faster on the target mini PC
     assert default_data_dir().name == "hearth"
 
 

@@ -15,7 +15,7 @@ How the pieces fit together today. The original target design lives in a private
                                  |
                            SQLiteStore (store/sqlite.py): one WAL file
                              facts + facts_fts (FTS5, triggers)
-                             fact_embeddings (BLOB, always) + facts_vec (vec0, if loadable)
+                             fact_embeddings (BLOB, always) -> in-memory NumPy index (default) | facts_vec (vec0, opt-in)
                              entities / relations / episodes / profile / audit / meta
  Models:  Embedder protocol (embed.py) -> FastEmbedEmbedder (bge-small, ONNX, lazy, 2 threads)
           tests: FakeEmbedder (hash bag-of-words), FakeLLM (canned JSON)
@@ -45,7 +45,7 @@ How the pieces fit together today. The original target design lives in a private
 1. `normalize`: strip a leading wake phrase, collapse whitespace. Fewer than 2 words means an empty result, with no embed call.
 2. `embed_query`: per-engine LRU (256 entries) keyed on casefolded text. The bge query instruction is prepended (D-004).
 3. `search_text`: the sanitizer quotes each non-stopword token and joins them with OR, ranked by `bm25()`, current facts only.
-4. `search_vector`: sqlite-vec KNN with `k * 4` over-fetch, then a current-only filter. In NumPy mode it's a matmul against an in-memory index keyed on `meta.vec_gen` (D-007). This process's own writes patch that index in place, so there's no reload after a write; another process's writes trigger a full reload (D-021).
+4. `search_vector`: by default (NumPy, D-026) it's a matmul against an in-memory index keyed on `meta.vec_gen` (D-007). This process's own writes patch that index in place, so there's no reload after a write; another process's writes trigger a full reload (D-021). With `vector_backend = "sqlite-vec"` it's a vec0 KNN query with `k * 4` over-fetch, then a current-only filter.
 5. Load the candidate rows and their stored vectors, and compute the exact cosine for **every** candidate, keyword-only ones included.
 6. Relevance floor (D-022): keep a candidate if `cos ≥ min_cos` (0.45), or if it has a keyword hit and `cos ≥ min_cos_keyword` (0.0).
 7. Score (D-022, D-023): `fusion = "score"` (default) computes `α·cos + (1−α)·kw + entity_boost`, then multiplies by `1 + recency_boost·2^(−age/half_life)`. With α = 1.0, ranking is by meaning, and keywords work through candidates and the floor. `fusion = "rrf"` keeps the original rank fusion for ablation.

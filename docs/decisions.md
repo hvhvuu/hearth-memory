@@ -85,7 +85,7 @@ Format: **D-NNN: title** · milestone · status (accepted / deviation from spec 
 - **Status:** Not changed, because RRF and the porter tokenizer are in the spec. The case is pinned as a **strict xfail** in `tests/test_slow_fastembed.py`, so a fix turns it into a visible XPASS.
 - **Options for review:** (a) weighted RRF with the vector list counted higher; (b) drop `porter` and use `unicode61` with prefix queries; (c) treat a single-token FTS hit as weak evidence when the vector disagrees. To be decided with the v0.4 eval set, not by intuition.
 
-### D-017: Benchmark method, and a backend finding · v0.1 · accepted (warm-only measurement fixed by D-021; default backend still pending a mini PC run)
+### D-017: Benchmark method, and a backend finding · v0.1 · accepted (warm-only measurement fixed by D-021; default backend **resolved by D-026**)
 - **Method:** `hearth bench latency` builds a temp DB with synthetic facts from templates. Facts get random unit vectors by default, since search cost depends on N and the dimension, not on meaning; `--embed-facts` uses the real model. Queries run through the configured embedder with the query cache **disabled** after 10 warm-ups, so `embed` is a real per-query cost. It reports per-step p50/p95/max/mean plus the model cold-load time. `--embedder random` isolates storage and fusion. RSS via `psutil` is deferred to v0.4, because psutil isn't in §5.
 - **Finding (laptop, 10k facts, real model):** the sqlite-vec backend gives recall p50 21.8 ms / p95 24.3 ms, of which `vec` is 12.1 ms. The NumPy backend gives p50 10.2 ms / p95 11.6 ms, of which `vec` is 0.72 ms. The NumPy number came after caching the current-only matrix per generation, which took it down from 4.4 ms.
 - **Recommendation:** on the 2-core mini PC, run `hearth bench latency --backend numpy` **and** `--backend sqlite-vec` before choosing a default. `auto` currently prefers sqlite-vec, per the spec. At ≤ 50k facts, NumPy brute force may be the better default (RAM is about 1.5 KB per fact per copy). Owner's call.
@@ -121,7 +121,7 @@ Source: a review of `a602f00` by a separate session. Two must-fix items, decisio
 - **Context:** The reviewer pointed out that every write bumped `vec_gen`, so the next NumPy search reloaded all BLOBs. In v0.2, extraction writes between turns. Measured here at 10k facts: **37.5 ms p50 / 41.6 ms p95** for the vector step right after a write, against 0.37 ms warm.
 - **Decision:** `_NumpyIndex` keeps preallocated arrays with spare capacity (×1.5 growth) plus an id→row map. After this process commits a fact write, while still holding the write lock, the store applies the delta in place: `add` appends a row, `supersede` and `retract` flip `current`, and `forget` clears `alive` and zeroes the row in memory too. The index then moves to the new `vec_gen`. The delta is applied only if the index is exactly one generation behind; otherwise another process wrote, and the next search does a full reload. Search now masks the similarity vector instead of copying a current-only matrix, which is the copy that made in-place updates expensive. The search holds the index lock because the arrays change in place.
 - **Result:** after a write, the vector step is **0.37 ms p50** (≈100× faster). `hearth bench latency` now reports a `warm` and an `after_write` scenario, plus `np_reloads` per scenario, which is 0 for both at 10k facts. Tests cover: deltas equal a cold reload exactly, own writes cause no reload, another instance's write does cause one, and growth past the initial 1024-row capacity works.
-- **Default backend:** still `auto` (sqlite-vec when loadable). At 10k facts on the laptop, NumPy is now **10.7 / 12.0 ms** warm and **10.9 / 12.0 ms** after a write; sqlite-vec is 22.7 / 24.8 and 23.0 / 25.0 ms. The reviewer and I both recommend measuring both on the mini PC before switching the default.
+- **Default backend:** was still `auto` at this point; switched to NumPy in D-026 after the mini PC run. At 10k facts on the laptop, NumPy is now **10.7 / 12.0 ms** warm and **10.9 / 12.0 ms** after a write; sqlite-vec is 22.7 / 24.8 and 23.0 / 25.0 ms. The reviewer and I both recommend measuring both on the mini PC before switching the default.
 
 ### D-022: Fusion and relevance floor, tuned on a labeled set · review D-015 + D-016 · accepted, with deviations from the suggested values
 - **Labeled set:** `tests/data/recall_eval.jsonl` has 30 facts and 41 spoken-style queries: 31 answerable and 10 that should inject nothing (device commands, general knowledge, chit-chat). I wrote the labels *before* running any sweep. `bench.score_recall` reports hit@1, hit@5, the miss rate (answerable queries with nothing injected), the false-inject rate, and the average number of facts injected.
@@ -156,3 +156,23 @@ Source: a review of `a602f00` by a separate session. Two must-fix items, decisio
 ### D-025: Tests are isolated from `HEARTH_*` environment variables; no wall-clock assertions · review follow-up · accepted
 - **Context:** `test_doctor_without_model` failed only when `HEARTH_MODEL_CACHE_DIR` was exported (as it is for real-model runs). The CLI reads `os.environ`, so `doctor` found the cached model. That looked like flakiness, but it was environment leakage, and any developer or CI runner with a `HEARTH_*` variable set would have hit it.
 - **Decision:** An autouse fixture in `tests/conftest.py` removes every `HEARTH_*` variable for each test. Tests that check env loading pass `env=` explicitly. Separately, the two writer tests no longer assert wall-clock durations or sleep-and-hope; they synchronize on events. Verified with deliberately hostile variables set (`HEARTH_MODEL_CACHE_DIR`, `HEARTH_TOP_K=1`, `HEARTH_DATA_DIR=/nonexistent`) on 3.11 and 3.12.
+
+---
+
+## After merge
+
+### D-026: NumPy is the default vector backend · post-v0.1 (mini PC results) · accepted, deviation from spec
+- **Context:** D-017 deferred the default until both backends had been measured on the target box, and D-021 made NumPy fast right after writes as well as warm. The owner ran `hearth bench latency --facts 10000` with both backends on the mini PC (`bench/results/minipc-*.json`): Windows 10 build 17763 (LTSC 1809), AMD Family 23 (Zen) with 4 logical CPUs, Python 3.12.10, SQLite 3.49.1, real bge-small with 2 ONNX threads.
+
+  | Backend | warm p50 / p95 | after a write p50 / p95 | vector step p50 | NumPy full reloads |
+  | --- | --- | --- | --- | --- |
+  | NumPy | 23.0 / 31.0 ms | 21.5 / 29.6 ms | 1.55 ms | 0 / 0 |
+  | sqlite-vec | 43.2 / 53.6 ms | 43.6 / 52.4 ms | 21.7 ms | n/a |
+
+- **Decision:** `Config.vector_backend` and `SQLiteStore(vector_backend=...)` now default to `"numpy"`. `"sqlite-vec"` and `"auto"` (sqlite-vec when it loads, else NumPy) remain available. The spec preferred sqlite-vec, so this is a deviation backed by the measurements above. Both backends stay under the 100 ms p95 target.
+- **Consequences:**
+  - New databases don't create `facts_vec` (a test checks this). Existing databases that already have a `facts_vec` keep working: a NumPy-mode writer marks it dirty, and any sqlite-vec host rebuilds it (D-006).
+  - `hearth doctor` reports the active backend. A sqlite-vec that won't load is no longer a warning when the backend is NumPy.
+  - Memory cost: about 1.5 KB per fact per index copy at dim 384, with up to 25% spare capacity, so about 19 MB at 10k facts and about 190 MB at 100k (arithmetic, not a measurement). That's within the 500 MB budget at the expected store sizes. Revisit `sqlite-vec` for very large stores, with a bench run, not by assumption.
+  - `sqlite-vec` remains a core dependency, although the default no longer uses it. Moving it to an optional extra would shrink the install; that's a dependency change, so it's left for the owner to decide.
+- **Also answered (HANDOFF §16 q5):** fastembed's ONNX runtime works on Windows 10 LTSC 1809. Cold model load took 1.46 s, and query embedding is about 15 ms p50 on the mini PC.

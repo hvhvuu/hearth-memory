@@ -88,6 +88,7 @@ def test_doctor_without_model(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     code = run(tmp_path, "doctor")
     out = capsys.readouterr().out
     assert "sqlite" in out and "fts5" in out and "sqlite-vec" in out
+    assert "vector backend         numpy" in out
     assert "does not exist yet" in out and "not cached" in out
     assert code == 0
 
