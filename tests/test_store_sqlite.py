@@ -464,3 +464,93 @@ def test_forgotten_vector_bytes_not_on_disk(db_path: Path, backend: str) -> None
     raw = raw_bytes(db_path)
     assert vecs[1].astype("<f4").tobytes() not in raw
     assert vecs[0].astype("<f4").tobytes() in raw  # sanity: the check can see vectors at all
+
+
+# ---------------------------------------------------------------- D-021 incremental NumPy index
+def _np_store(path: Path, emb: FakeEmbedder) -> SQLiteStore:
+    return SQLiteStore(
+        path, embedding_model=emb.model_name, embedding_dim=emb.dim, vector_backend="numpy"
+    )
+
+
+def test_numpy_index_patches_own_writes_without_reload(
+    db_path: Path, embedder: FakeEmbedder
+) -> None:
+    s = _np_store(db_path, embedder)
+    ids = [add(s, embedder, f"The user owns a {c} bicycle.") for c in ("red", "blue", "green")]
+    q = embedder.embed_query("which bicycle does the user own")
+    s.search_vector(q, k=5)
+    assert s.np_reloads == 1
+
+    new = add(s, embedder, "The user owns a yellow bicycle.")
+    sup = s.supersede(
+        ids[0],
+        Fact(None, "The user sold the red bicycle.", None),
+        embedder.embed_passages(["The user sold the red bicycle."])[0],
+        "sold",
+    )
+    s.retract(ids[1], "gone")
+    s.forget([ids[2]], "test")
+    got_cur = s.search_vector(q, k=10)
+    got_all = s.search_vector(q, k=10, current_only=False)
+    assert s.np_reloads == 1, "own writes must not force a full reload"
+    assert {f for f, _ in got_cur} == {new, sup}
+    assert {f for f, _ in got_all} == {ids[0], ids[1], new, sup}  # forgotten one is gone
+
+    fresh = _np_store(db_path, embedder)  # cold reload must agree exactly
+    assert fresh.search_vector(q, k=10) == got_cur
+    assert fresh.search_vector(q, k=10, current_only=False) == got_all
+    fresh.close()
+    s.close()
+
+
+def test_numpy_index_reloads_after_another_writer(db_path: Path, embedder: FakeEmbedder) -> None:
+    a, b = _np_store(db_path, embedder), _np_store(db_path, embedder)
+    add(a, embedder, "The user likes jazz.")
+    q = embedder.embed_query("does the user like opera")
+    a.search_vector(q, k=3)
+    fid = add(b, embedder, "The user likes opera.")  # other instance = other process
+    add(a, embedder, "The user likes blues.")  # a's index is now 2 generations behind
+    assert fid in [f for f, _ in a.search_vector(q, k=3)]
+    assert a.np_reloads == 2
+    a.close()
+    b.close()
+
+
+def test_numpy_index_grows_past_capacity(db_path: Path, embedder: FakeEmbedder) -> None:
+    s = _np_store(db_path, embedder)
+    add(s, embedder, "seed fact about tea")
+    q = embedder.embed_query("fact number 1099")
+    s.search_vector(q, k=1)
+    for i in range(1100):
+        add(s, embedder, f"fact number {i}")
+    hits = s.search_vector(q, k=3)
+    assert s.np_reloads == 1 and len(hits) == 3
+    assert s.get_facts([hits[0][0]])[0].text == "fact number 1099"
+    s.close()
+
+
+# ---------------------------------------------------------------- D-009 / get_embeddings
+def test_forget_redacts_source_episode(
+    store: SQLiteStore, embedder: FakeEmbedder, db_path: Path
+) -> None:
+    secret = "quokkazanzibar"
+    ep = store.add_episode(Episode(None, "s1", "user", f"my childhood nickname was {secret}", ""))
+    other = store.add_episode(Episode(None, "s1", "user", "I like hiking", ""))
+    fid = add(store, embedder, f"The user's childhood nickname was {secret}.", source_episode=ep)
+    store.forget([fid], "user request")
+    conn = sqlite3.connect(db_path)
+    rows = dict(conn.execute("SELECT id, text FROM episodes").fetchall())
+    flags = dict(conn.execute("SELECT id, extracted FROM episodes").fetchall())
+    conn.close()
+    assert rows[ep] == "[forgotten]" and flags[ep] == 1
+    assert rows[other] == "I like hiking" and flags[other] == 0
+    store.close()
+    assert secret.encode() not in raw_bytes(db_path)
+
+
+def test_get_embeddings(store: SQLiteStore, embedder: FakeEmbedder) -> None:
+    fid = add(store, embedder, "The user likes tea.")
+    vecs = store.get_embeddings([fid, 999])
+    assert set(vecs) == {fid}
+    assert np.allclose(vecs[fid], embedder.embed_passages(["The user likes tea."])[0], atol=1e-6)

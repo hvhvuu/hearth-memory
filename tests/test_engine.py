@@ -48,21 +48,39 @@ def test_search_allows_single_words(engine: HearthEngine) -> None:
 def test_forget_flow(engine: HearthEngine) -> None:
     keep = engine.remember("The user likes hiking.").fact
     work = engine.remember("The user works at KnowData.").fact
+    assert keep.id is not None and work.id is not None
 
-    preview = engine.forget("where do I work? KnowData")
+    preview = engine.forget_candidates("where do I work? KnowData")
     assert preview and preview[0].id == work.id
-    assert engine.get_facts([work.id])  # type: ignore[list-item]  # not deleted yet
+    assert engine.get_facts([work.id])  # previewing deletes nothing
 
-    deleted = engine.forget("where do I work? KnowData", confirm=True)
-    assert [f.id for f in deleted] == [work.id]  # "likes hiking" is a vector neighbour, not a match
-    assert engine.get_facts([work.id]) == []  # type: ignore[list-item]
+    assert [f.id for f in engine.forget([work.id])] == [work.id]
+    assert engine.get_facts([work.id]) == []
     assert all(sf.fact.id != work.id for sf in engine.search("KnowData"))
-    assert engine.forget("something about the weather", confirm=True) == []  # no keyword hit
+    assert engine.forget([work.id]) == []  # already gone
+    assert [f.id for f in engine.get_facts([keep.id])] == [keep.id]
 
-    assert [f.id for f in engine.forget(fact_ids=[keep.id])] == [keep.id]  # type: ignore[list-item]
-    assert engine.forget(fact_ids=[keep.id]) == []  # type: ignore[list-item]
-    with pytest.raises(HearthError):
-        engine.forget()
+
+def test_forget_by_query_can_never_delete(engine: HearthEngine) -> None:
+    """Review must-fix 2: one shared stemmed keyword ("like") used to delete 3 facts."""
+    for text in (
+        "The user likes hiking.",
+        "The user likes coffee.",
+        "The user likes the Seahawks.",
+        "The user works at KnowData.",
+    ):
+        engine.remember(text)
+    before = engine.stats()["facts_current"]
+
+    candidates = engine.forget_candidates("forget that I like hiking")
+    assert candidates and candidates[0].text == "The user likes hiking."
+    assert engine.stats()["facts_current"] == before  # preview only
+
+    with pytest.raises(HearthError, match="fact ids"):
+        engine.forget("forget that I like hiking")  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        engine.forget(query="forget that I like hiking", confirm=True)  # type: ignore[call-arg]
+    assert engine.stats()["facts_current"] == before
 
 
 def test_about_and_timeline(engine: HearthEngine, embedder: FakeEmbedder) -> None:

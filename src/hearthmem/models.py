@@ -117,6 +117,7 @@ class ScoredFact:
     score: float
     sources: list[str]  # e.g. ["fts", "vec", "graph"]
     subject_name: str | None
+    similarity: float | None = None  # cosine(query, fact); what the relevance gate used
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -126,6 +127,7 @@ class ScoredFact:
             "subject": self.subject_name,
             "valid_from": self.fact.valid_from,
             "score": round(self.score, 6),
+            "similarity": None if self.similarity is None else round(self.similarity, 4),
             "sources": list(self.sources),
         }
 

@@ -39,12 +39,14 @@ class Embedder(Protocol):
 def l2_normalize(arr: npt.ArrayLike) -> npt.NDArray[np.float32]:
     """Normalize a vector or the rows of a matrix to unit length (zero rows stay zero)."""
     a = np.asarray(arr, dtype=np.float32)
+    # np.asarray(..., dtype=float32) keeps the return type precise on every NumPy: the 2.4 stubs
+    # (the last NumPy for Python 3.11) type `a / n` and `linalg.norm(keepdims=True)` as Any.
     if a.ndim == 1:
         n = float(np.linalg.norm(a))
-        return a / n if n > 0 else a
+        return np.asarray(a / n, dtype=np.float32) if n > 0 else a
     norms = np.linalg.norm(a, axis=1, keepdims=True)
     norms[norms == 0] = 1.0
-    return (a / norms).astype(np.float32, copy=False)
+    return np.asarray(a / norms, dtype=np.float32)
 
 
 class FastEmbedEmbedder:

@@ -49,9 +49,21 @@ class Config:
     candidate_k: int = 20
     max_tokens: int = 400
     min_score: float = 0.0
+    #: "score" (default; D-016): alpha*cosine + (1-alpha)*keyword. "rrf": spec §8 rank fusion.
+    #: Defaults tuned on tests/data/recall_eval.jsonl with bge-small (decisions D-022): on that
+    #: set keyword weight never helped ranking, so alpha=1 ranks by meaning and keywords feed
+    #: candidates + the gate. The gate is a noise floor: higher cutoffs drop real answers.
+    fusion: str = "score"
+    fusion_alpha: float = 1.0
+    #: D-015 relevance gate: keep a candidate if cosine >= min_cos, or if it has a keyword hit
+    #: and cosine >= min_cos_keyword. Nothing passes -> nothing is injected. Set both to -1 to
+    #: disable. Model-specific: re-tune with bench/recall_eval.py if embedding_model changes.
+    min_cos: float = 0.45
+    min_cos_keyword: float = 0.0
     entity_boost: float = 0.02
-    recency_weight: float = 0.01
-    recency_half_life_days: float = 30.0
+    recency_weight: float = 0.01  # additive, rrf mode only
+    recency_boost: float = 0.1  # multiplicative, score mode: score *= 1 + boost * recency
+    recency_half_life_days: float = 30.0  # true half-life: recency = 2 ** (-age / half_life)
     wake_phrases: list[str] = field(default_factory=lambda: ["hey jarvis", "jarvis"])
     query_cache_size: int = 256
 
@@ -80,6 +92,10 @@ class Config:
         for name in ("top_k", "candidate_k", "max_tokens", "embedding_dim", "embed_threads"):
             if getattr(self, name) <= 0:
                 raise ConfigError(f"{name} must be > 0")
+        if self.fusion not in ("score", "rrf"):
+            raise ConfigError(f"fusion must be score|rrf, got {self.fusion!r}")
+        if not 0.0 <= self.fusion_alpha <= 1.0:
+            raise ConfigError("fusion_alpha must be between 0 and 1")
         if self.recency_half_life_days <= 0:
             raise ConfigError("recency_half_life_days must be > 0")
         return self

@@ -198,33 +198,23 @@ class HearthEngine:
         return self.store.get_facts(ids)
 
     # ------------------------------------------------------------------ forget
-    def forget(
-        self,
-        query: str | None = None,
-        *,
-        fact_ids: Sequence[int] | None = None,
-        confirm: bool = False,
-        reason: str = "user request",
-    ) -> list[Fact]:
-        """Hard-delete facts (HANDOFF §10.5).
+    def forget_candidates(self, query: str, limit: int = 3) -> list[Fact]:
+        """Preview what "forget <query>" refers to: up to ``limit`` matching current facts.
 
-        * ``fact_ids`` given: delete exactly those and return what was deleted.
-        * ``query`` with ``confirm=False``: return up to 3 matching current facts to read back.
-        * ``query`` with ``confirm=True``: delete those matches and return them.
-
-        Query matches must share a keyword with the query: vector search always returns
-        *some* nearest neighbour, and a destructive operation must not act on a loose
-        paraphrase match (decisions D-012). Use ``fact_ids`` for anything else.
+        Never deletes anything. The caller reads these back to the user and then calls
+        :meth:`forget` with the confirmed ids (decisions D-012, D-020).
         """
-        if fact_ids is not None:
-            targets = self.store.get_facts(list(fact_ids))
-        elif query:
-            hits = self.search(query, limit=self.config.candidate_k)
-            targets = [sf.fact for sf in hits if "fts" in sf.sources][:3]
-            if not confirm:
-                return targets
-        else:
-            raise HearthError("forget needs a query or fact_ids")
+        return [sf.fact for sf in self.search(query, limit=limit)]
+
+    def forget(self, fact_ids: Sequence[int], *, reason: str = "user request") -> list[Fact]:
+        """Hard-delete exactly ``fact_ids`` (HANDOFF §10.5). Returns the facts that were deleted.
+
+        There is deliberately no query-based delete: matching is fuzzy, and a hard delete must
+        only ever act on ids the user has confirmed.
+        """
+        if isinstance(fact_ids, str | bytes):
+            raise HearthError("forget takes fact ids; use forget_candidates(query) to find them")
+        targets = self.store.get_facts([int(i) for i in fact_ids])
         ids = [f.id for f in targets if f.id is not None]
         if ids:
             self.store.forget(ids, reason)

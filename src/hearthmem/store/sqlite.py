@@ -10,7 +10,6 @@ import sqlite3
 import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -120,16 +119,84 @@ def _qmarks(n: int) -> str:
     return ",".join("?" * n)
 
 
-@dataclass(slots=True)
-class _NumpyIndex:
-    """In-memory copy of fact_embeddings, valid for one ``vec_gen`` value."""
+#: One in-memory index change, applied after this process commits a write (D-021).
+_NpOp = tuple[
+    str, int, "Vector | None"
+]  # ("add", id, vec) | ("retire", id, None) | ("remove", id, None)
 
-    gen: int
-    ids: np.ndarray
-    matrix: np.ndarray  # (n, dim) float32, rows L2-normalized
-    current: np.ndarray  # (n,) bool
-    cur_ids: np.ndarray  # ids[current], precomputed once per generation
-    cur_matrix: np.ndarray  # matrix[current], contiguous
+
+class _NumpyIndex:
+    """In-memory copy of fact_embeddings, valid for one ``vec_gen`` value.
+
+    Rows live in preallocated arrays with spare capacity, so this process's own writes are
+    applied in place (append / flip ``current`` / zero a row) instead of reloading every BLOB.
+    Search masks the similarity vector rather than copying a current-only matrix.
+    """
+
+    __slots__ = ("alive", "current", "dim", "gen", "ids", "matrix", "n", "rows")
+
+    def __init__(
+        self, gen: int, dim: int, ids: np.ndarray, matrix: np.ndarray, current: np.ndarray
+    ) -> None:
+        n = int(ids.shape[0])
+        cap = max(1024, n + n // 4 + 1)
+        self.gen = gen
+        self.dim = dim
+        self.n = n
+        self.ids = np.zeros(cap, dtype=np.int64)
+        self.matrix = np.zeros((cap, dim), dtype=np.float32)
+        self.current = np.zeros(cap, dtype=bool)
+        self.alive = np.zeros(cap, dtype=bool)
+        self.ids[:n] = ids
+        self.matrix[:n] = matrix
+        self.current[:n] = current
+        self.alive[:n] = True
+        self.rows: dict[int, int] = {int(fid): i for i, fid in enumerate(ids)}
+
+    def _grow(self) -> None:
+        cap = self.ids.shape[0] * 3 // 2 + 1
+        for name in ("ids", "current", "alive"):
+            old = getattr(self, name)
+            new = np.zeros(cap, dtype=old.dtype)
+            new[: self.n] = old[: self.n]
+            setattr(self, name, new)
+        matrix = np.zeros((cap, self.dim), dtype=np.float32)
+        matrix[: self.n] = self.matrix[: self.n]
+        self.matrix = matrix
+
+    def apply(self, op: str, fid: int, vec: Vector | None) -> None:
+        if op == "add" and vec is not None:
+            if self.n == self.ids.shape[0]:
+                self._grow()
+            i = self.n
+            self.ids[i], self.matrix[i] = fid, vec
+            self.current[i] = self.alive[i] = True
+            self.rows[fid] = i
+            self.n += 1
+            return
+        i = self.rows.get(fid, -1)
+        if i < 0:
+            return
+        self.current[i] = False
+        if op == "remove":
+            self.alive[i] = False
+            self.matrix[i] = 0.0  # forget: don't keep the vector in memory either
+            del self.rows[fid]
+
+    def search(self, vec: Vector, k: int, current_only: bool) -> list[tuple[int, float]]:
+        n = self.n
+        mask = (self.current if current_only else self.alive)[:n]
+        m = int(mask.sum())
+        if m == 0:
+            return []
+        sims = self.matrix[:n] @ vec
+        sims[~mask] = -np.inf
+        kk = min(k, m)
+        top = np.argpartition(-sims, kk - 1)[:kk] if kk < n else np.flatnonzero(mask)
+        top = top[np.lexsort((self.ids[top], -sims[top]))][:kk]
+        # unit vectors: ||a-b||^2 = 2 - 2 a·b  (same ranking as cosine, same scale as sqlite-vec)
+        dist = np.sqrt(np.clip(2.0 - 2.0 * sims[top], 0.0, None))
+        return [(int(self.ids[i]), float(d)) for i, d in zip(top, dist, strict=True)]
 
 
 class SQLiteStore(MemoryStore):
@@ -163,6 +230,8 @@ class SQLiteStore(MemoryStore):
         self._conns_lock = threading.Lock()
         self._np_index: _NumpyIndex | None = None
         self._np_lock = threading.Lock()
+        #: Full NumPy-index reloads so far (tests and the bench use it to check D-021).
+        self.np_reloads = 0
 
         self._use_vec = vector_backend in ("auto", "sqlite-vec") and self._probe_sqlite_vec(
             required=vector_backend == "sqlite-vec"
@@ -329,14 +398,32 @@ class SQLiteStore(MemoryStore):
         conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('vec_dirty', '0')")
         log.info("rebuilt sqlite-vec index from fact_embeddings")
 
-    def _after_fact_write(self, conn: sqlite3.Connection) -> None:
-        """Bookkeeping inside every fact-mutating transaction."""
+    def _after_fact_write(self, conn: sqlite3.Connection) -> int:
+        """Bookkeeping inside every fact-mutating transaction. Returns the new ``vec_gen``."""
         conn.execute(
             "UPDATE meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'vec_gen'"
         )
         if not self._use_vec and self._vec_table_exists(conn):
             # A sqlite-vec host created facts_vec; we can't update it, so flag it for rebuild.
             conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('vec_dirty', '1')")
+        row = conn.execute("SELECT value FROM meta WHERE key = 'vec_gen'").fetchone()
+        return int(row[0])
+
+    def _np_apply(self, gen: int, ops: Sequence[_NpOp]) -> None:
+        """Patch the in-memory NumPy index after a committed write (call under the write lock).
+
+        Applied only if the index is exactly one generation behind, i.e. nobody else wrote in
+        between. Otherwise it's left stale and the next search reloads it from the DB.
+        """
+        with self._np_lock:
+            idx = self._np_index
+            if idx is None or idx.gen >= gen:
+                return  # nothing cached, or a reader already reloaded past this write
+            if idx.gen != gen - 1:
+                return  # another process wrote too; full reload on next search
+            for op, fid, vec in ops:
+                idx.apply(op, fid, vec)
+            idx.gen = gen
 
     def _vector(self, embedding: Vector) -> Vector:
         vec = np.asarray(embedding, dtype=np.float32).reshape(-1)
@@ -564,14 +651,22 @@ class SQLiteStore(MemoryStore):
 
     def add_fact(self, fact: Fact, embedding: Vector) -> int:
         vec = self._vector(embedding)
-        with self._tx() as conn:
-            fact_id = self._insert_fact(conn, fact, vec)
-            self._audit(conn, "add", fact_id, None, _snapshot(fact), None)
-            self._after_fact_write(conn)
+        with self._write_lock:
+            with self._tx() as conn:
+                fact_id = self._insert_fact(conn, fact, vec)
+                self._audit(conn, "add", fact_id, None, _snapshot(fact), None)
+                gen = self._after_fact_write(conn)
+            self._np_apply(gen, [("add", fact_id, vec)])
             return fact_id
 
     def supersede(self, old_id: int, new: Fact, embedding: Vector, reason: str) -> int:
         vec = self._vector(embedding)
+        with self._write_lock:
+            new_id, gen = self._supersede_tx(old_id, new, vec, reason)
+            self._np_apply(gen, [("retire", old_id, None), ("add", new_id, vec)])
+            return new_id
+
+    def _supersede_tx(self, old_id: int, new: Fact, vec: Vector, reason: str) -> tuple[int, int]:
         with self._tx() as conn:
             old = self._get_fact_tx(conn, old_id)
             if old is None:
@@ -591,16 +686,21 @@ class SQLiteStore(MemoryStore):
                 (closed_at, old_id),
             )
             self._audit(conn, "update", old_id, _snapshot(old), _snapshot(new), reason)
-            self._after_fact_write(conn)
-            return new_id
+            return new_id, self._after_fact_write(conn)
 
     def retract(self, fact_id: int, reason: str) -> None:
+        with self._write_lock:
+            gen = self._retract_tx(fact_id, reason)
+            if gen is not None:
+                self._np_apply(gen, [("retire", fact_id, None)])
+
+    def _retract_tx(self, fact_id: int, reason: str) -> int | None:
         with self._tx() as conn:
             old = self._get_fact_tx(conn, fact_id)
             if old is None:
                 raise StoreError(f"fact {fact_id} does not exist")
             if not old.is_current:
-                return
+                return None
             now = utc_now()
             conn.execute("UPDATE facts SET valid_to = ? WHERE id = ?", (now, fact_id))
             conn.execute(
@@ -611,14 +711,24 @@ class SQLiteStore(MemoryStore):
             self._audit(
                 conn, "delete", fact_id, _snapshot(old), _snapshot(after) if after else None, reason
             )
-            self._after_fact_write(conn)
+            return self._after_fact_write(conn)
 
     def forget(self, fact_ids: Sequence[int], reason: str) -> int:
         """Hard delete (HANDOFF §7). Leaves only ``{id, sha256}`` in the audit trail."""
         ids = list(dict.fromkeys(int(i) for i in fact_ids))
         if not ids:
             return 0
-        deleted = 0
+        with self._write_lock:
+            deleted, gen = self._forget_tx(ids, reason)
+            if deleted:
+                self._np_apply(gen, [("remove", fid, None) for fid in deleted])
+        if deleted:
+            self._checkpoint()
+        return len(deleted)
+
+    def _forget_tx(self, ids: list[int], reason: str) -> tuple[list[int], int]:
+        deleted: list[int] = []
+        gen = -1
         with self._tx() as conn:
             for chunk in _chunks(ids):
                 q = _qmarks(len(chunk))
@@ -630,6 +740,14 @@ class SQLiteStore(MemoryStore):
                 hashes = {int(r[0]): _sha256(r[1]) for r in rows}
                 found = list(hashes)
                 fq = _qmarks(len(found))
+                # D-009: redact the turn the fact was extracted from, so re-extraction (v0.2) or
+                # consolidation (v0.3) can't resurrect it. extracted=1 keeps it out of the queue.
+                conn.execute(
+                    "UPDATE episodes SET text = '[forgotten]', extracted = 1 WHERE id IN "
+                    f"(SELECT source_episode FROM facts WHERE id IN ({fq}) "
+                    "AND source_episode IS NOT NULL)",
+                    found,
+                )
                 conn.execute(f"DELETE FROM relations WHERE fact_id IN ({fq})", found)
                 conn.execute(f"DELETE FROM fact_embeddings WHERE fact_id IN ({fq})", found)
                 if self._use_vec:
@@ -639,15 +757,13 @@ class SQLiteStore(MemoryStore):
                 for fid in found:
                     redacted = json.dumps({"id": fid, "sha256": hashes[fid]})
                     self._audit(conn, "forget", fid, redacted, None, reason)
-                deleted += len(found)
+                deleted.extend(found)
             if deleted:
                 # Merge FTS5 segments so the deleted terms are physically dropped, not just
                 # masked by delete markers. secure_delete zeroes the freed pages.
                 conn.execute("INSERT INTO facts_fts(facts_fts) VALUES ('optimize')")
-                self._after_fact_write(conn)
-        if deleted:
-            self._checkpoint()
-        return deleted
+                gen = self._after_fact_write(conn)
+        return deleted, gen
 
     def _scrub_audit(self, conn: sqlite3.Connection, hashes: Mapping[int, str]) -> None:
         """Replace snapshots of forgotten facts in earlier audit rows with ``{id, sha256}``."""
@@ -755,6 +871,22 @@ class SQLiteStore(MemoryStore):
         )
         return [_row_to_fact(r) for r in rows]
 
+    def get_embeddings(self, ids: Sequence[int]) -> dict[int, Vector]:
+        out: dict[int, Vector] = {}
+        for chunk in _chunks(list(dict.fromkeys(int(i) for i in ids))):
+            rows = (
+                self._r()
+                .execute(
+                    f"SELECT fact_id, embedding FROM fact_embeddings "
+                    f"WHERE fact_id IN ({_qmarks(len(chunk))})",
+                    chunk,
+                )
+                .fetchall()
+            )
+            for fid, blob in rows:
+                out[int(fid)] = np.frombuffer(blob, dtype="<f4").astype(np.float32)
+        return out
+
     # ================================================================== search
     def search_text(self, query: str, k: int, current_only: bool = True) -> list[tuple[int, float]]:
         match = sanitize_fts_query(query)
@@ -824,52 +956,34 @@ class SQLiteStore(MemoryStore):
             keep.update(int(r[0]) for r in rows)
         return keep
 
-    def _numpy_index(self, conn: sqlite3.Connection, gen: int) -> _NumpyIndex:
-        with self._np_lock:
-            idx = self._np_index
-            if idx is not None and idx.gen == gen:
-                return idx
-            rows = conn.execute(
-                "SELECT e.fact_id, e.embedding, "
-                "(f.valid_to IS NULL AND f.superseded_by IS NULL) "
-                "FROM fact_embeddings e JOIN facts f ON f.id = e.fact_id ORDER BY e.fact_id"
-            ).fetchall()
-            dim = self.embedding_dim
-            if rows:
-                ids = np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
-                matrix = np.frombuffer(b"".join(r[1] for r in rows), dtype="<f4").reshape(-1, dim)
-                current = np.fromiter((bool(r[2]) for r in rows), dtype=bool, count=len(rows))
-            else:
-                ids = np.empty(0, dtype=np.int64)
-                matrix = np.empty((0, dim), dtype=np.float32)
-                current = np.empty(0, dtype=bool)
-            idx = _NumpyIndex(
-                gen=gen,
-                ids=ids,
-                matrix=matrix,
-                current=current,
-                cur_ids=ids[current],
-                cur_matrix=np.ascontiguousarray(matrix[current]),
-            )
-            self._np_index = idx
-            return idx
+    def _load_numpy_index(self, conn: sqlite3.Connection, gen: int) -> _NumpyIndex:
+        """Full reload from fact_embeddings (call with ``_np_lock`` held)."""
+        rows = conn.execute(
+            "SELECT e.fact_id, e.embedding, "
+            "(f.valid_to IS NULL AND f.superseded_by IS NULL) "
+            "FROM fact_embeddings e JOIN facts f ON f.id = e.fact_id ORDER BY e.fact_id"
+        ).fetchall()
+        dim = self.embedding_dim
+        if rows:
+            ids = np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
+            matrix = np.frombuffer(b"".join(r[1] for r in rows), dtype="<f4").reshape(-1, dim)
+            current = np.fromiter((bool(r[2]) for r in rows), dtype=bool, count=len(rows))
+        else:
+            ids = np.empty(0, dtype=np.int64)
+            matrix = np.empty((0, dim), dtype=np.float32)
+            current = np.empty(0, dtype=bool)
+        self.np_reloads += 1
+        return _NumpyIndex(gen, dim, ids, matrix, current)
 
     def _search_numpy(
         self, conn: sqlite3.Connection, vec: Vector, k: int, current_only: bool, gen: int
     ) -> list[tuple[int, float]]:
-        idx = self._numpy_index(conn, gen)
-        if idx.ids.size == 0:
-            return []
-        ids, matrix = (idx.cur_ids, idx.cur_matrix) if current_only else (idx.ids, idx.matrix)
-        if ids.size == 0:
-            return []
-        sims = matrix @ vec
-        # unit vectors: ||a-b||^2 = 2 - 2 a·b  (same ranking as cosine, same scale as sqlite-vec)
-        dist = np.sqrt(np.clip(2.0 - 2.0 * sims, 0.0, None))
-        n = min(k, dist.shape[0])
-        top = np.argpartition(dist, n - 1)[:n] if n < dist.shape[0] else np.arange(dist.shape[0])
-        top = top[np.lexsort((ids[top], dist[top]))]
-        return [(int(ids[i]), float(dist[i])) for i in top]
+        # Held for the search too: own-process writes patch the arrays in place (D-021).
+        with self._np_lock:
+            idx = self._np_index
+            if idx is None or idx.gen != gen:
+                idx = self._np_index = self._load_numpy_index(conn, gen)
+            return idx.search(vec, k, current_only)
 
     # ================================================================== embeddings
     def reset_embeddings(self, model_name: str, dim: int, embeddings: Mapping[int, Vector]) -> None:
@@ -901,6 +1015,8 @@ class SQLiteStore(MemoryStore):
                 conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('vec_dirty', '1')")
             self._after_fact_write(conn)
         self.embedding_model = model_name
+        with self._np_lock:
+            self._np_index = None  # every vector changed; rebuild on next search
 
     # ================================================================== profile + stats
     def get_profile(self, key: str = "core") -> str | None:

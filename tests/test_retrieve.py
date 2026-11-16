@@ -237,3 +237,58 @@ def test_retriever_survives_callback_error(engine: HearthEngine) -> None:
 
     r = Retriever(engine.store, engine.embedder, engine.config, on_recalled=boom)
     assert r.recall("does the user like tea").facts
+
+
+# ---------------------------------------------------------------- D-015 / D-016 fusion + gate
+def test_keyword_scores_max_normalized() -> None:
+    from hearthmem.retrieve import keyword_scores
+
+    assert keyword_scores([]) == {}
+    ks = keyword_scores([(1, -4.0), (2, -2.0), (3, -1.0)])
+    assert ks == {1: 1.0, 2: 0.5, 3: 0.25}  # weakest hit stays > 0 (unlike min-max)
+    assert keyword_scores([(7, -0.5)]) == {7: 1.0}
+
+
+def _engine_with(tmp_path: Path, **cfg: Any) -> HearthEngine:
+    config = Config.load(data_dir=tmp_path, env={}, vector_backend="numpy", **cfg)
+    return HearthEngine(config, embedder=FakeEmbedder(dim=64), clock=lambda: FIXED_NOW)
+
+
+def test_gate_injects_nothing_when_nothing_is_relevant(tmp_path: Path) -> None:
+    with _engine_with(tmp_path, min_cos=0.99, min_cos_keyword=0.99) as eng:
+        eng.remember("The user likes tea.")
+        res = eng.recall("does the user like tea")
+        assert res.facts == [] and res.block == ""
+    with _engine_with(tmp_path / "b", min_cos=0.99, min_cos_keyword=-1.0) as eng:
+        eng.remember("The user likes tea.")
+        eng.remember("The user owns a red bicycle.")
+        res = eng.recall("tea please, thanks")  # keyword hit passes, vector-only neighbour doesn't
+        assert [sf.fact.text for sf in res.facts] == ["The user likes tea."]
+        assert res.facts[0].similarity is not None
+
+
+def test_rrf_mode_still_available(tmp_path: Path) -> None:
+    with _engine_with(tmp_path, fusion="rrf", min_cos=-1.0, min_cos_keyword=-1.0) as eng:
+        eng.remember("The user likes tea.")
+        eng.remember("The user owns a red bicycle.")
+        res = eng.recall("does the user like tea")
+        assert res.facts[0].fact.text == "The user likes tea."
+        # rank-scale score: RRF from both lists + entity boost ('user' is named) + recency
+        assert res.facts[0].score == pytest.approx(2 / 61 + 0.02 + 0.01, abs=1e-4)
+
+
+def test_recency_is_a_true_half_life(engine: HearthEngine) -> None:
+    half = engine.config.recency_half_life_days
+    fact = Fact(
+        1, "x", 1, valid_from=(FIXED_NOW - timedelta(days=half)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    assert engine.retriever._recency(fact, FIXED_NOW) == pytest.approx(0.5, abs=1e-3)
+
+
+def test_fusion_config_validation(tmp_path: Path) -> None:
+    from hearthmem import ConfigError
+
+    with pytest.raises(ConfigError, match="fusion"):
+        Config.load(data_dir=tmp_path, env={}, fusion="magic")
+    with pytest.raises(ConfigError, match="fusion_alpha"):
+        Config.load(data_dir=tmp_path, env={}, fusion_alpha=1.5)

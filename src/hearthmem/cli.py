@@ -219,22 +219,22 @@ def cmd_recall(args: argparse.Namespace) -> int:
 def cmd_forget(args: argparse.Namespace) -> int:
     with _engine(args) as eng:
         if args.ids:
-            deleted = eng.forget(fact_ids=args.ids)
+            deleted = eng.forget(args.ids)
             for f in deleted:
                 print(f"forgot #{f.id}: {f.text}")
             missing = set(args.ids) - {f.id for f in deleted}
             for i in sorted(missing):
                 print(f"no fact #{i}")
             return 0 if deleted else 1
-        matches = eng.forget(args.query, confirm=args.yes)
+        # A query only previews. Deleting always takes explicit ids (D-020).
+        matches = eng.forget_candidates(args.query)
         if not matches:
-            print("no matching facts (forget by query needs a keyword match; use --id)")
+            print("no matching facts")
             return 1
-        verb = "forgot" if args.yes else "would forget"
         for f in matches:
-            print(f"{verb} #{f.id}: {f.text}")
-        if not args.yes:
-            print("\nre-run with --yes to delete these, or use --id for exact facts")
+            print(f"#{f.id}: {f.text}")
+        ids = " ".join(f"--id {f.id}" for f in matches)
+        print(f"\nnothing deleted. To delete, pass the ids: hearth forget {ids}")
     return 0
 
 
@@ -383,11 +383,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_recall)
 
-    s = sub.add_parser("forget", help="hard-delete facts by id (or preview by query)")
+    s = sub.add_parser(
+        "forget", help="hard-delete facts by --id; a query only previews matches and their ids"
+    )
     g = s.add_mutually_exclusive_group(required=True)
-    g.add_argument("--id", dest="ids", type=int, action="append", help="fact id (repeatable)")
-    g.add_argument("--query", help="preview matching facts; add --yes to delete them")
-    s.add_argument("--yes", action="store_true", help="with --query: actually delete")
+    g.add_argument("query", nargs="?", help="show matching facts with ids (deletes nothing)")
+    g.add_argument(
+        "--id", dest="ids", type=int, action="append", help="fact id to delete (repeatable)"
+    )
     s.set_defaults(func=cmd_forget)
 
     s = sub.add_parser("stats", help="counts, size and backend")

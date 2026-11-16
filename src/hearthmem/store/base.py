@@ -100,6 +100,10 @@ class MemoryStore(ABC):
         """*Extension.* Every fact (used by ``reindex`` and benchmarks)."""
 
     @abstractmethod
+    def get_embeddings(self, ids: Sequence[int]) -> dict[int, Vector]:
+        """*Extension.* Stored (unit) vectors by fact id; unknown ids are skipped."""
+
+    @abstractmethod
     def mark_recalled(self, fact_ids: Sequence[int], ts: str | None = None) -> None:
         """*Extension.* Bump ``recall_count`` / ``last_recalled``. Call from the writer, never inline."""
 

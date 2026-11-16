@@ -55,12 +55,18 @@ def test_remember_recall_stats_forget(tmp_path: Path, capsys: pytest.CaptureFixt
     assert run(tmp_path, "stats", "--json") == 0
     assert json.loads(capsys.readouterr().out)["facts_current"] == 2
 
-    assert run(tmp_path, "forget", "--query", "Biscuit") == 0
-    assert "would forget #1" in capsys.readouterr().out
+    assert run(tmp_path, "forget", "Biscuit") == 0  # a query only previews
+    out = capsys.readouterr().out
+    assert "#1: The user's dog is named Biscuit." in out and "nothing deleted" in out
+    assert "hearth forget --id 1" in out
+    assert run(tmp_path, "stats", "--json") == 0
+    assert json.loads(capsys.readouterr().out)["facts_current"] == 2
     assert run(tmp_path, "forget", "--id", "1", "--id", "99") == 0
     out = capsys.readouterr().out
     assert "forgot #1" in out and "no fact #99" in out
-    assert run(tmp_path, "forget", "--query", "Biscuit", "--yes") == 1  # nothing left to match
+    assert run(tmp_path, "forget", "Biscuit") == 1  # nothing left to match
+    with pytest.raises(SystemExit):  # the old delete-by-query flag is gone
+        run(tmp_path, "forget", "Biscuit", "--yes")
 
 
 def test_model_mismatch_is_a_clean_error(
@@ -105,10 +111,23 @@ def test_bench_latency_random_embedder(tmp_path: Path, capsys: pytest.CaptureFix
         == 0
     )
     text = capsys.readouterr().out
-    assert "p95 ms" in text and "total" in text
+    assert "warm p95" in text and "after_write p95" in text and "total" in text
     data = json.loads(out_file.read_text())
-    assert data["facts"] == 300 and {"embed", "fts", "vec", "total"} <= set(data["steps_ms"])
-    assert data["steps_ms"]["total"]["p95"] >= data["steps_ms"]["total"]["p50"]
+    assert data["facts"] == 300 and set(data["scenarios"]) == {"warm", "after_write"}
+    for scenario in data["scenarios"].values():
+        assert {"embed", "fts", "vec", "total"} <= set(scenario)
+        assert scenario["total"]["p95"] >= scenario["total"]["p50"]
+
+
+def test_bench_numpy_after_write_does_not_reload(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """D-021: own writes patch the NumPy index in place, so recall-after-write never reloads."""
+    out_file = tmp_path / "latency.json"
+    args = ("bench", "latency", "--facts", "200", "--queries", "15", "--embedder", "random")
+    assert run(tmp_path, *args, "--backend", "numpy", "--out", str(out_file)) == 0
+    assert "full reloads during timing: warm=0, after_write=0" in capsys.readouterr().out
+    assert json.loads(out_file.read_text())["np_reloads"] == {"warm": 0, "after_write": 0}
 
 
 # ---------------------------------------------------------------- import-hermes

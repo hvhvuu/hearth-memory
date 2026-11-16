@@ -111,7 +111,11 @@ class LatencyReport:
     env: dict[str, Any]
     populate_s: float
     model_load_ms: float | None
-    steps: dict[str, dict[str, float]] = field(default_factory=dict)
+    #: scenario -> step -> {p50, p95, max, mean}. Scenarios: "warm" (repeat reads) and
+    #: "after_write" (one add_fact before every query, as v0.2 extraction will do; D-017).
+    scenarios: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)
+    #: Full NumPy-index reloads per scenario (0 = the incremental index absorbed every write).
+    np_reloads: dict[str, int] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -120,7 +124,8 @@ class LatencyReport:
             "env": self.env,
             "populate_s": round(self.populate_s, 2),
             "model_load_ms": None if self.model_load_ms is None else round(self.model_load_ms, 1),
-            "steps_ms": self.steps,
+            "scenarios": self.scenarios,
+            "np_reloads": self.np_reloads,
         }
 
     def table(self) -> str:
@@ -132,11 +137,19 @@ class LatencyReport:
         ]
         if self.model_load_ms is not None:
             lines.append(f"model cold load: {self.model_load_ms:.0f} ms")
-        lines.append(f"{'step':<10}{'p50 ms':>10}{'p95 ms':>10}{'max ms':>10}")
+        names = list(self.scenarios)
+        lines.append(
+            f"{'step (ms)':<10}" + "".join(f"{n + ' p50':>18}{n + ' p95':>18}" for n in names)
+        )
         for step in STEPS:
-            s = self.steps.get(step)
-            if s:
-                lines.append(f"{step:<10}{s['p50']:>10.2f}{s['p95']:>10.2f}{s['max']:>10.2f}")
+            cells = ""
+            for n in names:
+                st = self.scenarios[n].get(step)
+                cells += f"{st['p50']:>18.2f}{st['p95']:>18.2f}" if st else " " * 36
+            lines.append(f"{step:<10}{cells}")
+        if self.np_reloads:
+            reloads = ", ".join(f"{k}={v}" for k, v in self.np_reloads.items())
+            lines.append(f"numpy index full reloads during timing: {reloads}")
         return "\n".join(lines)
 
 
@@ -206,15 +219,30 @@ def run_latency(
 
         engine = HearthEngine(cfg, embedder=embedder, store=store)
         rng = random.Random(seed + 1)
-        qs = [_fill(rng.choice(_QUERIES), rng, -1) + f" {i}" for i in range(queries + 10)]
+        nrng2 = np.random.default_rng(seed + 2)
+        qs = [_fill(rng.choice(_QUERIES), rng, -1) + f" {i}" for i in range(2 * queries + 10)]
         for q in qs[:10]:  # warm caches, connections, numpy index
             engine.recall(q)
-        samples: dict[str, list[float]] = {s: [] for s in STEPS}
-        for q in qs[10:]:
-            res = engine.recall(q)
-            for step in STEPS:
-                if step in res.timings_ms:
-                    samples[step].append(res.timings_ms[step])
+
+        def write_one() -> None:
+            raw = nrng2.standard_normal(embedder.dim).astype(np.float32)
+            text = _fill(rng.choice(_TEMPLATES), rng, -1)
+            store.add_fact(Fact(id=None, text=text, subject_id=None), raw / np.linalg.norm(raw))
+
+        samples: dict[str, dict[str, list[float]]] = {}
+        reloads: dict[str, int] = {}
+        plan = (("warm", qs[10 : 10 + queries], False), ("after_write", qs[10 + queries :], True))
+        for name, batch, write_first in plan:
+            samples[name] = {step: [] for step in STEPS}
+            before = store.np_reloads
+            for q in batch:
+                if write_first:
+                    write_one()  # not timed: in v0.2 it happens between turns
+                res = engine.recall(q)
+                for step in STEPS:
+                    if step in res.timings_ms:
+                        samples[name][step].append(res.timings_ms[step])
+            reloads[name] = store.np_reloads - before
         env = {
             "hearth": __version__,
             "platform": platform.platform(),
@@ -237,14 +265,19 @@ def run_latency(
             populate_s=populate_s,
             model_load_ms=model_load_ms,
         )
-        for step, vals in samples.items():
-            if vals:
-                report.steps[step] = {
+        for name, steps in samples.items():
+            report.scenarios[name] = {
+                step: {
                     "p50": round(statistics.median(vals), 3),
                     "p95": round(_pct(vals, 95), 3),
                     "max": round(max(vals), 3),
                     "mean": round(statistics.fmean(vals), 3),
                 }
+                for step, vals in steps.items()
+                if vals
+            }
+        if store.vector_backend == "numpy":
+            report.np_reloads = reloads
         engine.close()
         return report
     finally:
@@ -255,3 +288,78 @@ def run_latency(
 def write_report(report: LatencyReport, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------- recall quality (labeled set)
+@dataclass
+class EvalSet:
+    """Labeled recall set: ``facts`` to load and ``queries`` with expected fact labels.
+
+    An empty ``expected`` list means the query should inject nothing.
+    """
+
+    facts: list[dict[str, Any]]
+    queries: list[dict[str, Any]]
+
+
+def load_eval(path: Path) -> EvalSet:
+    facts: list[dict[str, Any]] = []
+    queries: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        rec = json.loads(line)
+        (facts if rec["type"] == "fact" else queries).append(rec)
+    return EvalSet(facts, queries)
+
+
+def build_eval_engine(
+    evalset: EvalSet, embedder: Embedder, config: Config
+) -> tuple[HearthEngine, dict[int, str]]:
+    """Load the labeled facts into a fresh engine. Returns (engine, fact_id -> label)."""
+    engine = HearthEngine(config, embedder=embedder)
+    labels: dict[int, str] = {}
+    for f in evalset.facts:
+        res = engine.remember(
+            f["text"],
+            subject=f.get("subject", "user"),
+            kind=f.get("kind", "attribute"),
+            subject_type=f.get("subject_type"),
+            valid_from=f.get("valid_from"),
+        )
+        assert res.fact.id is not None
+        labels[res.fact.id] = f["id"]
+    return engine, labels
+
+
+def score_recall(
+    engine: HearthEngine, evalset: EvalSet, labels: dict[int, str], top_k: int = 5
+) -> dict[str, Any]:
+    """hit@1 / hit@k over answerable queries, false-inject rate over the should-be-empty ones."""
+    answerable = hit1 = hitk = missed = 0
+    empty_q = false_inject = injected = 0
+    details: list[dict[str, Any]] = []
+    for q in evalset.queries:
+        res = engine.recall(q["query"], top_k=top_k)
+        got = [labels.get(sf.fact.id or -1, "?") for sf in res.facts]
+        injected += len(got)
+        expected = set(q["expected"])
+        if expected:
+            answerable += 1
+            hit1 += bool(got) and got[0] in expected
+            hitk += bool(expected & set(got))
+            missed += not got
+        else:
+            empty_q += 1
+            false_inject += bool(got)
+        details.append({"query": q["query"], "expected": sorted(expected), "got": got})
+    return {
+        "hit@1": round(hit1 / answerable, 4) if answerable else 0.0,
+        f"hit@{top_k}": round(hitk / answerable, 4) if answerable else 0.0,
+        "miss_rate": round(missed / answerable, 4) if answerable else 0.0,
+        "false_inject_rate": round(false_inject / empty_q, 4) if empty_q else 0.0,
+        "avg_injected": round(injected / max(1, len(evalset.queries)), 2),
+        "answerable": answerable,
+        "should_be_empty": empty_q,
+        "details": details,
+    }

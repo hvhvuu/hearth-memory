@@ -36,6 +36,19 @@ def rrf_fuse(*ranked_lists: Sequence[int], k: int = RRF_K) -> dict[int, float]:
     return scores
 
 
+def keyword_scores(fts: Sequence[tuple[int, float]]) -> dict[int, float]:
+    """Per-query keyword strength in (0, 1]: BM25 divided by the best BM25 for this query.
+
+    SQLite's ``bm25()`` is lower-is-better (negative). Dividing by the max keeps every keyword
+    hit above 0. Min-max would give the weakest hit 0, the same as no keyword hit at all.
+    """
+    strengths = {fid: max(-s, 0.0) for fid, s in fts}
+    best = max(strengths.values(), default=0.0)
+    if best <= 0.0:
+        return dict.fromkeys(strengths, 1.0)
+    return {fid: v / best for fid, v in strengths.items()}
+
+
 def estimate_tokens(text: str) -> int:
     return max(1, math.ceil(len(text) / 4))
 
@@ -175,25 +188,37 @@ class Retriever:
 
         fts_ids = [fid for fid, _ in fts]
         vec_ids = [fid for fid, _ in vec]
-        scores = rrf_fuse(fts_ids, vec_ids)
+        candidates = list(dict.fromkeys(fts_ids + vec_ids))
         sources: dict[int, list[str]] = {}
         for name, ids in (("fts", fts_ids), ("vec", vec_ids)):
             for fid in ids:
                 sources.setdefault(fid, []).append(name)
         mentioned = {e.id for e in self.store.find_entities(text) if e.id is not None}
         mark = lap("entities", mark)
-        facts = {f.id: f for f in self.store.get_facts(list(scores)) if f.id is not None}
+        facts = {f.id: f for f in self.store.get_facts(candidates) if f.id is not None}
+        embs = self.store.get_embeddings(candidates)
         mark = lap("load", mark)
 
+        # Exact cosine for every candidate, so keyword-only hits are judged on meaning too.
+        cos = {fid: float(embs[fid] @ emb) for fid in candidates if fid in embs}
+        kw = keyword_scores(fts)
+        rrf = rrf_fuse(fts_ids, vec_ids) if cfg.fusion == "rrf" else None
         now = self.clock()
-        for fid in list(scores):
+        scores: dict[int, float] = {}
+        for fid in candidates:
             fact = facts.get(fid)
             if fact is None:  # forgotten between search and load
-                scores.pop(fid)
                 continue
-            if fact.subject_id is not None and fact.subject_id in mentioned:
-                scores[fid] += cfg.entity_boost
-            scores[fid] += cfg.recency_weight * self._recency(fact, now)
+            sim = cos.get(fid, 0.0)
+            if not self._relevant(sim, fid in kw):
+                continue  # D-015: inject nothing rather than the best of a bad bunch
+            boost = cfg.entity_boost if fact.subject_id in mentioned else 0.0
+            recency = self._recency(fact, now)
+            if rrf is not None:  # spec §8 behaviour, kept for the v0.4 ablation
+                scores[fid] = rrf[fid] + boost + cfg.recency_weight * recency
+            else:  # D-016: score-based fusion
+                base = cfg.fusion_alpha * sim + (1.0 - cfg.fusion_alpha) * kw.get(fid, 0.0)
+                scores[fid] = (base + boost) * (1.0 + cfg.recency_boost * recency)
         mark = lap("fuse", mark)
 
         ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -208,6 +233,7 @@ class Retriever:
                 score=s,
                 sources=sources.get(fid, []),
                 subject_name=subjects.get(facts[fid].subject_id or -1),
+                similarity=cos.get(fid),
             )
             for fid, s in ranked
         ]
@@ -225,12 +251,18 @@ class Retriever:
         return RecallResult(facts=scored, block=block, timings_ms=t)
 
     # ------------------------------------------------------------------ helpers
+    def _relevant(self, sim: float, keyword_hit: bool) -> bool:
+        cfg = self.config
+        return sim >= cfg.min_cos or (keyword_hit and sim >= cfg.min_cos_keyword)
+
     def _recency(self, fact: Fact, now: datetime) -> float:
+        """1.0 for a fact from today, 0.5 at ``recency_half_life_days``, and so on."""
         ts = parse_ts(fact.valid_from) or parse_ts(fact.created_at)
         if ts is None:
             return 0.0
         age_days = max(0.0, (now - ts).total_seconds() / 86400.0)
-        return math.exp(-age_days / self.config.recency_half_life_days)
+        # A true half-life. The spec's exp(-age/h) is an e-folding time (review, should-fix).
+        return float(2.0 ** (-age_days / self.config.recency_half_life_days))
 
     def _graph_hop(self, ranked: list[tuple[int, float]]) -> list[tuple[int, float]]:
         # Step 7 (1-hop graph expansion) lands in v0.3; see HANDOFF §14.

@@ -94,7 +94,7 @@ def build_server(engine: HearthEngine) -> MCPServer:
         "after you have read the exact facts back to the user and they confirmed deletion.",
     )
     def memory_forget(fact_ids: list[int]) -> dict[str, Any]:
-        deleted = engine.forget(fact_ids=[int(i) for i in fact_ids], reason="mcp memory_forget")
+        deleted = engine.forget([int(i) for i in fact_ids], reason="mcp memory_forget")
         return {"deleted": len(deleted), "ids": [f.id for f in deleted]}
 
     @server.tool(
