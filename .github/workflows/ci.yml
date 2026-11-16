@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python: ["3.11", "3.12"]
+        python: ["3.11", "3.12", "3.14"]  # 3.14 is what Hermes runs (D-040)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
