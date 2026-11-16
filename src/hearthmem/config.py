@@ -77,7 +77,7 @@ class Config:
     vector_backend: str = "numpy"
     episode_retention_days: int = 30
     #: Write gate (§10.1 step 2): turns shorter than this, or matching a pattern, skip the LLM.
-    gate_min_words: int = 4
+    gate_min_words: int = 3  # contractions count as two words, so "I'm vegetarian" passes (D-032)
     gate_patterns: list[str] = field(default_factory=lambda: list(DEFAULT_GATE_PATTERNS))
     #: Read gate (re-review item 1, D-029): "personal" runs prefetch only for queries with a
     #: first-person word or a known entity name; "always" runs it for every query.

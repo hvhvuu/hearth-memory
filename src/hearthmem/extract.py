@@ -19,6 +19,7 @@ from .errors import HearthError, LLMError
 from .llm import LLMClient
 from .models import ENTITY_TYPES, FACT_KINDS, SELF_ENTITY, Fact
 from .scrub import scrub
+from .text import WakePhrases
 
 if TYPE_CHECKING:
     from .engine import HearthEngine
@@ -27,25 +28,50 @@ log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- gate (§10.1 step 2)
 #: Home Assistant intents and chit-chat that never carry durable facts. Configurable via
-#: ``Config.gate_patterns`` (these are the defaults). Matched against the whole turn.
+#: ``Config.gate_patterns`` (these are the defaults). Matched (case-insensitively) against the
+#: turn *after* the wake phrase is stripped. Device patterns are prefix matches narrowed to real
+#: device verbs/objects, so "set the record straight, I ..." isn't caught; chit-chat must be the
+#: whole utterance, so "hi, I just adopted a cat" isn't caught either (D-032).
 DEFAULT_GATE_PATTERNS: tuple[str, ...] = (
-    r"^(?:please\s+)?(?:turn|switch)\s+(?:on|off)\b",
-    r"^(?:please\s+)?(?:turn|switch)\s+(?:the\s+)?[\w\s]+?\s+(?:on|off)\b",
-    r"^(?:please\s+)?set\s+(?:the|a|an)\b",
-    r"\bwhat(?:'s| is)?\s+the\s+time\b|\bwhat\s+time\s+is\s+it\b",
-    r"\bwhat(?:'s| is)\s+the\s+weather\b|\bweather\s+(?:today|tomorrow|like)\b",
-    r"\b(?:set|start|cancel|stop)\s+(?:a|the)?\s*timer\b|\btimer\s+for\b",
-    r"\b(?:volume|louder|quieter)\b",
-    r"^(?:please\s+)?(?:play|pause|resume|skip|stop)\b",
-    r"^(?:please\s+)?(?:lock|unlock|open|close|dim|brighten)\s+the\b",
-    r"^(?:thanks|thank you|ok(?:ay)?|cool|great|hello|hi|hey|good (?:morning|night|evening))\b",
+    # device control
+    r"^(?:please\s+)?(?:turn|switch)\s+(?:on|off|up|down)\b",
+    r"^(?:please\s+)?(?:turn|switch)\s+(?:the\s+|my\s+|all\s+(?:the\s+)?)?[\w\s'-]+?\s+(?:on|off|up|down)\b",
+    r"^(?:please\s+)?set\s+(?:a|an|the|my)?\s*(?:timer|alarm|reminder)\b",
+    r"^(?:please\s+)?set\s+(?:the\s+|my\s+)?[\w\s'-]+?\s+to\s+\S+",
+    r"^(?:please\s+)?(?:play|shuffle|put\s+on)\s+(?:some\s+|the\s+|my\s+|a\s+)?[\w\s'-]*?\b"
+    r"(?:music|songs?|album|playlist|radio|station|podcast|episode|jazz|rock|pop|classical)\b",
+    r"^(?:pause|resume|skip|stop|next|previous)(?:\s+(?:the\s+)?(?:music|song|track|playback|it|this))?[\s.!]*$",
+    r"^(?:please\s+)?(?:lock|unlock|open|close|dim|brighten|start|stop)\s+(?:the|my)\b",
+    r"^(?:turn\s+(?:it\s+|the\s+)?volume|volume|louder|quieter|mute|unmute)\b",
+    # time / weather
+    r"\bwhat(?:'s|\s+is)\s+the\s+time\b|\bwhat\s+time\s+is\s+it\b",
+    r"\bwhat(?:'s|\s+is)\s+the\s+weather\b|\bweather\s+(?:today|tomorrow|like)\b",
+    r"^(?:will|is)\s+it\s+(?:going\s+to\s+)?(?:rain|snow)\b",
+    # chit-chat: the whole utterance, nothing else
+    r"^(?:thanks|thank\s+you(?:\s+so\s+much)?|ok(?:ay)?|cool|great|nice|awesome|perfect|hello|hi|hey"
+    r"|yes|yeah|yep|no|nope|sure|good\s+(?:morning|night|evening|afternoon)|bye|goodbye|never\s*mind"
+    r"|that's\s+all)(?:[\s,]+(?:thanks|thank\s+you))?[\s,.!?]*$",
 )
 
 FIRST_PERSON = frozenset(
     "i i'm im i've ive i'd id i'll me my mine myself we we're our ours us".split()
 )
 _WORD = re.compile(r"[\w']+")
-_PROPER = re.compile(r"(?<![.!?]\s)(?<!^)\b[A-Z][a-z]{2,}")
+_PROPER = re.compile(r"\b[A-Z][a-z]{2,}")
+_CONTRACTION = re.compile(r"^\w+'(?:m|re|ve|ll|d)$|n't$")
+_QUESTION = re.compile(
+    r"^(?:what|what's|whats|who|who's|whom|whose|where|where's|when|why|how|how's|which|"
+    r"is|are|am|do|does|did|can|could|will|would|should|shall|was|were|has|have|had|may|might)\b",
+    re.IGNORECASE,
+)
+#: "tell me a joke", "remind me to ...", "can you find me ...": "me" here is the object of a
+#: request, not a statement about the user. Removed before the first-person check.
+_REQUEST_ME = re.compile(
+    r"^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
+    r"(?:tell|give|show|remind|help|let|find|get|send|read|text|call|wake|ping|email|book|order|buy)"
+    r"\s+(?:me|us)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,25 +80,48 @@ class GateDecision:
     reason: str
 
 
+def word_count(text: str) -> int:
+    """Words, with contractions counted as two ("I'm vegetarian" is 3: I am vegetarian)."""
+    return sum(2 if _CONTRACTION.search(w) else 1 for w in _WORD.findall(text.lower()))
+
+
+def is_question(text: str) -> bool:
+    return text.rstrip().endswith("?") or _QUESTION.match(text.strip()) is not None
+
+
 def gate(
     text: str,
     *,
     patterns: Sequence[re.Pattern[str]],
     min_words: int,
     known_entity: Callable[[str], bool] | None = None,
+    ignore_names: frozenset[str] = frozenset(),
 ) -> GateDecision:
-    """Decide whether a user turn is worth an LLM extraction call (most turns aren't)."""
+    """Decide whether a user turn is worth an LLM extraction call (most turns aren't).
+
+    ``text`` must already be normalized (wake phrase stripped, see ``hearthmem.text``).
+    Order: too short → device command / chit-chat → first person → known entity →
+    proper noun in a statement (not a question). ``ignore_names``: wake words like "jarvis".
+    """
     clean = " ".join(text.split())
-    words = _WORD.findall(clean.lower())
-    if len(words) < min_words:
+    if word_count(clean) < min_words:
         return GateDecision(False, "too short")
+    lower = clean.lower()
     for pat in patterns:
-        if pat.search(clean.lower()):
+        if pat.search(lower):
             return GateDecision(False, "device command or chit-chat")
-    if any(w in FIRST_PERSON for w in words):
+    personal = _REQUEST_ME.sub("", clean, count=1)
+    if any(w in FIRST_PERSON for w in _WORD.findall(personal.lower())):
         return GateDecision(True, "first person")
-    if _PROPER.search(clean) or (known_entity is not None and known_entity(clean)):
-        return GateDecision(True, "named entity")
+    if known_entity is not None and known_entity(clean):
+        return GateDecision(True, "known entity")
+    if not is_question(clean):
+        words = clean.split()
+        # a capitalized word that isn't the first word and isn't the wake word
+        for w in words[1:]:
+            token = w.strip(".,!?;:'\"")
+            if _PROPER.fullmatch(token) and token.lower() not in ignore_names:
+                return GateDecision(True, "named entity in a statement")
     return GateDecision(False, "no personal reference")
 
 
@@ -219,19 +268,22 @@ class Extractor:
         self.clock = clock or (lambda: datetime.now(UTC))
         cfg = engine.config
         self.patterns = compile_patterns(cfg.gate_patterns)
+        self.wake = WakePhrases(cfg.wake_phrases)
 
     # -- step 2
     def gate(self, text: str) -> GateDecision:
+        """Gate a raw user turn: the wake phrase is stripped first, as on the read path."""
         store = self.engine.store
 
         def known(t: str) -> bool:
             return any(e.name != SELF_ENTITY for e in store.find_entities(t))
 
         return gate(
-            text,
+            self.wake.normalize(text),
             patterns=self.patterns,
             min_words=self.engine.config.gate_min_words,
             known_entity=known,
+            ignore_names=self.wake.words,
         )
 
     def process(self, episode_id: int) -> ExtractionOutcome:
@@ -264,7 +316,7 @@ class Extractor:
         out = ExtractionOutcome(episode_id, "done")
 
         # 1. scrub
-        u = scrub(user.text)
+        u = scrub(self.wake.normalize(user.text))
         if u.mostly_secret:
             store.mark_episode(episode_id, 2)
             return ExtractionOutcome(episode_id, "skipped", "mostly secret material")

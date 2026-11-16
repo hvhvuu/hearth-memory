@@ -442,3 +442,56 @@ def test_local_eval_file_is_merged(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="duplicate"):
         load_eval(base, include_local=True)
+
+
+# ---------------------------------------------------------------- labeled gate set (D-032)
+GATE_EVAL = Path(__file__).parent / "data" / "gate_eval.jsonl"
+
+
+def test_gate_on_labeled_turns() -> None:
+    """Review must-fix 1: no personal statement may be dropped; at most one wasted LLM call."""
+    import json
+
+    from hearthmem.text import WakePhrases
+
+    rows = [
+        json.loads(line)
+        for line in GATE_EVAL.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    known = {r["name"].lower() for r in rows if r["type"] == "entity"}
+    turns = [r for r in rows if r["type"] == "turn"]
+    cfg = Config.load(env={})
+    wake = WakePhrases(cfg.wake_phrases)
+
+    def known_entity(text: str) -> bool:
+        return any(re.search(rf"\b{re.escape(n)}\b", text.lower()) for n in known)
+
+    misses, false_extracts = [], []
+    for r in turns:
+        d = gate(
+            wake.normalize(r["text"]),
+            patterns=compile_patterns(cfg.gate_patterns),
+            min_words=cfg.gate_min_words,
+            known_entity=known_entity,
+            ignore_names=wake.words,
+        )
+        if r["extract"] and not d.extract:
+            misses.append((r["text"], d.reason))
+        if not r["extract"] and d.extract:
+            false_extracts.append((r["text"], d.reason))
+    assert len(turns) >= 40
+    assert misses == [], f"personal turns dropped: {misses}"
+    assert len(false_extracts) <= 1, f"wasted LLM calls: {false_extracts}"
+
+
+def test_extractor_strips_wake_phrase_before_gate_and_llm(tmp_path: Path) -> None:
+    llm = FakeLLM(
+        responses={"brother": {"facts": [{"text": "The user's brother lives in Denver."}]}}
+    )
+    with make_engine(tmp_path, llm) as e:
+        uid = e.observe_turn("Hey Jarvis, my brother just moved to Denver", "Nice!", "s1")
+        assert e.flush(5)
+        assert episode_state(e, uid) == 1
+        assert llm.calls and "Hey Jarvis" not in llm.calls[0].user
+        assert "USER TURN:\nmy brother just moved to Denver" in llm.calls[0].user

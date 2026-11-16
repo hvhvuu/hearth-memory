@@ -20,6 +20,7 @@ from .embed import Embedder, Vector
 from .extract import FIRST_PERSON
 from .models import SELF_ENTITY, Fact, RecallResult, ScoredFact, parse_ts
 from .store.base import MemoryStore
+from .text import WakePhrases
 
 log = logging.getLogger(__name__)
 
@@ -104,27 +105,12 @@ class Retriever:
         self.on_recalled = on_recalled
         self.clock = clock or (lambda: datetime.now(UTC))
         self.cache = QueryCache(config.query_cache_size)
-        phrases = sorted(
-            (p.strip() for p in config.wake_phrases if p.strip()), key=len, reverse=True
-        )
-        self._wake_re = (
-            re.compile(
-                r"^\s*(?:"
-                + "|".join(r"\s+".join(map(re.escape, p.split())) for p in phrases)
-                + r")\b[\s,.!?:;\-]*",
-                re.IGNORECASE,
-            )
-            if phrases
-            else None
-        )
+        self.wake = WakePhrases(config.wake_phrases)
 
     # ------------------------------------------------------------------ step 1
     def normalize(self, query: str) -> str:
-        """Strip a leading wake phrase, trim, and collapse whitespace."""
-        text = " ".join(query.split())
-        if self._wake_re is not None:
-            text = self._wake_re.sub("", text, count=1)
-        return text.strip()
+        """Strip a leading wake phrase, trim, and collapse whitespace (shared with the gate)."""
+        return self.wake.normalize(query)
 
     # ------------------------------------------------------------------ step 2
     def embed_query(self, text: str) -> Vector:
