@@ -110,7 +110,12 @@ disallow_untyped_defs = false
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers -m 'not slow'"
+# The repo root has an __init__.py (Hermes plugin wrapper, D-037). With pytest's default
+# "prepend" mode, test-module names would then depend on the checkout folder's name: a folder
+# named like an identifier (e.g. "hearth") breaks `from tests...` imports. importlib mode plus
+# an explicit root on sys.path makes collection independent of the folder name (D-041).
+pythonpath = ["."]
+addopts = "-ra --strict-markers -m 'not slow' --import-mode=importlib"
 markers = ["slow: uses the real fastembed model (downloads ~130 MB on first run)"]
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 

@@ -41,6 +41,18 @@ jobs:
         continue-on-error: true   # model is not downloaded in CI; doctor reports it as a warning
       - name: Tests
         run: pytest --cov --cov-report=term-missing:skip-covered
+      - name: Tests from a checkout folder named "hearth" (D-041)
+        # The repo root is a package (Hermes plugin wrapper); make sure test collection never
+        # depends on the checkout folder's name (Hermes may clone it into plugins/hearth).
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        shell: bash
+        run: |
+          dest="$RUNNER_TEMP/hearth"
+          mkdir -p "$dest"
+          git ls-files -z | xargs -0 cp --parents -t "$dest"
+          cd "$dest"
+          python -m pip install -q --no-deps -e .
+          pytest -q
 
   package:
     name: wheel contents

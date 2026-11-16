@@ -338,3 +338,8 @@ Source: the owner's first install on the mini PC. It works under Hermes, with re
 
 ### D-040: CI tests Python 3.14 · v0.2.1 · accepted
 - Hermes runs on 3.14 (its core supports only 3.14; the mini PC env is 3.14.9), so the CI matrix is now {ubuntu, windows} × {3.11, 3.12, 3.14}. It was checked locally on 3.14.10 first: all dependencies install (onnxruntime, sqlite-vec, fastembed), and the fast and real-model tests pass.
+
+### D-041: Test collection must not depend on the checkout folder's name · v0.2.1 review should-fix · accepted
+- **Bug** (found by the reviewer, reproduced here): with the repo-root `__init__.py` (D-037), pytest's default `prepend` import mode derives test-module names by walking up through `__init__.py` files. In a folder named like an identifier (`hearth`, which is what a plain clone or Hermes's plugin folder might be called), every test failed at collection with `ModuleNotFoundError: No module named 'tests'`. It only worked in `hearth-memory` because the dash stops the walk. `python -m pytest` hides the bug by putting the current directory on `sys.path`; the plain `pytest` command, which CI uses, shows it.
+- **Fix:** `pythonpath = ["."]` and `--import-mode=importlib` in `[tool.pytest.ini_options]`. Verified with the `pytest` command in folders named `hearth` and `hearth-memory`, on Windows and Linux: 271 passed.
+- **Guard:** a CI step (Ubuntu, 3.12) copies the tracked files into a folder named `hearth`, editable-installs from that copy, and runs the suite there.
