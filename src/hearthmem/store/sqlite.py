@@ -1,0 +1,1061 @@
+"""SQLiteStore: one file holding facts, FTS5 keyword index, vectors, graph, profile and audit."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+import sqlite3
+import threading
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .._version import __version__
+from ..errors import ModelMismatchError, StoreError
+from ..models import (
+    ENTITY_TYPES,
+    FACT_KINDS,
+    Entity,
+    Episode,
+    Fact,
+    Relation,
+    utc_now,
+)
+from ..models import norm_name as _norm_name
+from .base import MemoryStore, Vector
+from .migrations import current_version, migrate
+
+log = logging.getLogger(__name__)
+
+_CURRENT = "f.valid_to IS NULL AND f.superseded_by IS NULL"
+_FACT_COLS = (
+    "f.id, f.text, f.subject_id, f.kind, f.confidence, f.valid_from, f.valid_to, "
+    "f.superseded_by, f.source_episode, f.created_at, f.last_recalled, f.recall_count"
+)
+_CHUNK = 500  # max ids per IN (...) clause
+_VEC_MAX_K = 4096  # sqlite-vec's KNN limit
+
+# Small English stopword list for the FTS sanitizer. Content words are kept on purpose.
+STOPWORDS = frozenset(
+    """
+    a about above after again all am an and any are as at be been before being below between
+    both but by can could did do does doing down during each few for from further had has have
+    having he her here hers herself him himself his how i if in into is it its itself just know
+    let me more most my myself no nor not now of off on once only or other our ours ourselves out
+    over own please same she should so some such tell than that the their theirs them themselves
+    then there these they this those through to too under until up very was we were what when
+    where which while who whom why will with would you your yours yourself yourselves s t d ll m
+    re ve don doesn didn isn aren wasn weren won wouldn shouldn couldn whats
+    """.split()
+)
+_WORD = re.compile(r"\w+", re.UNICODE)
+_MAX_QUERY_TOKENS = 32
+
+
+def sanitize_fts_query(text: str) -> str:
+    """Turn arbitrary user text into a safe FTS5 query (HANDOFF §7).
+
+    Lowercase, keep only word characters (drops ``" - : * ( ) ^ +``, emoji, etc.), drop
+    stopwords, quote every token, and OR them together. Returns ``""`` when nothing is left.
+    Quoting also neutralises FTS5 keywords such as ``AND``/``OR``/``NOT``/``NEAR``.
+    """
+    seen: dict[str, None] = {}
+    for tok in _WORD.findall(text.lower()):
+        tok = tok.strip("_")
+        if not tok or tok in STOPWORDS:
+            continue
+        if len(tok) == 1 and not tok.isdigit():
+            continue
+        seen.setdefault(tok, None)
+        if len(seen) >= _MAX_QUERY_TOKENS:
+            break
+    return " OR ".join(f'"{tok}"' for tok in seen)
+
+
+def _to_blob(vec: Vector) -> bytes:
+    return vec.astype("<f4", copy=False).tobytes()
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _snapshot(fact: Fact) -> str:
+    return json.dumps(fact.to_dict(), ensure_ascii=False, sort_keys=True)
+
+
+def _row_to_fact(row: Sequence[Any]) -> Fact:
+    return Fact(
+        id=row[0],
+        text=row[1],
+        subject_id=row[2],
+        kind=row[3],
+        confidence=row[4],
+        valid_from=row[5],
+        valid_to=row[6],
+        superseded_by=row[7],
+        source_episode=row[8],
+        created_at=row[9],
+        last_recalled=row[10],
+        recall_count=row[11],
+    )
+
+
+def _row_to_entity(row: Sequence[Any]) -> Entity:
+    return Entity(id=row[0], name=row[1], type=row[2], aliases=list(json.loads(row[3] or "[]")))
+
+
+def _chunks(ids: Sequence[int]) -> Iterator[list[int]]:
+    for i in range(0, len(ids), _CHUNK):
+        yield [int(x) for x in ids[i : i + _CHUNK]]
+
+
+def _qmarks(n: int) -> str:
+    return ",".join("?" * n)
+
+
+#: One in-memory index change, applied after this process commits a write (D-021).
+_NpOp = tuple[
+    str, int, "Vector | None"
+]  # ("add", id, vec) | ("retire", id, None) | ("remove", id, None)
+
+
+class _NumpyIndex:
+    """In-memory copy of fact_embeddings, valid for one ``vec_gen`` value.
+
+    Rows live in preallocated arrays with spare capacity, so this process's own writes are
+    applied in place (append / flip ``current`` / zero a row) instead of reloading every BLOB.
+    Search masks the similarity vector rather than copying a current-only matrix.
+    """
+
+    __slots__ = ("alive", "current", "dim", "gen", "ids", "matrix", "n", "rows")
+
+    def __init__(
+        self, gen: int, dim: int, ids: np.ndarray, matrix: np.ndarray, current: np.ndarray
+    ) -> None:
+        n = int(ids.shape[0])
+        cap = max(1024, n + n // 4 + 1)
+        self.gen = gen
+        self.dim = dim
+        self.n = n
+        self.ids = np.zeros(cap, dtype=np.int64)
+        self.matrix = np.zeros((cap, dim), dtype=np.float32)
+        self.current = np.zeros(cap, dtype=bool)
+        self.alive = np.zeros(cap, dtype=bool)
+        self.ids[:n] = ids
+        self.matrix[:n] = matrix
+        self.current[:n] = current
+        self.alive[:n] = True
+        self.rows: dict[int, int] = {int(fid): i for i, fid in enumerate(ids)}
+
+    def _grow(self) -> None:
+        cap = self.ids.shape[0] * 3 // 2 + 1
+        for name in ("ids", "current", "alive"):
+            old = getattr(self, name)
+            new = np.zeros(cap, dtype=old.dtype)
+            new[: self.n] = old[: self.n]
+            setattr(self, name, new)
+        matrix = np.zeros((cap, self.dim), dtype=np.float32)
+        matrix[: self.n] = self.matrix[: self.n]
+        self.matrix = matrix
+
+    def apply(self, op: str, fid: int, vec: Vector | None) -> None:
+        if op == "add" and vec is not None:
+            if self.n == self.ids.shape[0]:
+                self._grow()
+            i = self.n
+            self.ids[i], self.matrix[i] = fid, vec
+            self.current[i] = self.alive[i] = True
+            self.rows[fid] = i
+            self.n += 1
+            return
+        i = self.rows.get(fid, -1)
+        if i < 0:
+            return
+        self.current[i] = False
+        if op == "remove":
+            self.alive[i] = False
+            self.matrix[i] = 0.0  # forget: don't keep the vector in memory either
+            del self.rows[fid]
+
+    def search(self, vec: Vector, k: int, current_only: bool) -> list[tuple[int, float]]:
+        n = self.n
+        mask = (self.current if current_only else self.alive)[:n]
+        m = int(mask.sum())
+        if m == 0:
+            return []
+        sims = self.matrix[:n] @ vec
+        sims[~mask] = -np.inf
+        kk = min(k, m)
+        top = np.argpartition(-sims, kk - 1)[:kk] if kk < n else np.flatnonzero(mask)
+        top = top[np.lexsort((self.ids[top], -sims[top]))][:kk]
+        # unit vectors: ||a-b||^2 = 2 - 2 a·b  (same ranking as cosine, same scale as sqlite-vec)
+        dist = np.sqrt(np.clip(2.0 - 2.0 * sims[top], 0.0, None))
+        return [(int(self.ids[i]), float(d)) for i, d in zip(top, dist, strict=True)]
+
+
+class SQLiteStore(MemoryStore):
+    """Default store. See HANDOFF §6–7 and docs/decisions.md (D-006…D-010).
+
+    Threading: one write connection guarded by a lock (any thread may write; writes are
+    serialized), plus one read connection per thread. WAL lets reads proceed during writes.
+    """
+
+    def __init__(
+        self,
+        path: Path | str,
+        *,
+        embedding_model: str,
+        embedding_dim: int,
+        vector_backend: str = "auto",
+        allow_model_mismatch: bool = False,
+    ) -> None:
+        if str(path) == ":memory:":
+            raise StoreError("SQLiteStore needs a file path (per-thread connections share it)")
+        if vector_backend not in ("auto", "sqlite-vec", "numpy"):
+            raise StoreError(f"unknown vector_backend {vector_backend!r}")
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.embedding_model = embedding_model
+        self.embedding_dim = int(embedding_dim)
+        self._closed = False
+        self._write_lock = threading.RLock()
+        self._local = threading.local()
+        self._conns: list[sqlite3.Connection] = []
+        self._conns_lock = threading.Lock()
+        self._np_index: _NumpyIndex | None = None
+        self._np_lock = threading.Lock()
+        #: Full NumPy-index reloads so far (tests and the bench use it to check D-021).
+        self.np_reloads = 0
+
+        self._use_vec = vector_backend in ("auto", "sqlite-vec") and self._probe_sqlite_vec(
+            required=vector_backend == "sqlite-vec"
+        )
+        self.vector_backend = "sqlite-vec" if self._use_vec else "numpy"
+        self.sqlite_vec_version: str | None = None
+
+        self._w = self._connect()
+        try:
+            migrate(self._w)
+            self._init_meta(allow_model_mismatch)
+            if self._use_vec:
+                self.sqlite_vec_version = self._w.execute("SELECT vec_version()").fetchone()[0]
+                with self._tx() as conn:
+                    self._ensure_vec_table(conn)
+        except BaseException:
+            self._w.close()
+            raise
+
+    # ================================================================== connections
+    def _probe_sqlite_vec(self, *, required: bool) -> bool:
+        try:
+            conn = sqlite3.connect(":memory:")
+            try:
+                self._load_vec(conn)
+            finally:
+                conn.close()
+        except Exception as exc:
+            if required:
+                raise StoreError(
+                    f"vector_backend='sqlite-vec' but it failed to load: {exc}"
+                ) from exc
+            log.warning(
+                "sqlite-vec could not be loaded (%s); falling back to the NumPy vector index", exc
+            )
+            return False
+        return True
+
+    @staticmethod
+    def _load_vec(conn: sqlite3.Connection) -> None:
+        import sqlite_vec
+
+        conn.enable_load_extension(True)
+        try:
+            sqlite_vec.load(conn)
+        finally:
+            conn.enable_load_extension(False)
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(
+            str(self.path), check_same_thread=False, isolation_level=None, timeout=5.0
+        )
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA busy_timeout = 5000")
+        conn.execute("PRAGMA secure_delete = ON")  # forget must not leave text in free pages
+        if self._use_vec:
+            self._load_vec(conn)
+        with self._conns_lock:
+            self._conns.append(conn)
+        return conn
+
+    def _r(self) -> sqlite3.Connection:
+        """This thread's read connection."""
+        if self._closed:
+            raise StoreError("store is closed")
+        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._connect()
+            self._local.conn = conn
+        return conn
+
+    @contextmanager
+    def _tx(self) -> Iterator[sqlite3.Connection]:
+        """One write transaction on the shared write connection."""
+        if self._closed:
+            raise StoreError("store is closed")
+        with self._write_lock:
+            conn = self._w
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield conn
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+            else:
+                conn.execute("COMMIT")
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        with self._write_lock:
+            self._closed = True
+            with self._conns_lock:
+                conns, self._conns = self._conns, []
+            for conn in conns:
+                try:
+                    conn.close()
+                except sqlite3.Error:  # pragma: no cover - best effort
+                    log.debug("error closing connection", exc_info=True)
+
+    # ================================================================== meta / setup
+    def _init_meta(self, allow_mismatch: bool) -> None:
+        with self._tx() as conn:
+            meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+            if "embedding_model" not in meta:
+                now = utc_now()
+                conn.executemany(
+                    "INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)",
+                    [
+                        ("embedding_model", self.embedding_model),
+                        ("embedding_dim", str(self.embedding_dim)),
+                        ("created_at", now),
+                        ("hearth_version", __version__),
+                        ("vec_gen", "0"),
+                        ("vec_dirty", "0"),
+                    ],
+                )
+                return
+            db_model, db_dim = meta["embedding_model"], int(meta["embedding_dim"])
+            if (db_model, db_dim) != (self.embedding_model, self.embedding_dim):
+                if not allow_mismatch:
+                    raise ModelMismatchError(
+                        f"{self.path} was built with embedding model {db_model!r} (dim {db_dim}), "
+                        f"but the config asks for {self.embedding_model!r} "
+                        f"(dim {self.embedding_dim}). Set embedding_model back to {db_model!r}, "
+                        "or run `hearth reindex` to re-embed every fact with the new model."
+                    )
+                # reindex mode: keep the on-disk dimension until reset_embeddings() runs
+                self.embedding_model, self.embedding_dim = db_model, db_dim
+            conn.execute(
+                "INSERT OR REPLACE INTO meta(key, value) VALUES ('hearth_version', ?)",
+                (__version__,),
+            )
+
+    def _vec_table_exists(self, conn: sqlite3.Connection) -> bool:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE name = 'facts_vec' AND type = 'table'"
+        ).fetchone()
+        return row is not None
+
+    def _ensure_vec_table(self, conn: sqlite3.Connection) -> None:
+        """Create facts_vec if missing, and rebuild it if a NumPy-mode writer marked it stale."""
+        created = False
+        if not self._vec_table_exists(conn):
+            conn.execute(
+                f"CREATE VIRTUAL TABLE facts_vec USING vec0(embedding float[{self.embedding_dim}])"
+            )
+            created = True
+        dirty = conn.execute("SELECT value FROM meta WHERE key = 'vec_dirty'").fetchone()
+        if created or (dirty is not None and dirty[0] == "1"):
+            self._rebuild_vec_table(conn, recreate=not created)
+
+    def _rebuild_vec_table(self, conn: sqlite3.Connection, *, recreate: bool) -> None:
+        if recreate:
+            conn.execute("DROP TABLE IF EXISTS facts_vec")
+            conn.execute(
+                f"CREATE VIRTUAL TABLE facts_vec USING vec0(embedding float[{self.embedding_dim}])"
+            )
+        conn.execute(
+            "INSERT INTO facts_vec(rowid, embedding) SELECT fact_id, embedding FROM fact_embeddings"
+        )
+        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('vec_dirty', '0')")
+        log.info("rebuilt sqlite-vec index from fact_embeddings")
+
+    def _after_fact_write(self, conn: sqlite3.Connection) -> int:
+        """Bookkeeping inside every fact-mutating transaction. Returns the new ``vec_gen``."""
+        conn.execute(
+            "UPDATE meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'vec_gen'"
+        )
+        if not self._use_vec and self._vec_table_exists(conn):
+            # A sqlite-vec host created facts_vec; we can't update it, so flag it for rebuild.
+            conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('vec_dirty', '1')")
+        row = conn.execute("SELECT value FROM meta WHERE key = 'vec_gen'").fetchone()
+        return int(row[0])
+
+    def _np_apply(self, gen: int, ops: Sequence[_NpOp]) -> None:
+        """Patch the in-memory NumPy index after a committed write (call under the write lock).
+
+        Applied only if the index is exactly one generation behind, i.e. nobody else wrote in
+        between. Otherwise it's left stale and the next search reloads it from the DB.
+        """
+        with self._np_lock:
+            idx = self._np_index
+            if idx is None or idx.gen >= gen:
+                return  # nothing cached, or a reader already reloaded past this write
+            if idx.gen != gen - 1:
+                return  # another process wrote too; full reload on next search
+            for op, fid, vec in ops:
+                idx.apply(op, fid, vec)
+            idx.gen = gen
+
+    def _vector(self, embedding: Vector) -> Vector:
+        vec = np.asarray(embedding, dtype=np.float32).reshape(-1)
+        if vec.shape[0] != self.embedding_dim:
+            raise StoreError(
+                f"embedding has dimension {vec.shape[0]}, expected {self.embedding_dim}"
+            )
+        norm = float(np.linalg.norm(vec))
+        if norm > 0 and abs(norm - 1.0) > 1e-4:
+            vec = vec / norm
+        return np.ascontiguousarray(vec, dtype=np.float32)
+
+    # ================================================================== episodes
+    def add_episode(self, ep: Episode) -> int:
+        with self._tx() as conn:
+            cur = conn.execute(
+                "INSERT INTO episodes(session_id, role, text, ts) VALUES (?, ?, ?, ?)",
+                (ep.session_id, ep.role, ep.text, ep.ts or utc_now()),
+            )
+            return int(cur.lastrowid or 0)
+
+    def pending_episodes(self, limit: int = 50) -> list[Episode]:
+        rows = (
+            self._r()
+            .execute(
+                "SELECT id, session_id, role, text, ts FROM episodes WHERE extracted = 0 "
+                "ORDER BY id LIMIT ?",
+                (limit,),
+            )
+            .fetchall()
+        )
+        return [Episode(*row) for row in rows]
+
+    def mark_episode(self, episode_id: int, extracted: int) -> None:
+        if extracted not in (0, 1, 2):
+            raise StoreError("extracted must be 0 (pending), 1 (done) or 2 (skipped)")
+        with self._tx() as conn:
+            conn.execute("UPDATE episodes SET extracted = ? WHERE id = ?", (extracted, episode_id))
+
+    # ================================================================== entities + graph
+    def upsert_entity(self, name: str, type: str = "thing", aliases: Sequence[str] = ()) -> int:
+        name = " ".join(name.split())
+        if not name:
+            raise StoreError("entity name cannot be empty")
+        if type not in ENTITY_TYPES:
+            raise StoreError(f"unknown entity type {type!r}")
+        clean_aliases = [" ".join(a.split()) for a in aliases if a and a.strip()]
+        with self._tx() as conn:
+            row = conn.execute(
+                "SELECT id, aliases FROM entities WHERE lower(name) = lower(?) AND type = ?",
+                (name, type),
+            ).fetchone()
+            if row is not None:
+                existing: list[str] = json.loads(row[1] or "[]")
+                merged = existing + [
+                    a for a in clean_aliases if a.lower() not in {e.lower() for e in existing}
+                ]
+                if merged != existing:
+                    conn.execute(
+                        "UPDATE entities SET aliases = ? WHERE id = ?",
+                        (json.dumps(merged, ensure_ascii=False), row[0]),
+                    )
+                return int(row[0])
+            cur = conn.execute(
+                "INSERT INTO entities(name, type, aliases, created_at) VALUES (?, ?, ?, ?)",
+                (name, type, json.dumps(clean_aliases, ensure_ascii=False), utc_now()),
+            )
+            return int(cur.lastrowid or 0)
+
+    def find_entities(self, text: str, limit: int = 5) -> list[Entity]:
+        words = _norm_name(text).split()
+        if not words:
+            return []
+        grams: set[str] = set()
+        for n in range(1, 5):
+            for i in range(len(words) - n + 1):
+                grams.add(" ".join(words[i : i + n]))
+        rows = self._r().execute("SELECT id, name, type, aliases FROM entities").fetchall()
+        hits: list[tuple[int, Entity]] = []
+        for row in rows:
+            ent = _row_to_entity(row)
+            best = 0
+            for cand in (ent.name, *ent.aliases):
+                key = _norm_name(cand)
+                if key and key in grams:
+                    best = max(best, len(key))
+            if best:
+                hits.append((best, ent))
+        hits.sort(key=lambda h: (-h[0], h[1].id or 0))
+        return [ent for _, ent in hits[:limit]]
+
+    def get_entities(self, ids: Sequence[int]) -> list[Entity]:
+        out: list[Entity] = []
+        for chunk in _chunks(list(dict.fromkeys(ids))):
+            rows = (
+                self._r()
+                .execute(
+                    f"SELECT id, name, type, aliases FROM entities WHERE id IN ({_qmarks(len(chunk))})",
+                    chunk,
+                )
+                .fetchall()
+            )
+            out.extend(_row_to_entity(r) for r in rows)
+        return out
+
+    def upsert_relation(
+        self, src_id: int, rel: str, dst_id: int, fact_id: int | None = None
+    ) -> int:
+        rel = re.sub(r"[^a-z0-9]+", "_", rel.strip().lower()).strip("_")
+        if not rel:
+            raise StoreError("relation name cannot be empty")
+        with self._tx() as conn:
+            row = conn.execute(
+                "SELECT id, fact_id FROM relations WHERE src_id = ? AND rel = ? AND dst_id = ? "
+                "AND valid_to IS NULL",
+                (src_id, rel, dst_id),
+            ).fetchone()
+            if row is not None:
+                if fact_id is not None and row[1] is None:
+                    conn.execute("UPDATE relations SET fact_id = ? WHERE id = ?", (fact_id, row[0]))
+                return int(row[0])
+            try:
+                cur = conn.execute(
+                    "INSERT INTO relations(src_id, rel, dst_id, fact_id, valid_from) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (src_id, rel, dst_id, fact_id, utc_now()),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise StoreError(f"cannot add relation: {exc}") from exc
+            return int(cur.lastrowid or 0)
+
+    def neighbors(
+        self, entity_id: int, depth: int = 1, current_only: bool = True
+    ) -> list[tuple[Relation, Entity]]:
+        """Relations reachable within ``depth`` hops (capped at 3), each with its far-end entity."""
+        depth = max(1, min(depth, 3))
+        cond = "AND r.valid_to IS NULL" if current_only else ""
+        conn = self._r()
+        seen_rel: set[int] = set()
+        visited = {entity_id}
+        frontier = [entity_id]
+        out: list[tuple[Relation, Entity]] = []
+        for _ in range(depth):
+            nxt: list[int] = []
+            for chunk in _chunks(frontier):
+                q = _qmarks(len(chunk))
+                rows = conn.execute(
+                    f"SELECT r.id, r.src_id, r.rel, r.dst_id, r.fact_id, r.valid_from, r.valid_to "
+                    f"FROM relations r WHERE (r.src_id IN ({q}) OR r.dst_id IN ({q})) {cond} "
+                    f"ORDER BY r.id",
+                    chunk + chunk,
+                ).fetchall()
+                for row in rows:
+                    rel = Relation(*row)
+                    if rel.id in seen_rel:
+                        continue
+                    seen_rel.add(int(rel.id or 0))
+                    other = rel.dst_id if rel.src_id in chunk else rel.src_id
+                    out.append((rel, Entity(id=other, name="")))  # filled below
+                    if other not in visited:
+                        visited.add(other)
+                        nxt.append(other)
+            frontier = nxt
+            if not frontier:
+                break
+        ents = {e.id: e for e in self.get_entities([e.id for _, e in out if e.id is not None])}
+        return [(rel, ents[e.id]) for rel, e in out if e.id in ents]
+
+    # ================================================================== facts: writes
+    def _insert_fact(self, conn: sqlite3.Connection, fact: Fact, vec: Vector) -> int:
+        if fact.kind not in FACT_KINDS:
+            raise StoreError(f"unknown fact kind {fact.kind!r}")
+        text = " ".join(fact.text.split())
+        if not text:
+            raise StoreError("fact text cannot be empty")
+        fact.text = text
+        fact.created_at = fact.created_at or utc_now()
+        try:
+            cur = conn.execute(
+                "INSERT INTO facts(text, subject_id, kind, confidence, valid_from, valid_to, "
+                "superseded_by, source_episode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    fact.text,
+                    fact.subject_id,
+                    fact.kind,
+                    float(fact.confidence),
+                    fact.valid_from,
+                    fact.valid_to,
+                    fact.superseded_by,
+                    fact.source_episode,
+                    fact.created_at,
+                ),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise StoreError(f"cannot add fact: {exc}") from exc
+        fact_id = int(cur.lastrowid or 0)
+        fact.id = fact_id
+        blob = _to_blob(vec)
+        conn.execute(
+            "INSERT INTO fact_embeddings(fact_id, embedding) VALUES (?, ?)", (fact_id, blob)
+        )
+        if self._use_vec:
+            conn.execute("INSERT INTO facts_vec(rowid, embedding) VALUES (?, ?)", (fact_id, blob))
+        return fact_id
+
+    def _audit(
+        self,
+        conn: sqlite3.Connection,
+        op: str,
+        fact_id: int | None,
+        before: str | None,
+        after: str | None,
+        reason: str | None,
+    ) -> None:
+        conn.execute(
+            "INSERT INTO audit(op, fact_id, before, after, reason, ts) VALUES (?, ?, ?, ?, ?, ?)",
+            (op, fact_id, before, after, reason, utc_now()),
+        )
+
+    def _get_fact_tx(self, conn: sqlite3.Connection, fact_id: int) -> Fact | None:
+        row = conn.execute(
+            f"SELECT {_FACT_COLS} FROM facts f WHERE f.id = ?", (fact_id,)
+        ).fetchone()
+        return _row_to_fact(row) if row else None
+
+    def add_fact(self, fact: Fact, embedding: Vector) -> int:
+        vec = self._vector(embedding)
+        with self._write_lock:
+            with self._tx() as conn:
+                fact_id = self._insert_fact(conn, fact, vec)
+                self._audit(conn, "add", fact_id, None, _snapshot(fact), None)
+                gen = self._after_fact_write(conn)
+            self._np_apply(gen, [("add", fact_id, vec)])
+            return fact_id
+
+    def supersede(self, old_id: int, new: Fact, embedding: Vector, reason: str) -> int:
+        vec = self._vector(embedding)
+        with self._write_lock:
+            new_id, gen = self._supersede_tx(old_id, new, vec, reason)
+            self._np_apply(gen, [("retire", old_id, None), ("add", new_id, vec)])
+            return new_id
+
+    def _supersede_tx(self, old_id: int, new: Fact, vec: Vector, reason: str) -> tuple[int, int]:
+        with self._tx() as conn:
+            old = self._get_fact_tx(conn, old_id)
+            if old is None:
+                raise StoreError(f"fact {old_id} does not exist")
+            if not old.is_current:
+                raise StoreError(f"fact {old_id} is not current; supersede its latest version")
+            if new.subject_id is None:
+                new.subject_id = old.subject_id
+            new_id = self._insert_fact(conn, new, vec)
+            closed_at = new.valid_from or new.created_at
+            conn.execute(
+                "UPDATE facts SET valid_to = ?, superseded_by = ? WHERE id = ?",
+                (closed_at, new_id, old_id),
+            )
+            conn.execute(
+                "UPDATE relations SET valid_to = ? WHERE fact_id = ? AND valid_to IS NULL",
+                (closed_at, old_id),
+            )
+            self._audit(conn, "update", old_id, _snapshot(old), _snapshot(new), reason)
+            return new_id, self._after_fact_write(conn)
+
+    def retract(self, fact_id: int, reason: str) -> None:
+        with self._write_lock:
+            gen = self._retract_tx(fact_id, reason)
+            if gen is not None:
+                self._np_apply(gen, [("retire", fact_id, None)])
+
+    def _retract_tx(self, fact_id: int, reason: str) -> int | None:
+        with self._tx() as conn:
+            old = self._get_fact_tx(conn, fact_id)
+            if old is None:
+                raise StoreError(f"fact {fact_id} does not exist")
+            if not old.is_current:
+                return None
+            now = utc_now()
+            conn.execute("UPDATE facts SET valid_to = ? WHERE id = ?", (now, fact_id))
+            conn.execute(
+                "UPDATE relations SET valid_to = ? WHERE fact_id = ? AND valid_to IS NULL",
+                (now, fact_id),
+            )
+            after = self._get_fact_tx(conn, fact_id)
+            self._audit(
+                conn, "delete", fact_id, _snapshot(old), _snapshot(after) if after else None, reason
+            )
+            return self._after_fact_write(conn)
+
+    def forget(self, fact_ids: Sequence[int], reason: str) -> int:
+        """Hard delete (HANDOFF §7). Leaves only ``{id, sha256}`` in the audit trail."""
+        ids = list(dict.fromkeys(int(i) for i in fact_ids))
+        if not ids:
+            return 0
+        with self._write_lock:
+            deleted, gen = self._forget_tx(ids, reason)
+            if deleted:
+                self._np_apply(gen, [("remove", fid, None) for fid in deleted])
+        if deleted:
+            self._checkpoint()
+        return len(deleted)
+
+    def _forget_tx(self, ids: list[int], reason: str) -> tuple[list[int], int]:
+        deleted: list[int] = []
+        gen = -1
+        with self._tx() as conn:
+            for chunk in _chunks(ids):
+                q = _qmarks(len(chunk))
+                rows = conn.execute(
+                    f"SELECT id, text FROM facts WHERE id IN ({q})", chunk
+                ).fetchall()
+                if not rows:
+                    continue
+                hashes = {int(r[0]): _sha256(r[1]) for r in rows}
+                found = list(hashes)
+                fq = _qmarks(len(found))
+                # D-009: redact the turn the fact was extracted from, so re-extraction (v0.2) or
+                # consolidation (v0.3) can't resurrect it. extracted=1 keeps it out of the queue.
+                conn.execute(
+                    "UPDATE episodes SET text = '[forgotten]', extracted = 1 WHERE id IN "
+                    f"(SELECT source_episode FROM facts WHERE id IN ({fq}) "
+                    "AND source_episode IS NOT NULL)",
+                    found,
+                )
+                conn.execute(f"DELETE FROM relations WHERE fact_id IN ({fq})", found)
+                conn.execute(f"DELETE FROM fact_embeddings WHERE fact_id IN ({fq})", found)
+                if self._use_vec:
+                    conn.execute(f"DELETE FROM facts_vec WHERE rowid IN ({fq})", found)
+                conn.execute(f"DELETE FROM facts WHERE id IN ({fq})", found)  # FTS via trigger
+                self._scrub_audit(conn, hashes)
+                for fid in found:
+                    redacted = json.dumps({"id": fid, "sha256": hashes[fid]})
+                    self._audit(conn, "forget", fid, redacted, None, reason)
+                deleted.extend(found)
+            if deleted:
+                # Merge FTS5 segments so the deleted terms are physically dropped, not just
+                # masked by delete markers. secure_delete zeroes the freed pages.
+                conn.execute("INSERT INTO facts_fts(facts_fts) VALUES ('optimize')")
+                gen = self._after_fact_write(conn)
+        return deleted, gen
+
+    def _scrub_audit(self, conn: sqlite3.Connection, hashes: Mapping[int, str]) -> None:
+        """Replace snapshots of forgotten facts in earlier audit rows with ``{id, sha256}``."""
+        ids = list(hashes)
+        q = _qmarks(len(ids))
+        rows = conn.execute(
+            f"SELECT id, fact_id, before, after FROM audit "
+            f"WHERE fact_id IN ({q}) OR json_extract(before, '$.id') IN ({q}) "
+            f"OR json_extract(after, '$.id') IN ({q})",
+            ids + ids + ids,
+        ).fetchall()
+        for audit_id, _fact_id, before, after in rows:
+            new_before = self._redact_snapshot(before, hashes)
+            new_after = self._redact_snapshot(after, hashes)
+            # reasons are free text (e.g. LLM decision notes) and may quote the fact
+            conn.execute(
+                "UPDATE audit SET before = ?, after = ?, reason = '[forgotten]' WHERE id = ?",
+                (new_before, new_after, audit_id),
+            )
+
+    @staticmethod
+    def _redact_snapshot(snapshot: str | None, hashes: Mapping[int, str]) -> str | None:
+        if snapshot is None:
+            return None
+        try:
+            data = json.loads(snapshot)
+        except ValueError:
+            return json.dumps({"redacted": True})
+        fid = data.get("id") if isinstance(data, dict) else None
+        if isinstance(fid, int) and fid in hashes:
+            return json.dumps({"id": fid, "sha256": hashes[fid]})
+        return snapshot  # snapshot of a different fact that shares the row (e.g. supersede)
+
+    def _checkpoint(self) -> None:
+        """Best effort: fold the WAL into the main file so deleted pages don't linger there."""
+        try:
+            with self._write_lock:
+                self._w.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.Error:  # pragma: no cover - readers in other processes can block it
+            log.debug("wal checkpoint after forget did not complete", exc_info=True)
+
+    def mark_recalled(self, fact_ids: Sequence[int], ts: str | None = None) -> None:
+        ids = list(dict.fromkeys(int(i) for i in fact_ids))
+        if not ids:
+            return
+        when = ts or utc_now()
+        with self._tx() as conn:
+            for chunk in _chunks(ids):
+                conn.execute(
+                    f"UPDATE facts SET recall_count = recall_count + 1, last_recalled = ? "
+                    f"WHERE id IN ({_qmarks(len(chunk))})",
+                    [when, *chunk],
+                )
+
+    # ================================================================== facts: reads
+    def get_facts(self, ids: Sequence[int]) -> list[Fact]:
+        order = list(dict.fromkeys(int(i) for i in ids))
+        found: dict[int, Fact] = {}
+        for chunk in _chunks(order):
+            rows = (
+                self._r()
+                .execute(
+                    f"SELECT {_FACT_COLS} FROM facts f WHERE f.id IN ({_qmarks(len(chunk))})", chunk
+                )
+                .fetchall()
+            )
+            for row in rows:
+                found[int(row[0])] = _row_to_fact(row)
+        return [found[i] for i in order if i in found]
+
+    def find_fact(self, text: str, subject_id: int | None, current_only: bool = True) -> int | None:
+        clean = " ".join(text.split())
+        cond = f"AND {_CURRENT}" if current_only else ""
+        row = (
+            self._r()
+            .execute(
+                f"SELECT f.id FROM facts f WHERE lower(f.text) = lower(?) AND f.subject_id IS ? {cond} "
+                "ORDER BY f.id DESC LIMIT 1",
+                (clean, subject_id),
+            )
+            .fetchone()
+        )
+        return int(row[0]) if row else None
+
+    def facts_about(self, entity_id: int, current_only: bool = True) -> list[Fact]:
+        cond = f"AND {_CURRENT}" if current_only else ""
+        rows = (
+            self._r()
+            .execute(
+                f"SELECT {_FACT_COLS} FROM facts f WHERE f.subject_id = ? {cond} "
+                "ORDER BY f.created_at, f.id",
+                (entity_id,),
+            )
+            .fetchall()
+        )
+        return [_row_to_fact(r) for r in rows]
+
+    def timeline(self, entity_id: int) -> list[Fact]:
+        return self.facts_about(entity_id, current_only=False)
+
+    def all_facts(self, current_only: bool = False) -> list[Fact]:
+        cond = f"WHERE {_CURRENT}" if current_only else ""
+        rows = (
+            self._r().execute(f"SELECT {_FACT_COLS} FROM facts f {cond} ORDER BY f.id").fetchall()
+        )
+        return [_row_to_fact(r) for r in rows]
+
+    def get_embeddings(self, ids: Sequence[int]) -> dict[int, Vector]:
+        out: dict[int, Vector] = {}
+        for chunk in _chunks(list(dict.fromkeys(int(i) for i in ids))):
+            rows = (
+                self._r()
+                .execute(
+                    f"SELECT fact_id, embedding FROM fact_embeddings "
+                    f"WHERE fact_id IN ({_qmarks(len(chunk))})",
+                    chunk,
+                )
+                .fetchall()
+            )
+            for fid, blob in rows:
+                out[int(fid)] = np.frombuffer(blob, dtype="<f4").astype(np.float32)
+        return out
+
+    # ================================================================== search
+    def search_text(self, query: str, k: int, current_only: bool = True) -> list[tuple[int, float]]:
+        match = sanitize_fts_query(query)
+        if not match or k <= 0:
+            return []
+        cond = f"AND {_CURRENT}" if current_only else ""
+        rows = (
+            self._r()
+            .execute(
+                "SELECT f.id, bm25(facts_fts) AS score FROM facts_fts "
+                f"JOIN facts f ON f.id = facts_fts.rowid WHERE facts_fts MATCH ? {cond} "
+                "ORDER BY score LIMIT ?",
+                (match, k),
+            )
+            .fetchall()
+        )
+        return [(int(r[0]), float(r[1])) for r in rows]
+
+    def _vec_state(self, conn: sqlite3.Connection) -> tuple[int, bool]:
+        meta = dict(
+            conn.execute("SELECT key, value FROM meta WHERE key IN ('vec_gen', 'vec_dirty')")
+        )
+        return int(meta.get("vec_gen", "0")), meta.get("vec_dirty", "0") == "1"
+
+    def search_vector(
+        self, embedding: Vector, k: int, current_only: bool = True
+    ) -> list[tuple[int, float]]:
+        if k <= 0:
+            return []
+        vec = self._vector(embedding)
+        conn = self._r()
+        gen, dirty = self._vec_state(conn)
+        if self._use_vec and not dirty:
+            return self._search_sqlite_vec(conn, vec, k, current_only)
+        if self._use_vec and dirty:
+            # Another (NumPy-mode) process wrote facts; the vec0 index is stale until our next
+            # write rebuilds it. Never write on the read path, so answer from the BLOBs instead.
+            log.debug("facts_vec is stale; answering from fact_embeddings")
+        return self._search_numpy(conn, vec, k, current_only, gen)
+
+    def _search_sqlite_vec(
+        self, conn: sqlite3.Connection, vec: Vector, k: int, current_only: bool
+    ) -> list[tuple[int, float]]:
+        blob = _to_blob(vec)
+        fetch = min(k * 4 if current_only else k, _VEC_MAX_K)
+        while True:
+            rows = conn.execute(
+                "SELECT rowid, distance FROM facts_vec WHERE embedding MATCH ? AND k = ? "
+                "ORDER BY distance",
+                (blob, fetch),
+            ).fetchall()
+            hits = [(int(r[0]), float(r[1])) for r in rows]
+            if current_only and hits:
+                keep = self._current_ids(conn, [h[0] for h in hits])
+                hits = [h for h in hits if h[0] in keep]
+            if len(hits) >= k or len(rows) < fetch or fetch >= _VEC_MAX_K:
+                return hits[:k]
+            fetch = min(fetch * 4, _VEC_MAX_K)
+
+    def _current_ids(self, conn: sqlite3.Connection, ids: Sequence[int]) -> set[int]:
+        keep: set[int] = set()
+        for chunk in _chunks(ids):
+            rows = conn.execute(
+                f"SELECT f.id FROM facts f WHERE f.id IN ({_qmarks(len(chunk))}) AND {_CURRENT}",
+                chunk,
+            ).fetchall()
+            keep.update(int(r[0]) for r in rows)
+        return keep
+
+    def _load_numpy_index(self, conn: sqlite3.Connection, gen: int) -> _NumpyIndex:
+        """Full reload from fact_embeddings (call with ``_np_lock`` held)."""
+        rows = conn.execute(
+            "SELECT e.fact_id, e.embedding, "
+            "(f.valid_to IS NULL AND f.superseded_by IS NULL) "
+            "FROM fact_embeddings e JOIN facts f ON f.id = e.fact_id ORDER BY e.fact_id"
+        ).fetchall()
+        dim = self.embedding_dim
+        if rows:
+            ids = np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
+            matrix = np.frombuffer(b"".join(r[1] for r in rows), dtype="<f4").reshape(-1, dim)
+            current = np.fromiter((bool(r[2]) for r in rows), dtype=bool, count=len(rows))
+        else:
+            ids = np.empty(0, dtype=np.int64)
+            matrix = np.empty((0, dim), dtype=np.float32)
+            current = np.empty(0, dtype=bool)
+        self.np_reloads += 1
+        return _NumpyIndex(gen, dim, ids, matrix, current)
+
+    def _search_numpy(
+        self, conn: sqlite3.Connection, vec: Vector, k: int, current_only: bool, gen: int
+    ) -> list[tuple[int, float]]:
+        # Held for the search too: own-process writes patch the arrays in place (D-021).
+        with self._np_lock:
+            idx = self._np_index
+            if idx is None or idx.gen != gen:
+                idx = self._np_index = self._load_numpy_index(conn, gen)
+            return idx.search(vec, k, current_only)
+
+    # ================================================================== embeddings
+    def reset_embeddings(self, model_name: str, dim: int, embeddings: Mapping[int, Vector]) -> None:
+        old_dim = self.embedding_dim
+        self.embedding_dim = int(dim)
+        try:
+            vecs = {int(fid): self._vector(v) for fid, v in embeddings.items()}
+        except StoreError:
+            self.embedding_dim = old_dim
+            raise
+        with self._tx() as conn:
+            known = {int(r[0]) for r in conn.execute("SELECT id FROM facts")}
+            missing = known - vecs.keys()
+            if missing:
+                self.embedding_dim = old_dim
+                raise StoreError(f"reset_embeddings is missing vectors for {len(missing)} facts")
+            conn.execute("DELETE FROM fact_embeddings")
+            conn.executemany(
+                "INSERT INTO fact_embeddings(fact_id, embedding) VALUES (?, ?)",
+                [(fid, _to_blob(v)) for fid, v in vecs.items() if fid in known],
+            )
+            conn.executemany(
+                "INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)",
+                [("embedding_model", model_name), ("embedding_dim", str(dim))],
+            )
+            if self._use_vec:
+                self._rebuild_vec_table(conn, recreate=True)
+            elif self._vec_table_exists(conn):
+                conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('vec_dirty', '1')")
+            self._after_fact_write(conn)
+        self.embedding_model = model_name
+        with self._np_lock:
+            self._np_index = None  # every vector changed; rebuild on next search
+
+    # ================================================================== profile + stats
+    def get_profile(self, key: str = "core") -> str | None:
+        row = self._r().execute("SELECT text FROM profile WHERE key = ?", (key,)).fetchone()
+        return str(row[0]) if row else None
+
+    def set_profile(self, text: str, key: str = "core") -> None:
+        with self._tx() as conn:
+            conn.execute(
+                "INSERT INTO profile(key, text, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at",
+                (key, text, utc_now()),
+            )
+
+    def stats(self) -> dict[str, Any]:
+        conn = self._r()
+
+        def scalar(sql: str) -> int:
+            return int(conn.execute(sql).fetchone()[0])
+
+        size = 0
+        for suffix in ("", "-wal", "-shm"):
+            p = Path(f"{self.path}{suffix}")
+            if p.exists():
+                size += p.stat().st_size
+        return {
+            "db_path": str(self.path),
+            "db_size_bytes": size,
+            "schema_version": current_version(conn),
+            "vector_backend": self.vector_backend,
+            "sqlite_version": sqlite3.sqlite_version,
+            "sqlite_vec_version": self.sqlite_vec_version,
+            "embedding_model": self.embedding_model,
+            "embedding_dim": self.embedding_dim,
+            "facts_total": scalar("SELECT count(*) FROM facts"),
+            "facts_current": scalar(f"SELECT count(*) FROM facts f WHERE {_CURRENT}"),
+            "entities": scalar("SELECT count(*) FROM entities"),
+            "relations": scalar("SELECT count(*) FROM relations"),
+            "episodes": scalar("SELECT count(*) FROM episodes"),
+            "episodes_pending": scalar("SELECT count(*) FROM episodes WHERE extracted = 0"),
+            "audit_rows": scalar("SELECT count(*) FROM audit"),
+        }

@@ -1,0 +1,139 @@
+{
+  "facts": 10000,
+  "queries": 300,
+  "env": {
+    "hearth": "0.1.0",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16,
+    "python": "3.12.4",
+    "sqlite": "3.45.3",
+    "vector_backend": "numpy",
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "embedding_dim": 384,
+    "embed_threads": 2,
+    "facts_embedded_with_model": false,
+    "timestamp": "2026-11-16T04:05:05Z"
+  },
+  "populate_s": 2.38,
+  "model_load_ms": 901.6,
+  "scenarios": {
+    "warm": {
+      "embed": {
+        "p50": 7.058,
+        "p95": 7.867,
+        "max": 8.983,
+        "mean": 7.132
+      },
+      "fts": {
+        "p50": 2.33,
+        "p95": 2.893,
+        "max": 3.229,
+        "mean": 2.107
+      },
+      "vec": {
+        "p50": 0.738,
+        "p95": 0.912,
+        "max": 1.042,
+        "mean": 0.758
+      },
+      "entities": {
+        "p50": 0.114,
+        "p95": 0.149,
+        "max": 0.285,
+        "mean": 0.118
+      },
+      "load": {
+        "p50": 0.484,
+        "p95": 0.61,
+        "max": 0.842,
+        "mean": 0.503
+      },
+      "fuse": {
+        "p50": 0.084,
+        "p95": 0.107,
+        "max": 0.186,
+        "mean": 0.088
+      },
+      "graph": {
+        "p50": 0.006,
+        "p95": 0.007,
+        "max": 0.025,
+        "mean": 0.006
+      },
+      "format": {
+        "p50": 0.042,
+        "p95": 0.057,
+        "max": 0.184,
+        "mean": 0.045
+      },
+      "total": {
+        "p50": 10.72,
+        "p95": 11.97,
+        "max": 13.444,
+        "mean": 10.765
+      }
+    },
+    "after_write": {
+      "embed": {
+        "p50": 7.128,
+        "p95": 8.128,
+        "max": 9.792,
+        "mean": 7.209
+      },
+      "fts": {
+        "p50": 2.256,
+        "p95": 2.934,
+        "max": 3.603,
+        "mean": 2.127
+      },
+      "vec": {
+        "p50": 0.74,
+        "p95": 0.95,
+        "max": 1.137,
+        "mean": 0.764
+      },
+      "entities": {
+        "p50": 0.112,
+        "p95": 0.151,
+        "max": 0.246,
+        "mean": 0.117
+      },
+      "load": {
+        "p50": 0.482,
+        "p95": 0.603,
+        "max": 0.851,
+        "mean": 0.499
+      },
+      "fuse": {
+        "p50": 0.084,
+        "p95": 0.106,
+        "max": 0.198,
+        "mean": 0.087
+      },
+      "graph": {
+        "p50": 0.006,
+        "p95": 0.008,
+        "max": 0.029,
+        "mean": 0.006
+      },
+      "format": {
+        "p50": 0.042,
+        "p95": 0.059,
+        "max": 0.111,
+        "mean": 0.044
+      },
+      "total": {
+        "p50": 10.858,
+        "p95": 12.013,
+        "max": 13.457,
+        "mean": 10.862
+      }
+    }
+  },
+  "np_reloads": {
+    "warm": 0,
+    "after_write": 0
+  }
+}

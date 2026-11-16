@@ -1,0 +1,158 @@
+# Hearth: decision log
+
+Short records of every non-obvious choice made while building. Newest last.
+Format: **D-NNN: title** · milestone · status (accepted / deviation from spec / open), then context, decision, and consequences.
+
+> Entries that a later decision replaced are marked **superseded** and point to their replacement. "Spec" and "HANDOFF §" refer to the private build spec. The review round after v0.1 starts at D-020.
+
+---
+
+## v0.1: Core store + MCP
+
+### D-001: Keep private planning docs out of git · v0.1 · accepted (owner request; narrowed in review)
+- **Context:** The owner asked that all docs, `CLAUDE.md`, and the handoff file stay out of git. HANDOFF §4 lists `docs/architecture.md`, `docs/hermes.md`, and `docs/benchmarks.md` as repo files.
+- **Decision:** `.gitignore` ignores `docs/`, `CLAUDE.md`, and `HANDOFF.md`. None of these were tracked, so no `git rm --cached` was needed.
+- **Consequence:** User-facing docs that should ship (hermes.md in v0.2, benchmarks.md in v0.4) would have needed un-ignore rules.
+- **Update (review):** `.gitignore` now lists only the private files: `CLAUDE.md`, `docs/HANDOFF.md`, `docs/v*-handoff.md`, and `docs/*-review*.md`. `architecture.md` and this log are public, as `hermes.md` and `benchmarks.md` will be.
+
+### D-002: pip + venv instead of uv · v0.1 · accepted
+- **Context:** `uv` is not installed on the dev laptop. HANDOFF §5 allows plain pip.
+- **Decision:** `pyproject.toml` uses the standard hatchling backend. Dev setup is `python -m venv .venv && pip install -e ".[dev,mcp]"`. CI uses `pip` too, so CI and the laptop run the same path.
+
+### D-003: MCP SDK is v2, so use `MCPServer`, not `FastMCP` · v0.1 · [VERIFY] resolved, deviation from spec
+- **Context:** The spec says `mcp>=1.0` with `FastMCP`. Installing `mcp` today gives **2.3.0**. Importing `mcp.server.fastmcp` there raises "FastMCP was renamed to MCPServer (`from mcp.server.mcpserver import MCPServer`)".
+- **Decision:** Pin `mcp>=2,<3` and use `MCPServer`. `run(transport="stdio" | "streamable-http", host=, port=)` is the same shape as before.
+- **Consequence:** `mcp` 2.x pulls in `httpx2`, `starlette`, `uvicorn`, and others as transitive deps. They are only in the `mcp` extra, not the core install.
+
+### D-004: Prepend the bge query instruction ourselves · v0.1 · [VERIFY] resolved
+- **Context:** The spec asks to confirm whether fastembed applies bge's retrieval prefix. In fastembed 0.9.1, `TextEmbeddingBase.query_embed` just calls `self.embed(...)`, and the ONNX bge model doesn't override it, so **no prefix is applied**. `passage_embed` and `query_embed` both exist.
+- **Decision:** For `BAAI/bge-*` models, `FastEmbedEmbedder.embed_query` prepends `"Represent this sentence for searching relevant passages: "`, then calls `query_embed`. Passages get no prefix. Vectors are L2-normalized in our code.
+
+### D-005: Hermes memory file format (for `import-hermes`) · v0.1 · [VERIFY] resolved, deviation from spec
+- **Context:** The spec says "line-per-fact import of USER.md / MEMORY.md". Hermes source (`tools/memory_tool_store.py`) shows files at `<hermes_home>/memories/{USER,MEMORY}.md`, with entries joined by `ENTRY_DELIMITER = "\n§\n"`. Entries can span several lines, and the files have no header.
+- **Decision:** `import-hermes` looks in `<home>/memories/` first, then falls back to `<home>/`. It splits on `§` when present, and otherwise falls back to line-per-fact (the spec's behaviour, for hand-written files). It strips markdown bullets and skips headings. USER.md entries become `attribute` facts about `user`. MEMORY.md entries become `attribute` facts about `user` at confidence 0.9, because they are the agent's notes rather than the user's own words. Re-running the import is idempotent (see D-011).
+- **Not verified:** the default `get_hermes_home()` on native Windows (the README suggests `%LOCALAPPDATA%\hermes`). The owner passes `--hermes-home` explicitly, so v0.1 doesn't depend on it.
+
+### D-006: Always store embeddings as BLOBs; `facts_vec` is a rebuildable index · v0.1 · accepted (extends spec)
+- **Context:** The spec makes `fact_embeddings` the fallback *only* when sqlite-vec fails to load. But the owner's laptop loads sqlite-vec, while Hermes's venv on the mini PC might not, and both may open the same DB (HANDOFF §16 q3). A vec0-only DB can't be read or updated on a host without sqlite-vec.
+- **Decision:** `fact_embeddings` (float32 BLOB) is in `schema.sql` and is always written. When sqlite-vec is active, `facts_vec` (vec0) is written too. A NumPy-mode writer that sees a `facts_vec` table sets `meta.vec_dirty = 1`. A sqlite-vec host rebuilds `facts_vec` from the BLOBs on its next open. Until then it answers vector queries from the BLOBs, which is a read-only fallback, so the read path never writes.
+- **Cost:** about 1.5 KB extra per fact at dim 384 (about 15 MB at 10k facts). Tests cover moving a DB between backends.
+
+### D-007: NumPy index caches on a `vec_gen` counter · v0.1 · accepted (extended by D-021)
+- Brute-force search keeps a cached `(ids, matrix, current_mask)` copy of `fact_embeddings`. Every fact-mutating transaction bumps `meta.vec_gen`. Each search reads that one row and reloads the matrix only when the counter has changed. The counter lives in the DB, not in process memory, so this also works across processes.
+
+### D-008: Connection model: one locked write connection, per-thread read connections · v0.1 · accepted
+- The spec says the writer thread owns the write connection. In v0.1, writes such as `remember` also come from the CLI and MCP threads, so the write connection is shared behind an `RLock` with `BEGIN IMMEDIATE`. Read connections live in `threading.local` and run in autocommit mode, so they never hold a stale snapshot. `busy_timeout = 5000` covers other processes. A test runs 4 reader threads during 150 writes, and another test runs two store instances on one file.
+
+### D-009: "Forget" also covers on-disk remnants · v0.1 · accepted (extends spec)
+- **Context:** Deleting rows isn't enough. SQLite leaves old content in free pages and the WAL, FTS5 keeps deleted terms in old segments until they merge, and earlier `add`/`update` audit rows still hold snapshots and free-text `reason`s that quote the fact.
+- **Decision:** All connections set `PRAGMA secure_delete = ON`. `forget` runs, in one transaction: delete relations, embeddings, the vec0 row, and the fact (the FTS trigger fires). It then scrubs every audit row whose `fact_id`, `before.id` or `after.id` matches, setting the snapshot to `{id, sha256}` and the reason to `[forgotten]`. It writes the `forget` audit row with `before={id, sha256}` and `after=NULL`, and finishes with an FTS5 `optimize`. After commit it runs a best-effort `wal_checkpoint(TRUNCATE)`.
+- **Verified by tests:** after forget and close, the raw `.db` and `-wal` bytes contain neither the fact text nor the forgotten vector, on both backends.
+- **Resolved (review):** forget also sets the fact's `source_episode` text to `'[forgotten]'` and `extracted = 1`, so v0.2 re-extraction or v0.3 consolidation can't bring the fact back. The rest of that turn's text is lost too, which is acceptable because its other facts were already extracted. Covered by a test that includes a raw-bytes check.
+- **Still open for v0.2:** the paired *assistant* turn ("Got it, your nickname is ...") isn't linked by `source_episode`. Extraction should record both turn ids, or forget should redact the session's adjacent assistant turn.
+
+### D-010: Store interface additions · v0.1 · deviation (additive)
+- Methods added to `MemoryStore`, marked *Extension* in `store/base.py`: `get_entities(ids)`, `get_embeddings(ids)` (added in review for exact-cosine fusion, D-022), `find_fact(text, subject_id)` (exact-duplicate check), `all_facts()` (reindex and bench), `mark_recalled(ids)` (recall bookkeeping, called only from the writer thread), and `reset_embeddings(model, dim, vectors)` (`hearth reindex`). `Fact` also gains `last_recalled` and `recall_count`, which mirror the schema. The schema gains `idx_rel_fact` and `idx_audit_fact` indexes (needed by forget) and the `fact_embeddings` table (D-006).
+- `supersede` sets the old fact's `valid_to` to the new fact's `valid_from`, or to now if that is unknown. It also closes relations backed by the old fact. `retract` closes them too.
+- `find_entities` matches whole words only: query n-grams up to 4 words against names and aliases, so "Max" doesn't match "maximum". It scans the entity table on each call, which is fine for hundreds of entities. Revisit if bench shows a cost.
+
+### D-011: `remember` dedupes exact text · v0.1 · accepted
+- Before adding, `remember` checks for a current fact with the same subject and the same whitespace-normalized text, ignoring case. If one exists, it returns `action="exists"` and adds nothing. This makes `hearth import-hermes` safe to re-run and stops MCP clients from piling up duplicates. Semantic dedupe is the v0.2 decision step's job.
+
+### D-012: Forget-by-query only acts on keyword matches · v0.1 · **superseded by D-020**
+- **Context:** A test caught `forget("where do I work? Microsoft", confirm=True)` also deleting "The user likes hiking.". Vector search always returns the k nearest facts, however unrelated, so the top 3 can include noise. That's fine for a prompt, but not for a hard delete.
+- **Decision:** `engine.forget(query, ...)` considers only search hits that include an FTS (keyword) match, takes the top 3 of those, and returns `[]` if none match. Paraphrase-only targets must go through explicit `fact_ids`, which is how the Hermes and MCP `memory_forget` tool already works (ids after read-back).
+
+### D-013: A minimal background writer ships in v0.1 · v0.1 · accepted (pulled forward from v0.2)
+- **Context:** HANDOFF §8 step 10 says recall bookkeeping (`last_recalled`, `recall_count`) must go through the writer, because the read path never writes. `writer.py` is a v0.2 item.
+- **Decision:** v0.1 ships `BackgroundWriter`: one lazily started daemon worker, non-blocking `submit`, bounded `flush`/`close`, an injectable `thread_factory(target, name)` that returns a started thread, and job failures logged but never raised. v0.2 adds extraction jobs to the same queue. A test wraps the store and asserts that every write during `recall` happens on the `hearth-writer` thread.
+- **[VERIFY in v0.2]:** whether Hermes's `spawn_context_thread` matches the `factory(target, name) -> started Thread` shape, or needs an adapter shim.
+
+### D-014: Read-path details · v0.1 · accepted
+- `recall` (prefetch) needs at least 2 words after normalization. `search` (tools, `memory_search`) accepts 1 word and has no token budget, so "brother" works as a tool query. `search` doesn't count as a recall for `recall_count`.
+- Timings include the spec's keys (`embed, fts, vec, fuse, graph, format, total`) plus `entities` (the find_entities scan) and `load` (fetching candidate rows), so the bench can attribute cost honestly.
+- Wake phrases are stripped only at the **start** of the query, on word boundaries ("jarvisfan" is untouched).
+- The query-embedding LRU is keyed on casefolded normalized text and lives on the engine, not at module level, so each Hermes profile gets its own.
+- Block format: `- {text} ({kind}, since {valid_from})`. The kind is omitted for `attribute`. Events and plans show a bare date instead of "since". A non-user subject is prefixed (`Biscuit: ...`) when the text doesn't already name it. There are no ids or scores.
+- Facts that disappear between search and load (a concurrent forget) are dropped silently.
+
+### D-015: Prefetch injects nearest neighbours even when nothing is relevant · v0.1 · **resolved by D-022**
+- With the spec default `min_score = 0.0`, any query with 2+ words gets up to `top_k` facts, because the vector list always has neighbours. That's harmless for correctness (about 100 tokens) but noisy. The spec says to tune `min_score` on the eval set (v0.4). The RRF + boost scale makes a good threshold non-obvious: a vector-only rank-1 hit scores ~0.016.
+- **Options:** (a) leave it until v0.4 evals (current choice, per spec); (b) add a `max_vec_distance` cutoff for vector-only hits; (c) require at least one FTS hit or an entity mention. Recommend (b), tuned with the real bge model once the owner runs `hearth bench`.
+
+### D-016: Stemmed keyword hits can outrank a better vector match · v0.1 · **resolved by D-022**
+- **Evidence:** With real bge-small and 4 facts, "what do I do for a living" ranks "The user's brother Sam lives in Seattle." first. Porter stems *living* to *live*, which matches *lives*. That FTS hit plus vector rank 2 gives an RRF score of 0.0425, against 0.0264 for the correct nurse fact, which is vector rank 1 (distance 1.036 vs 1.062). "what is my job" ranks correctly.
+- **Status:** Not changed, because RRF and the porter tokenizer are in the spec. The case is pinned as a **strict xfail** in `tests/test_slow_fastembed.py`, so a fix turns it into a visible XPASS.
+- **Options for review:** (a) weighted RRF with the vector list counted higher; (b) drop `porter` and use `unicode61` with prefix queries; (c) treat a single-token FTS hit as weak evidence when the vector disagrees. To be decided with the v0.4 eval set, not by intuition.
+
+### D-017: Benchmark method, and a backend finding · v0.1 · accepted (warm-only measurement fixed by D-021; default backend still pending a mini PC run)
+- **Method:** `hearth bench latency` builds a temp DB with synthetic facts from templates. Facts get random unit vectors by default, since search cost depends on N and the dimension, not on meaning; `--embed-facts` uses the real model. Queries run through the configured embedder with the query cache **disabled** after 10 warm-ups, so `embed` is a real per-query cost. It reports per-step p50/p95/max/mean plus the model cold-load time. `--embedder random` isolates storage and fusion. RSS via `psutil` is deferred to v0.4, because psutil isn't in §5.
+- **Finding (laptop, 10k facts, real model):** the sqlite-vec backend gives recall p50 21.8 ms / p95 24.3 ms, of which `vec` is 12.1 ms. The NumPy backend gives p50 10.2 ms / p95 11.6 ms, of which `vec` is 0.72 ms. The NumPy number came after caching the current-only matrix per generation, which took it down from 4.4 ms.
+- **Recommendation:** on the 2-core mini PC, run `hearth bench latency --backend numpy` **and** `--backend sqlite-vec` before choosing a default. `auto` currently prefers sqlite-vec, per the spec. At ≤ 50k facts, NumPy brute force may be the better default (RAM is about 1.5 KB per fact per copy). Owner's call.
+- **Note:** result filenames use the OS name and timestamp, never the hostname, because these files get committed.
+
+### D-018: CLI details · v0.1 · accepted
+- `hearth forget` takes `--id N` (repeatable) as the spec says. The `--query TEXT --yes` form was removed in review: `hearth forget "<query>"` now only previews matches with their ids (D-020).
+- `hearth reindex` is implemented now, although it's not on the v0.1 checklist, because the model-mismatch error message tells users to run it.
+- `hearth doctor` never downloads unless `--download` is passed. It reports Python, the platform, SQLite, FTS5, the sqlite-vec version, the fastembed/onnxruntime/numpy/mcp versions, DB health (including model mismatch), the model cache, and cold/warm embed latency. Exit code 1 if anything FAILs.
+- `hearth mcp` warms the embedder in a background thread, so the first tool call isn't cold.
+- Output is ASCII-only, because "·" came out garbled in the Windows console code page. Logs go to stderr (`-v` for INFO, `-vv` for DEBUG), which keeps stdout clean for MCP stdio. Fact text is logged only at DEBUG.
+- `bench/latency.py` is a thin wrapper around `hearth bench latency` that writes JSON to `bench/results/`. The real code lives in `hearthmem.bench`, so the installed CLI can run it.
+
+### D-019: CI shape · v0.1 · accepted
+- Matrix: {ubuntu, windows} × {3.11, 3.12}, running ruff check, ruff format --check, mypy strict, and pytest with coverage. `hearth doctor` runs as an informational step.
+- A `package` job builds the wheel with `pip wheel` (no new dependency) and asserts that `schema.sql` and `py.typed` are in it.
+- An optional `slow` job on Linux (`continue-on-error`) runs the real-model tests, with the model cached by `actions/cache`.
+- `.gitattributes` normalizes to LF, so Windows checkouts don't churn.
+
+---
+
+## v0.1 review round
+
+Source: a review of `a602f00` by a separate session. Two must-fix items, decisions on D-001/D-009/D-015/D-016/D-017, and should-fix items on recency and a labeled eval set. Every number below comes from `bench/recall_eval.py` or `bench/latency.py`, and the JSON is in `bench/results/`.
+
+### D-020: Deleting always takes ids; a query can only preview · review must-fix 2 · accepted (supersedes D-012)
+- **Context:** The reviewer reproduced over-deletion despite D-012. `forget("forget that I like hiking", confirm=True)` deleted *likes hiking*, *likes the Seahawks*, and *likes coffee*, because one shared stemmed keyword ("like") qualified all three.
+- **Decision:** There is no longer a code path from a query to a delete. `engine.forget_candidates(query, limit=3)` returns matches and never deletes. `engine.forget(fact_ids)` deletes exactly those ids. Passing a string raises `HearthError`, and the old `confirm=` keyword no longer exists. The CLI follows: `hearth forget "<query>"` prints matches with ids and the exact `--id` command to run, and `--yes` is gone. The MCP `memory_forget` already took ids.
+- **Deviation from the review's wording:** the review suggested "`forget(query)` only previews". I split this into two methods instead, so a query can't even be passed to the delete.
+- **Tests:** the reviewer's repro is `test_forget_by_query_can_never_delete`. It asserts nothing is deleted, the old call shapes fail, and the CLI preview leaves the fact count unchanged.
+
+### D-021: Incremental NumPy index for this process's own writes · review D-017 ask 1 · accepted
+- **Context:** The reviewer pointed out that every write bumped `vec_gen`, so the next NumPy search reloaded all BLOBs. In v0.2, extraction writes between turns. Measured here at 10k facts: **37.5 ms p50 / 41.6 ms p95** for the vector step right after a write, against 0.37 ms warm.
+- **Decision:** `_NumpyIndex` keeps preallocated arrays with spare capacity (×1.5 growth) plus an id→row map. After this process commits a fact write, while still holding the write lock, the store applies the delta in place: `add` appends a row, `supersede` and `retract` flip `current`, and `forget` clears `alive` and zeroes the row in memory too. The index then moves to the new `vec_gen`. The delta is applied only if the index is exactly one generation behind; otherwise another process wrote, and the next search does a full reload. Search now masks the similarity vector instead of copying a current-only matrix, which is the copy that made in-place updates expensive. The search holds the index lock because the arrays change in place.
+- **Result:** after a write, the vector step is **0.37 ms p50** (≈100× faster). `hearth bench latency` now reports a `warm` and an `after_write` scenario, plus `np_reloads` per scenario, which is 0 for both at 10k facts. Tests cover: deltas equal a cold reload exactly, own writes cause no reload, another instance's write does cause one, and growth past the initial 1024-row capacity works.
+- **Default backend:** still `auto` (sqlite-vec when loadable). At 10k facts on the laptop, NumPy is now **10.7 / 12.0 ms** warm and **10.9 / 12.0 ms** after a write; sqlite-vec is 22.7 / 24.8 and 23.0 / 25.0 ms. The reviewer and I both recommend measuring both on the mini PC before switching the default.
+
+### D-022: Fusion and relevance floor, tuned on a labeled set · review D-015 + D-016 · accepted, with deviations from the suggested values
+- **Labeled set:** `tests/data/recall_eval.jsonl` has 30 facts and 41 spoken-style queries: 31 answerable and 10 that should inject nothing (device commands, general knowledge, chit-chat). I wrote the labels *before* running any sweep. `bench.score_recall` reports hit@1, hit@5, the miss rate (answerable queries with nothing injected), the false-inject rate, and the average number of facts injected.
+- **Implemented:** `fusion = "score"` (default) computes `α·cos + (1−α)·kw + entity_boost`, then multiplies by `(1 + recency_boost·recency)`. `fusion = "rrf"` keeps the spec's behaviour for the v0.4 ablation. Cosine is computed exactly for *every* candidate (vector and keyword) from the stored BLOBs. The relevance gate keeps a candidate if `cos ≥ min_cos`, or if it has a keyword hit and `cos ≥ min_cos_keyword`. When nothing passes, nothing is injected.
+- **Keyword normalization:** BM25 is divided by the per-query best, not min-max normalized as the review suggested. Min-max gives the weakest keyword hit a score of 0, the same as no hit at all.
+- **Finding 1, ranking:** ungated, pure cosine (α=1.0) ranks best: hit@1 **0.81**, hit@5 **1.00**. RRF gets 0.74/0.97, and the review's α=0.7 gets 0.71/0.97. On this set the keyword weight mostly adds stemming false positives (the D-016 pattern). In the reviewer's D-016 probe, the cosine gap is 0.027 (nurse 0.463 vs Sam 0.436), so any keyword weight above ~0.03 flips it the wrong way. α=0.95 and α=1.0 tie on every eval metric, and only 1.0 fixes the probe, so **α = 1.0**. Keywords still matter, through candidate generation and the gate (names, rare words). D-016's former strict xfail is now a normal passing test.
+- **Finding 2, gating:** bge-small cosine ranges overlap heavily. Expected facts have a median of 0.615 and a minimum of 0.427. The best wrong fact for an answerable query has a median of 0.516 and goes up to 0.768. The best fact for a should-be-empty query has a median of 0.544 and goes up to 0.606. Pareto frontier (α=1, keyword hits always pass):
+
+  | min_cos | hit@1 | hit@5 | miss | false-inject | avg injected |
+  | --- | --- | --- | --- | --- | --- |
+  | 0.45 (**default**) | 0.81 | 0.94 | 3% | 90% | 3.6 |
+  | 0.52 | 0.77 | 0.84 | 6% | 60% | 2.0 |
+  | 0.54 | 0.77 | 0.84 | 10% | 50% | 1.7 |
+  | 0.56 | 0.74 | 0.81 | 13% | 40% | 1.6 |
+  | 0.60 (review's start) | 0.61 | 0.68 | 23% | 10% | 1.4 |
+  | spec RRF, no gate | 0.74 | 0.97 | 0% | 100% | 5.0 |
+
+- **Choice: `min_cos = 0.45`, `min_cos_keyword = 0.0`.** No cutoff on this curve removes chit-chat injections without dropping real answers first. At 0.52 the gate drops "can I eat shrimp" → "allergic to shellfish" (cos 0.489). A miss means the assistant doesn't know something important; a false inject costs about 20 tokens of mild context. So the gate is a noise floor that cuts injection from 5 to about 3.6 facts per turn, not a filter. That trade is a product call. The table shows every option, and they are one config line apart.
+- **What will actually fix false injects (v0.2):** (1) skip prefetch for queries that match the write gate's HA-intent and chit-chat patterns (a read-path gate); (2) move `instruction` facts into the always-on core profile (`system_prompt_block`) instead of prefetch, since most false injects were instructions ("porch lights off by midnight" for "turn on the living room lights"). Re-measure with this set afterwards.
+- **Caveats:** 41 queries is a regression floor, not a benchmark, and one query moves a rate by 3 to 10 points. The thresholds are model-specific, so re-tune with `bench/recall_eval.py` after any `embedding_model` change. A slow test pins the floors (hit@1 ≥ 0.77, hit@5 ≥ 0.90, miss ≤ 7%, ≤ 4 facts per query).
+
+### D-023: Recency is a small multiplier with a true half-life · review should-fix · accepted
+- **Context:** The reviewer noted that additive recency (up to 0.01) could outweigh the rank gap within one RRF list (about 0.004 between rank 1 and rank 20). They also noted that `exp(−age/30)` is an e-folding time, not a half-life.
+- **Decision:** In score mode, `score *= 1 + recency_boost · 2^(−age/half_life)`, with `recency_boost = 0.1`, so a fresh fact gets at most a 10% lift. `recency_half_life_days` is now a true half-life in both modes. RRF mode keeps its additive `recency_weight` for ablation fidelity.
+- **Not tuned:** the labeled set has no temporal pairs, so 0.1 is the reviewer's suggestion, not a measured value. A v0.2 eval addition should include "moved to X" vs. "lives in Y" pairs.
+
+### D-024: CI fix for Python 3.11 and how it was verified · review must-fix 1 · accepted
+- **Context:** On 3.11, pip resolves NumPy 2.4.x, because 2.5 dropped 3.11. Its stubs type `a / n` and `linalg.norm(..., keepdims=True)` as `Any`, so `mypy --strict` failed in `l2_normalize`.
+- **Decision:** Both branches return `np.asarray(..., dtype=np.float32)`, which is typed from its `dtype` argument whatever the input is. The review's suggested `.astype(...)` fix still failed on the matrix branch, because `.astype` on an `Any` is `Any`.
+- **Verified:** a real Python 3.11.18 venv with NumPy 2.4.6, created by a `uv` binary in a scratch directory (not a project dependency), runs ruff, mypy and the full suite. So do Windows/3.12 and WSL Ubuntu/3.12.
+
+### D-025: Tests are isolated from `HEARTH_*` environment variables; no wall-clock assertions · review follow-up · accepted
+- **Context:** `test_doctor_without_model` failed only when `HEARTH_MODEL_CACHE_DIR` was exported (as it is for real-model runs). The CLI reads `os.environ`, so `doctor` found the cached model. That looked like flakiness, but it was environment leakage, and any developer or CI runner with a `HEARTH_*` variable set would have hit it.
+- **Decision:** An autouse fixture in `tests/conftest.py` removes every `HEARTH_*` variable for each test. Tests that check env loading pass `env=` explicitly. Separately, the two writer tests no longer assert wall-clock durations or sleep-and-hope; they synchronize on events. Verified with deliberately hostile variables set (`HEARTH_MODEL_CACHE_DIR`, `HEARTH_TOP_K=1`, `HEARTH_DATA_DIR=/nonexistent`) on 3.11 and 3.12.

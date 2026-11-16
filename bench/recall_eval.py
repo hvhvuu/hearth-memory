@@ -1,0 +1,154 @@
+"""Recall-quality eval + parameter sweep on the labeled set (tests/data/recall_eval.jsonl).
+
+Uses the real embedding model. Prints a similarity diagnostic and the best configurations,
+and writes everything to bench/results/recall-eval-<os>-<timestamp>.json.
+
+    python bench/recall_eval.py                 # sweep + diagnostic
+    python bench/recall_eval.py --defaults-only # just score the current defaults
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import platform
+import statistics
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+from hearthmem import Config
+from hearthmem.bench import build_eval_engine, load_eval, score_recall
+from hearthmem.embed import FastEmbedEmbedder
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "tests" / "data" / "recall_eval.jsonl"
+
+
+def diagnostic(engine: Any, evalset: Any, labels: dict[int, str]) -> dict[str, Any]:
+    """Cosine of the expected fact vs. the best non-expected fact, per query."""
+    by_label = {v: k for k, v in labels.items()}
+    embs = engine.store.get_embeddings(list(labels))
+    exp_cos, distractor_cos, empty_cos = [], [], []
+    for q in evalset.queries:
+        qv = engine.retriever.embed_query(engine.retriever.normalize(q["query"]))
+        sims = {labels[fid]: float(v @ qv) for fid, v in embs.items()}
+        expected = set(q["expected"])
+        best_other = max(s for lab, s in sims.items() if lab not in expected)
+        if expected:
+            exp_cos.append(max(sims[lab] for lab in expected if lab in by_label))
+            distractor_cos.append(best_other)
+        else:
+            empty_cos.append(best_other)
+
+    def summary(xs: list[float]) -> dict[str, float]:
+        xs = sorted(xs)
+        return {
+            "min": round(xs[0], 3),
+            "p10": round(xs[max(0, len(xs) // 10 - 1)], 3),
+            "median": round(statistics.median(xs), 3),
+            "max": round(xs[-1], 3),
+        }
+
+    return {
+        "expected_fact_cos": summary(exp_cos),
+        "best_distractor_cos_answerable": summary(distractor_cos),
+        "best_fact_cos_should_be_empty": summary(empty_cos),
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--defaults-only", action="store_true")
+    ap.add_argument("--top", type=int, default=12)
+    args = ap.parse_args()
+
+    base = Config.load()
+    emb = FastEmbedEmbedder(
+        base.embedding_model,
+        dim=base.embedding_dim,
+        cache_dir=base.resolved_model_cache_dir,
+        threads=base.embed_threads,
+    )
+    evalset = load_eval(DATA)
+    with tempfile.TemporaryDirectory(prefix="hearth-eval-") as tmp:
+        cfg = base.merged({"data_dir": Path(tmp), "db_path": Path(tmp) / "eval.db"})
+        engine, labels = build_eval_engine(evalset, emb, cfg)
+        out: dict[str, Any] = {
+            "dataset": str(DATA.relative_to(ROOT)),
+            "facts": len(evalset.facts),
+            "queries": len(evalset.queries),
+            "model": emb.model_name,
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        defaults = score_recall(engine, evalset, labels)
+        out["defaults"] = {k: v for k, v in defaults.items() if k != "details"}
+        out["defaults_details"] = defaults["details"]
+        print("defaults:", json.dumps(out["defaults"]))
+        if not args.defaults_only:
+            out["diagnostic"] = diagnostic(engine, evalset, labels)
+            print("cosine diagnostic:", json.dumps(out["diagnostic"], indent=2))
+            rows = []
+            grid = itertools.chain(
+                (
+                    {"fusion": "score", "fusion_alpha": a, "min_cos": t, "min_cos_keyword": tk}
+                    for a in (0.6, 0.7, 0.8, 0.9, 0.95, 1.0)
+                    for t in (0.45, 0.48, 0.5, 0.52, 0.54, 0.56, 0.58, 0.6, 0.65, 0.7)
+                    for tk in (0.0, t - 0.05, t)
+                ),
+                (
+                    {"fusion": "rrf", "min_cos": t, "min_cos_keyword": tk}
+                    for t in (-1.0, 0.6, 0.64, 0.68)
+                    for tk in (-1.0, 0.0, 0.5, 0.55)
+                    if tk <= t
+                ),
+            )
+            for params in grid:
+                engine.retriever.config = engine.config = cfg.merged(params)
+                m = score_recall(engine, evalset, labels)
+                rows.append({**params, **{k: v for k, v in m.items() if k != "details"}})
+            out["sweep"] = rows
+            # No single objective: how much a miss costs vs. a false inject is a product call
+            # (decisions D-022). Show the Pareto frontier and let the defaults be chosen on it.
+            keys_up, keys_down = ("hit@1", "hit@5"), ("miss_rate", "false_inject_rate")
+
+            def dominates(a: dict[str, Any], b: dict[str, Any]) -> bool:
+                ge = all(a[k] >= b[k] for k in keys_up) and all(a[k] <= b[k] for k in keys_down)
+                gt = any(a[k] > b[k] for k in keys_up) or any(a[k] < b[k] for k in keys_down)
+                return ge and gt
+
+            front = [r for r in rows if not any(dominates(o, r) for o in rows)]
+            seen: set[tuple[float, ...]] = set()
+            front = [
+                r
+                for r in sorted(front, key=lambda r: (r["false_inject_rate"], -r["hit@5"]))
+                if (key := tuple(r[k] for k in (*keys_up, *keys_down))) not in seen
+                and not seen.add(key)  # type: ignore[func-returns-value]
+            ]
+            out["pareto_front"] = front
+            print("Pareto frontier (one row per distinct outcome):")
+            print(
+                f"{'fusion':<6} {'alpha':>5} {'min_cos':>7} {'kw_cos':>6} | {'hit@1':>6} {'hit@5':>6} {'miss':>6} {'FIR':>5} {'avg':>5}"
+            )
+            for r in front[: args.top]:
+                print(
+                    f"{r['fusion']:<6} {r.get('fusion_alpha', '-')!s:>5} {r['min_cos']:>7} "
+                    f"{r['min_cos_keyword']:>6} | {r['hit@1']:>6} {r['hit@5']:>6} "
+                    f"{r['miss_rate']:>6} {r['false_inject_rate']:>5} {r['avg_injected']:>5}"
+                )
+        engine.close()
+    dest = (
+        ROOT
+        / "bench"
+        / "results"
+        / (f"recall-eval-{platform.system().lower()}-{time.strftime('%Y%m%d-%H%M%S')}.json")
+    )
+    dest.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    print(f"wrote {dest.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

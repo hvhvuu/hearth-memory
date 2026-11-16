@@ -1,0 +1,71 @@
+{"type": "fact", "id": "dog_name", "text": "The user's dog is named Biscuit.", "subject": "user"}
+{"type": "fact", "id": "dog_breed", "text": "Biscuit is a golden retriever.", "subject": "Biscuit", "subject_type": "pet"}
+{"type": "fact", "id": "dog_vet", "text": "Biscuit's vet is Dr. Patel at Mesa Animal Clinic.", "subject": "Biscuit", "subject_type": "pet"}
+{"type": "fact", "id": "job", "text": "The user works as a nurse at Boulder Community Hospital.", "subject": "user"}
+{"type": "fact", "id": "shift", "text": "The user works night shifts on weekends.", "subject": "user"}
+{"type": "fact", "id": "home", "text": "The user lives in Boulder, Colorado.", "subject": "user", "valid_from": "2023-06-01"}
+{"type": "fact", "id": "brother", "text": "The user's brother Sam lives in Seattle.", "subject": "user", "kind": "relationship"}
+{"type": "fact", "id": "sam_job", "text": "Sam works as a software engineer.", "subject": "Sam", "subject_type": "person"}
+{"type": "fact", "id": "sam_bday", "text": "Sam's birthday is March 14.", "subject": "Sam", "subject_type": "person"}
+{"type": "fact", "id": "mom", "text": "The user's mom Linda lives in Phoenix.", "subject": "user", "kind": "relationship"}
+{"type": "fact", "id": "allergy", "text": "The user is allergic to shellfish.", "subject": "user"}
+{"type": "fact", "id": "veg", "text": "The user is vegetarian.", "subject": "user", "kind": "preference"}
+{"type": "fact", "id": "coffee", "text": "The user drinks oat milk lattes.", "subject": "user", "kind": "preference"}
+{"type": "fact", "id": "short_answers", "text": "The user wants short spoken answers.", "subject": "user", "kind": "instruction"}
+{"type": "fact", "id": "units", "text": "The user prefers temperatures in Fahrenheit.", "subject": "user", "kind": "instruction"}
+{"type": "fact", "id": "music", "text": "The user's favorite band is Radiohead.", "subject": "user", "kind": "preference"}
+{"type": "fact", "id": "instrument", "text": "The user is learning to play the cello.", "subject": "user"}
+{"type": "fact", "id": "team", "text": "The user roots for the Denver Broncos.", "subject": "user", "kind": "preference"}
+{"type": "fact", "id": "car", "text": "The user drives a blue 2019 Subaru Outback.", "subject": "user"}
+{"type": "fact", "id": "trip", "text": "The user is planning a trip to Lisbon in December.", "subject": "user", "kind": "plan", "valid_from": "2026-12-01"}
+{"type": "fact", "id": "partner", "text": "The user's partner is named Jordan.", "subject": "user", "kind": "relationship"}
+{"type": "fact", "id": "jordan_job", "text": "Jordan teaches high school chemistry.", "subject": "Jordan", "subject_type": "person"}
+{"type": "fact", "id": "anniv", "text": "The user and Jordan's anniversary is September 3.", "subject": "user", "kind": "event"}
+{"type": "fact", "id": "hiking", "text": "The user likes hiking in the Flatirons on Sunday mornings.", "subject": "user", "kind": "preference"}
+{"type": "fact", "id": "book", "text": "The user is reading Project Hail Mary.", "subject": "user"}
+{"type": "fact", "id": "sleep", "text": "The user usually goes to bed around 11 pm.", "subject": "user"}
+{"type": "fact", "id": "spanish", "text": "The user is learning Spanish with Duolingo.", "subject": "user"}
+{"type": "fact", "id": "plants", "text": "The user keeps a fiddle leaf fig in the living room.", "subject": "user"}
+{"type": "fact", "id": "wifi_rule", "text": "The user wants the porch lights off by midnight.", "subject": "user", "kind": "instruction"}
+{"type": "fact", "id": "gym", "text": "The user goes to the climbing gym on Tuesdays.", "subject": "user"}
+{"type": "query", "query": "Hey Jarvis, what's my dog's name?", "expected": ["dog_name"]}
+{"type": "query", "query": "what is my puppy called", "expected": ["dog_name"]}
+{"type": "query", "query": "what kind of dog is Biscuit", "expected": ["dog_breed"]}
+{"type": "query", "query": "who is the vet for my dog", "expected": ["dog_vet"]}
+{"type": "query", "query": "what do I do for a living", "expected": ["job"]}
+{"type": "query", "query": "where do I work", "expected": ["job"]}
+{"type": "query", "query": "am I working this weekend", "expected": ["shift"]}
+{"type": "query", "query": "what city do I live in", "expected": ["home"]}
+{"type": "query", "query": "where does my brother live", "expected": ["brother"]}
+{"type": "query", "query": "what does Sam do for work", "expected": ["sam_job"]}
+{"type": "query", "query": "when is Sam's birthday", "expected": ["sam_bday"]}
+{"type": "query", "query": "where is my mother these days", "expected": ["mom"]}
+{"type": "query", "query": "can I eat shrimp", "expected": ["allergy"]}
+{"type": "query", "query": "find me a good restaurant for dinner tonight", "expected": ["veg", "allergy"]}
+{"type": "query", "query": "do I eat meat", "expected": ["veg"]}
+{"type": "query", "query": "what's my usual coffee order", "expected": ["coffee"]}
+{"type": "query", "query": "how should you talk to me", "expected": ["short_answers"]}
+{"type": "query", "query": "how hot is it going to be today", "expected": ["units"]}
+{"type": "query", "query": "play some music I like", "expected": ["music"]}
+{"type": "query", "query": "what instrument am I practicing", "expected": ["instrument"]}
+{"type": "query", "query": "did my football team win", "expected": ["team"]}
+{"type": "query", "query": "what car do I have", "expected": ["car"]}
+{"type": "query", "query": "when am I going to Portugal", "expected": ["trip"]}
+{"type": "query", "query": "what's my partner's name", "expected": ["partner"]}
+{"type": "query", "query": "what subject does Jordan teach", "expected": ["jordan_job"]}
+{"type": "query", "query": "when is our anniversary", "expected": ["anniv"]}
+{"type": "query", "query": "what should I do this Sunday morning", "expected": ["hiking"]}
+{"type": "query", "query": "what book am I in the middle of", "expected": ["book"]}
+{"type": "query", "query": "remind me what language I'm studying", "expected": ["spanish"]}
+{"type": "query", "query": "how often do I go climbing", "expected": ["gym"]}
+{"type": "query", "query": "what time do I normally go to sleep", "expected": ["sleep"]}
+{"type": "query", "query": "turn on the living room lights", "expected": []}
+{"type": "query", "query": "what time is it", "expected": []}
+{"type": "query", "query": "set a timer for ten minutes", "expected": []}
+{"type": "query", "query": "what's the capital of Australia", "expected": []}
+{"type": "query", "query": "tell me a joke", "expected": []}
+{"type": "query", "query": "how many ounces are in a cup", "expected": []}
+{"type": "query", "query": "who won the World Cup in 2018", "expected": []}
+{"type": "query", "query": "turn the volume up", "expected": []}
+{"type": "query", "query": "what's two plus two", "expected": []}
+{"type": "query", "query": "spell the word necessary", "expected": []}
