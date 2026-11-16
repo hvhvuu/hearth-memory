@@ -13,7 +13,7 @@ Format: **D-NNN: title** · milestone · status (accepted / deviation from spec 
 - **Context:** The owner asked that all docs, `CLAUDE.md`, and the handoff file stay out of git. HANDOFF §4 lists `docs/architecture.md`, `docs/hermes.md`, and `docs/benchmarks.md` as repo files.
 - **Decision:** `.gitignore` ignores `docs/`, `CLAUDE.md`, and `HANDOFF.md`. None of these were tracked, so no `git rm --cached` was needed.
 - **Consequence:** User-facing docs that should ship (hermes.md in v0.2, benchmarks.md in v0.4) would have needed un-ignore rules.
-- **Update (review):** `.gitignore` now lists only the private files: `CLAUDE.md`, `docs/HANDOFF.md`, `docs/v*-handoff.md`, and `docs/*-review.md`. `architecture.md` and this log are public, as `hermes.md` and `benchmarks.md` will be.
+- **Update (review):** `.gitignore` now lists only the private files: `CLAUDE.md`, `docs/HANDOFF.md`, `docs/v*-handoff.md`, and `docs/*-review*.md`. `architecture.md` and this log are public, as `hermes.md` and `benchmarks.md` will be.
 
 ### D-002: pip + venv instead of uv · v0.1 · accepted
 - **Context:** `uv` is not installed on the dev laptop. HANDOFF §5 allows plain pip.
