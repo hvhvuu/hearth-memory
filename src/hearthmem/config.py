@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import ConfigError
+from .extract import DEFAULT_GATE_PATTERNS
 
 ENV_PREFIX = "HEARTH_"
 CONFIG_FILENAMES = ("hearth.toml", "hearth.json")
@@ -40,6 +41,7 @@ class Config:
     embed_threads: int = 2
 
     llm_mode: str = "openai_compat"
+    llm_timeout_s: float = 30.0
     llm_base_url: str | None = None
     llm_model: str | None = None
     llm_api_key: str | None = None
@@ -60,6 +62,9 @@ class Config:
     #: disable. Model-specific: re-tune with bench/recall_eval.py if embedding_model changes.
     min_cos: float = 0.45
     min_cos_keyword: float = 0.0
+    #: Relative cutoff (D-029): also drop facts whose cosine is more than this below the
+    #: query's best match. 0 disables it.
+    max_cos_drop: float = 0.0
     entity_boost: float = 0.02
     recency_weight: float = 0.01  # additive, rrf mode only
     recency_boost: float = 0.1  # multiplicative, score mode: score *= 1 + boost * recency
@@ -71,6 +76,12 @@ class Config:
     #: mini PC) | sqlite-vec | auto (sqlite-vec when it loads, else numpy).
     vector_backend: str = "numpy"
     episode_retention_days: int = 30
+    #: Write gate (§10.1 step 2): turns shorter than this, or matching a pattern, skip the LLM.
+    gate_min_words: int = 4
+    gate_patterns: list[str] = field(default_factory=lambda: list(DEFAULT_GATE_PATTERNS))
+    #: Read gate (re-review item 1, D-029): "personal" runs prefetch only for queries with a
+    #: first-person word or a known entity name; "always" runs it for every query.
+    prefetch_gate: str = "personal"
     log_level: str = "INFO"
 
     # ------------------------------------------------------------------ derived
@@ -94,6 +105,10 @@ class Config:
         for name in ("top_k", "candidate_k", "max_tokens", "embedding_dim", "embed_threads"):
             if getattr(self, name) <= 0:
                 raise ConfigError(f"{name} must be > 0")
+        if self.llm_mode not in ("openai_compat", "hermes"):
+            raise ConfigError(f"llm_mode must be openai_compat|hermes, got {self.llm_mode!r}")
+        if self.prefetch_gate not in ("personal", "always"):
+            raise ConfigError(f"prefetch_gate must be personal|always, got {self.prefetch_gate!r}")
         if self.fusion not in ("score", "rrf"):
             raise ConfigError(f"fusion must be score|rrf, got {self.fusion!r}")
         if not 0.0 <= self.fusion_alpha <= 1.0:

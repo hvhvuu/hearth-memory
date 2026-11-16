@@ -105,6 +105,25 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         else:
             row("warn", "sqlite-vec", f"NOT loaded ({exc}); NumPy fallback will be used")
     row("ok", "vector backend", cfg.vector_backend)
+    if cfg.llm_mode == "hermes":
+        row(
+            "warn",
+            "extraction",
+            "llm_mode = hermes is pending decision D-027; turns are logged only",
+        )
+    elif cfg.llm_base_url and cfg.llm_model:
+        key = "set" if cfg.llm_api_key else "not set"
+        row(
+            "ok",
+            "extraction",
+            f"{cfg.llm_model} at {cfg.llm_base_url} (API key {key}; not contacted)",
+        )
+    else:
+        row(
+            "ok",
+            "extraction",
+            "off (set llm_base_url + llm_model); turns are logged, not extracted",
+        )
     conn.close()
 
     for pkg in ("fastembed", "onnxruntime", "numpy", "mcp"):
@@ -295,6 +314,32 @@ def cmd_import_hermes(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_extract(args: argparse.Namespace) -> int:
+    """Run extraction now for logged turns that are still pending."""
+    with _engine(args) as eng:
+        if eng.extractor is None:
+            print(
+                "no LLM configured: set llm_base_url and llm_model (see `hearth doctor`)",
+                file=sys.stderr,
+            )
+            return 2
+        pending = [e for e in eng.store.pending_episodes(limit=args.limit) if e.role == "user"]
+        done = skipped = failed = 0
+        for ep in pending:
+            out = eng.process_episode(int(ep.id or 0))
+            done += out.status == "done"
+            skipped += out.status == "skipped"
+            failed += out.status == "failed"
+            if args.verbose_results:
+                print(
+                    f"#{ep.id}: {out.status} {out.reason} +{len(out.added)} ~{len(out.updated)} -{len(out.retracted)}"
+                )
+    print(
+        f"{len(pending)} pending: {done} extracted, {skipped} skipped by the gate, {failed} failed"
+    )
+    return 1 if failed else 0
+
+
 def cmd_reindex(args: argparse.Namespace) -> int:
     cfg = _config(args)
     emb = FastEmbedEmbedder(
@@ -411,6 +456,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--hermes-home", required=True, help="Hermes home (contains memories/)")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(func=cmd_import_hermes)
+
+    s = sub.add_parser("extract", help="run fact extraction for logged turns that are pending")
+    s.add_argument("--limit", type=int, default=200)
+    s.add_argument("--show", dest="verbose_results", action="store_true", help="one line per turn")
+    s.set_defaults(func=cmd_extract)
 
     s = sub.add_parser("reindex", help="re-embed every fact (after changing embedding_model)")
     s.set_defaults(func=cmd_reindex)

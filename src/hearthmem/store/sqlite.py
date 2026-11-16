@@ -445,6 +445,46 @@ class SQLiteStore(MemoryStore):
             )
             return int(cur.lastrowid or 0)
 
+    def add_turn(
+        self, session_id: str, user_text: str, assistant_text: str, ts: str | None = None
+    ) -> tuple[int, int]:
+        """Log one exchange in a single short transaction: (user_id, assistant_id).
+
+        The assistant episode is stored as already processed (``extracted = 1``): it's context
+        for extracting the user turn, never a source of facts itself. Its id is always
+        ``user_id + 1``, which forget relies on to redact both.
+        """
+        when = ts or utc_now()
+        with self._tx() as conn:
+            cur = conn.execute(
+                "INSERT INTO episodes(session_id, role, text, ts) VALUES (?, 'user', ?, ?)",
+                (session_id, user_text, when),
+            )
+            uid = int(cur.lastrowid or 0)
+            conn.execute(
+                "INSERT INTO episodes(id, session_id, role, text, ts, extracted) "
+                "VALUES (?, ?, 'assistant', ?, ?, 1)",
+                (uid + 1, session_id, assistant_text, when),
+            )
+            return uid, uid + 1
+
+    def get_episodes(self, ids: Sequence[int]) -> list[Episode]:
+        order = list(dict.fromkeys(int(i) for i in ids))
+        found: dict[int, Episode] = {}
+        for chunk in _chunks(order):
+            rows = (
+                self._r()
+                .execute(
+                    "SELECT id, session_id, role, text, ts FROM episodes "
+                    f"WHERE id IN ({_qmarks(len(chunk))})",
+                    chunk,
+                )
+                .fetchall()
+            )
+            for row in rows:
+                found[int(row[0])] = Episode(*row)
+        return [found[i] for i in order if i in found]
+
     def pending_episodes(self, limit: int = 50) -> list[Episode]:
         rows = (
             self._r()
@@ -746,6 +786,15 @@ class SQLiteStore(MemoryStore):
                     "UPDATE episodes SET text = '[forgotten]', extracted = 1 WHERE id IN "
                     f"(SELECT source_episode FROM facts WHERE id IN ({fq}) "
                     "AND source_episode IS NOT NULL)",
+                    found,
+                )
+                # ...and the assistant reply paired with it by add_turn (id + 1, same session),
+                # which often repeats the fact back ("Got it, your nickname is ...").
+                conn.execute(
+                    "UPDATE episodes SET text = '[forgotten]' WHERE role = 'assistant' AND id IN "
+                    "(SELECT e.id FROM episodes e JOIN episodes u ON e.id = u.id + 1 "
+                    "AND e.session_id = u.session_id "
+                    f"WHERE u.id IN (SELECT source_episode FROM facts WHERE id IN ({fq})))",
                     found,
                 )
                 conn.execute(f"DELETE FROM relations WHERE fact_id IN ({fq})", found)

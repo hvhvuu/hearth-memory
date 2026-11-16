@@ -16,7 +16,7 @@ from collections.abc import Callable
 
 log = logging.getLogger(__name__)
 
-Job = Callable[[], None]
+Job = Callable[[], object]  # return value is ignored
 #: ``factory(target, name)`` must return an already *started* thread running ``target``.
 ThreadFactory = Callable[[Callable[[], None], str], threading.Thread]
 
