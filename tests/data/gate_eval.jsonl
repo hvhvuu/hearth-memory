@@ -45,3 +45,15 @@
 {"type": "turn", "text": "Remind me to buy milk", "extract": false, "note": "temporary errand, no personal fact"}
 {"type": "turn", "text": "Dim the lights to fifty percent", "extract": false}
 {"type": "turn", "text": "Hey Jarvis", "extract": false}
+{"type": "turn", "text": "Jarvis, from now on keep your answers short", "extract": true, "note": "v0.2 re-review: instruction without 'I'"}
+{"type": "turn", "text": "Keep your answers short from now on", "extract": true, "note": "v0.2 re-review: instruction without 'I'"}
+{"type": "turn", "text": "Never read your answers back to me in a list", "extract": true, "note": "standing rule with 'never'"}
+{"type": "turn", "text": "Call me Ish from now on", "extract": true, "note": "naming instruction; 'call me' is not a request here"}
+{"type": "turn", "text": "Could you always use metric units", "extract": true, "note": "instruction phrased as a polite question"}
+{"type": "turn", "text": "Always speak a little slower please", "extract": true, "note": "standing rule, no 'you'"}
+{"type": "turn", "text": "Tell me a joke about Seattle", "extract": false, "note": "v0.2 re-review: imperative + proper noun"}
+{"type": "turn", "text": "look up Denver weather", "extract": false, "note": "v0.2 re-review: imperative + proper noun"}
+{"type": "turn", "text": "Search for flights to Lisbon", "extract": false, "note": "lookup imperative + proper noun"}
+{"type": "turn", "text": "Show me pictures of the Eiffel Tower", "extract": false, "note": "request + proper noun"}
+{"type": "turn", "text": "Do you know any good restaurants in Boulder", "extract": false, "note": "question addressed to the assistant"}
+{"type": "turn", "text": "Can you stop the music", "extract": false, "note": "'stop' in a device request, not a standing rule"}
