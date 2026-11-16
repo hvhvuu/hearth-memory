@@ -44,3 +44,6 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# --- Personal additions to the recall eval set (D-030) ---
+tests/data/*.local.jsonl

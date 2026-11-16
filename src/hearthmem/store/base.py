@@ -44,6 +44,16 @@ class MemoryStore(ABC):
     @abstractmethod
     def add_episode(self, ep: Episode) -> int: ...
     @abstractmethod
+    def add_turn(
+        self, session_id: str, user_text: str, assistant_text: str, ts: str | None = None
+    ) -> tuple[int, int]:
+        """*Extension.* Both turns of one exchange in one transaction: (user_id, user_id + 1)."""
+
+    @abstractmethod
+    def get_episodes(self, ids: Sequence[int]) -> list[Episode]:
+        """*Extension.* Episodes by id, in the order of ``ids``."""
+
+    @abstractmethod
     def pending_episodes(self, limit: int = 50) -> list[Episode]: ...
     @abstractmethod
     def mark_episode(self, episode_id: int, extracted: int) -> None: ...

@@ -1,0 +1,3 @@
+name: hearth
+version: 0.2.0
+description: "Hearth: local-first memory for voice assistants. One SQLite file, CPU-only hybrid recall before the model call, async fact extraction with supersession, hard-delete forget."

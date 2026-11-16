@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -132,3 +132,28 @@ def model_cache_status(cache_dir: Path, model_name: str) -> Path | None:
         if p.is_dir() and short in p.name.lower() and any(p.rglob("*.onnx")):
             return p
     return None
+
+
+# ---------------------------------------------------------------- process-wide sharing (D-033)
+_SHARED: dict[tuple[object, ...], Embedder] = {}
+_SHARED_LOCK = threading.Lock()
+
+
+def shared_embedder(key: tuple[object, ...], factory: Callable[[], Embedder]) -> Embedder:
+    """Return the process-wide embedder for ``key``, creating it with ``factory`` once.
+
+    Embedding models hold no per-user or per-profile state, so sharing one across engines and
+    Hermes profiles is safe; it saves a cold model load and its RAM for every extra engine.
+    """
+    with _SHARED_LOCK:
+        emb = _SHARED.get(key)
+        if emb is None:
+            emb = factory()
+            _SHARED[key] = emb
+        return emb
+
+
+def clear_shared_embedders() -> None:
+    """Forget all shared embedders (tests, or after changing models in a long-lived process)."""
+    with _SHARED_LOCK:
+        _SHARED.clear()

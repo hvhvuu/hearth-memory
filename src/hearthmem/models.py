@@ -109,6 +109,7 @@ class Episode:
     role: str
     text: str
     ts: str
+    extracted: int = 0  # 0 = pending, 1 = done, 2 = skipped by the gate
 
 
 @dataclass(slots=True)
@@ -145,10 +146,11 @@ class RecallResult:
 
 @dataclass(slots=True)
 class RememberResult:
-    """Outcome of a direct write: ``action`` is ``"added"`` or ``"exists"`` (exact duplicate)."""
+    """Outcome of a direct write. ``action``: ``added``; ``exists`` (duplicate, or the decision
+    step said NONE); with an LLM also ``updated`` (fact is the new version) or ``retracted``."""
 
     fact: Fact
-    action: Literal["added", "exists"]
+    action: Literal["added", "exists", "updated", "retracted"]
     subject_name: str
 
 

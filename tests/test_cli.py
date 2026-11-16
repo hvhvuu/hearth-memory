@@ -48,7 +48,7 @@ def test_remember_recall_stats_forget(tmp_path: Path, capsys: pytest.CaptureFixt
     assert run(tmp_path, "recall", "Hey Jarvis, what's my dog called, Biscuit?", "--timings") == 0
     out = capsys.readouterr().out
     assert "- The user's dog is named Biscuit." in out and "timings (ms)" in out
-    assert run(tmp_path, "recall", "Biscuit dog name", "--json") == 0
+    assert run(tmp_path, "recall", "what is my dog Biscuit called", "--json") == 0
     data = json.loads(capsys.readouterr().out)
     assert data["facts"][0]["id"] == 1 and "total" in data["timings_ms"]
 
@@ -88,6 +88,7 @@ def test_doctor_without_model(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     code = run(tmp_path, "doctor")
     out = capsys.readouterr().out
     assert "sqlite" in out and "fts5" in out and "sqlite-vec" in out
+    assert "hermes plugin LLM" in out and "not importable here" in out
     assert "vector backend         numpy" in out
     assert "does not exist yet" in out and "not cached" in out
     assert code == 0
@@ -163,3 +164,24 @@ def test_import_hermes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert run(data, "import-hermes", "--hermes-home", str(home)) == 0  # idempotent
     assert "imported 0 new facts (4 already known)" in capsys.readouterr().out
     assert run(data, "import-hermes", "--hermes-home", str(tmp_path / "nope")) == 1
+
+
+def test_extract_command(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert run(tmp_path, "extract") == 2  # no LLM configured
+    assert "no LLM configured" in capsys.readouterr().err
+
+    from tests.fakes import FakeLLM
+
+    llm = FakeLLM(responses={"Denver": {"facts": [{"text": "The user lives in Denver."}]}})
+    monkeypatch.setattr(engine, "llm_from_config", lambda cfg: None)
+    with engine.HearthEngine(engine.Config.load(data_dir=tmp_path, env={})) as eng:
+        eng.observe_turn("I moved to Denver last month", "Nice!", "s1")
+        eng.observe_turn("turn off the lights", "Done.", "s1")
+    monkeypatch.setattr(engine, "llm_from_config", lambda cfg: llm)
+    assert run(tmp_path, "extract", "--show") == 0
+    out = capsys.readouterr().out
+    assert "2 pending: 1 extracted, 1 skipped by the gate, 0 failed" in out
+    assert run(tmp_path, "doctor") in (0, 1)
+    assert "extraction" in capsys.readouterr().out

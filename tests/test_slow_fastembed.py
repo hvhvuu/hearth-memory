@@ -71,9 +71,11 @@ EVAL = Path(__file__).parent / "data" / "recall_eval.jsonl"
 def test_labeled_recall_set(tmp_path: Path, real_embedder: FastEmbedEmbedder) -> None:
     """Quality floor on tests/data/recall_eval.jsonl with the default config (D-022).
 
-    Measured on Windows/py3.12 at tuning time: hit@1 0.806, hit@5 0.935, miss 0.032,
-    false-inject 0.9, 3.59 facts injected per query (spec RRF: 0.742 / 0.968 / 0 / 1.0 / 5.0).
-    The floors leave about one query of slack for ONNX numeric drift.
+    Measured on Windows/py3.12 with the personal-query gate (D-029, default): hit@1 0.774,
+    hit@5 0.903, miss 0.065, false-inject 0.1, 2.78 facts per query. Without the gate:
+    0.806 / 0.935 / 0.032 / 0.9 / 3.59. Spec RRF: 0.742 / 0.968 / 0 / 1.0 / 5.0.
+    The floors leave about one query of slack for ONNX numeric drift. Only the committed set
+    is used, never recall_eval.local.jsonl, so the floors are reproducible.
     """
     from hearthmem.bench import build_eval_engine, load_eval, score_recall
 
@@ -84,7 +86,8 @@ def test_labeled_recall_set(tmp_path: Path, real_embedder: FastEmbedEmbedder) ->
     with engine:
         m = score_recall(engine, evalset, labels)
     print({k: v for k, v in m.items() if k != "details"})
-    assert m["hit@1"] >= 0.77
-    assert m["hit@5"] >= 0.90
-    assert m["miss_rate"] <= 0.07
-    assert m["avg_injected"] <= 4.0  # the gate must trim the spec's always-5 injection
+    assert m["hit@1"] >= 0.74
+    assert m["hit@5"] >= 0.87
+    assert m["miss_rate"] <= 0.10
+    assert m["false_inject_rate"] <= 0.2  # the personal-query gate's job
+    assert m["avg_injected"] <= 4.0

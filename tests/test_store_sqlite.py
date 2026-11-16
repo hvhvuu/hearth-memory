@@ -569,3 +569,35 @@ def test_default_backend_is_numpy_without_vec_table(db_path: Path, embedder: Fak
         == 0
     )
     conn.close()
+
+
+def test_add_turn_pairs_assistant_as_user_plus_one(db_path: Path, embedder: FakeEmbedder) -> None:
+    """Invariant the extractor and forget rely on: assistant id == user id + 1, even with
+    other writers (another store instance = another process) inserting concurrently."""
+    kw = {"embedding_model": embedder.model_name, "embedding_dim": embedder.dim}
+    a, b = SQLiteStore(db_path, **kw), SQLiteStore(db_path, **kw)
+    pairs: list[tuple[int, int]] = []
+    errors: list[BaseException] = []
+
+    def writer(store: SQLiteStore, tag: str) -> None:
+        try:
+            for i in range(40):
+                if i % 3 == 0:
+                    store.add_episode(Episode(None, tag, "system", f"note {i}", ""))
+                pairs.append(store.add_turn(tag, f"{tag} user {i}", f"{tag} reply {i}"))
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer, args=(s, t)) for s, t in ((a, "a"), (b, "b"))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=60)
+    assert not errors
+    for uid, aid in pairs:
+        assert aid == uid + 1
+        user, reply = a.get_episodes([uid, aid])
+        assert user.role == "user" and reply.role == "assistant"
+        assert user.session_id == reply.session_id and reply.extracted == 1
+    a.close()
+    b.close()

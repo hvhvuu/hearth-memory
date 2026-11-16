@@ -106,14 +106,14 @@ def test_about_and_timeline(engine: HearthEngine, embedder: FakeEmbedder) -> Non
 
 
 def test_model_mismatch_on_open(tmp_path: Path) -> None:
-    cfg = Config.load(data_dir=tmp_path, env={}, vector_backend="numpy")
+    cfg = Config.load(data_dir=tmp_path, env={}, vector_backend="numpy", prefetch_gate="always")
     HearthEngine(cfg, embedder=FakeEmbedder(dim=64, model_name="model-a")).close()
     with pytest.raises(ModelMismatchError, match="model-a"):
         HearthEngine(cfg, embedder=FakeEmbedder(dim=64, model_name="model-b"))
 
 
 def test_reindex(tmp_path: Path) -> None:
-    cfg = Config.load(data_dir=tmp_path, env={}, vector_backend="numpy")
+    cfg = Config.load(data_dir=tmp_path, env={}, vector_backend="numpy", prefetch_gate="always")
     with HearthEngine(cfg, embedder=FakeEmbedder(dim=32, model_name="old")) as eng:
         eng.remember("The user speaks Spanish.")
         eng.remember("The user speaks French.")

@@ -1,0 +1,47 @@
+{"type": "entity", "name": "Biscuit"}
+{"type": "turn", "text": "Hey Jarvis, my brother just moved to Denver", "extract": true, "note": "wake phrase + personal"}
+{"type": "turn", "text": "hey jarvis I'm allergic to shellfish", "extract": true, "note": "wake phrase, no comma"}
+{"type": "turn", "text": "Hi, I just adopted a cat named Miso", "extract": true, "note": "greeting prefix"}
+{"type": "turn", "text": "Okay so my sister is visiting next week", "extract": true, "note": "filler prefix"}
+{"type": "turn", "text": "Set the record straight, I don't play cello anymore", "extract": true, "note": "starts like a device command"}
+{"type": "turn", "text": "Play it cool, my partner's name is Jordan", "extract": true, "note": "starts like a device command"}
+{"type": "turn", "text": "I moved to Denver last month", "extract": true}
+{"type": "turn", "text": "Jarvis, remember that I prefer Fahrenheit", "extract": true, "note": "bare wake word"}
+{"type": "turn", "text": "My mom's birthday is March 3rd", "extract": true}
+{"type": "turn", "text": "We're going to Lisbon in December", "extract": true}
+{"type": "turn", "text": "Please keep your answers short, I'm usually driving", "extract": true}
+{"type": "turn", "text": "I started a new job at Microsoft on Monday", "extract": true}
+{"type": "turn", "text": "Biscuit hates going to the vet", "extract": true, "note": "known entity, sentence-initial"}
+{"type": "turn", "text": "Sam got a new job at Google", "extract": true, "note": "third-party statement, proper noun"}
+{"type": "turn", "text": "so um I'm thinking of learning Spanish", "extract": true}
+{"type": "turn", "text": "I'm vegetarian", "extract": true, "note": "short but durable"}
+{"type": "turn", "text": "Hey Jarvis, I'm vegetarian now", "extract": true}
+{"type": "turn", "text": "My daughter Emma starts kindergarten in September", "extract": true}
+{"type": "turn", "text": "Our wifi network is called Hearthstone", "extract": true}
+{"type": "turn", "text": "I don't eat pork", "extract": true}
+{"type": "turn", "text": "My favorite band is Radiohead", "extract": true}
+{"type": "turn", "text": "Remind me to call my mom on Sunday", "extract": true, "note": "imperative, but carries a personal plan"}
+{"type": "turn", "text": "Hey Jarvis, turn on the kitchen lights", "extract": false}
+{"type": "turn", "text": "turn off my bedroom lights", "extract": false, "note": "device command with 'my'"}
+{"type": "turn", "text": "what time is it", "extract": false}
+{"type": "turn", "text": "What's the capital of Australia", "extract": false, "note": "question, proper noun only"}
+{"type": "turn", "text": "set a timer for ten minutes", "extract": false}
+{"type": "turn", "text": "Set my alarm for 6:30 tomorrow", "extract": false, "note": "device command with 'my'"}
+{"type": "turn", "text": "set the thermostat to 70", "extract": false}
+{"type": "turn", "text": "play some jazz in the living room", "extract": false}
+{"type": "turn", "text": "Play my workout playlist", "extract": false, "note": "device command with 'my'"}
+{"type": "turn", "text": "thanks", "extract": false}
+{"type": "turn", "text": "Thanks Jarvis, that's helpful", "extract": false, "note": "wake word is not a proper noun"}
+{"type": "turn", "text": "hello", "extract": false}
+{"type": "turn", "text": "good morning Jarvis", "extract": false}
+{"type": "turn", "text": "okay", "extract": false}
+{"type": "turn", "text": "what's the weather like tomorrow", "extract": false}
+{"type": "turn", "text": "How tall is Mount Everest", "extract": false, "note": "question without a question mark"}
+{"type": "turn", "text": "Who won the World Cup in 2018?", "extract": false}
+{"type": "turn", "text": "turn the volume down", "extract": false}
+{"type": "turn", "text": "lock the front door", "extract": false}
+{"type": "turn", "text": "tell me a joke", "extract": false, "note": "'me' as the object of a request"}
+{"type": "turn", "text": "Hey Jarvis, what's the weather in Boulder", "extract": false}
+{"type": "turn", "text": "Remind me to buy milk", "extract": false, "note": "temporary errand, no personal fact"}
+{"type": "turn", "text": "Dim the lights to fifty percent", "extract": false}
+{"type": "turn", "text": "Hey Jarvis", "extract": false}

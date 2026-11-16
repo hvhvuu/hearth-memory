@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import logging
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -9,8 +10,10 @@ from types import TracebackType
 from typing import Any
 
 from .config import Config
-from .embed import Embedder, FastEmbedEmbedder
+from .embed import Embedder, FastEmbedEmbedder, shared_embedder
 from .errors import HearthError
+from .extract import ExtractedFact, ExtractionOutcome, Extractor
+from .llm import LLMClient, llm_from_config
 from .models import (
     ENTITY_TYPES,
     FACT_KINDS,
@@ -32,6 +35,8 @@ from .writer import BackgroundWriter, ThreadFactory
 log = logging.getLogger(__name__)
 
 #: Words that mean "the primary user" when used as a subject or entity name.
+_PROFILE_KINDS = frozenset({"attribute", "preference", "instruction"})
+
 SELF_WORDS = frozenset({"user", "me", "myself", "i", "self", "the user"})
 
 
@@ -50,13 +55,24 @@ class HearthEngine:
         store: MemoryStore | None = None,
         thread_factory: ThreadFactory | None = None,
         clock: Callable[[], datetime] | None = None,
+        llm: LLMClient | object | None = ...,
     ) -> None:
+        """``llm``: omit to build one from config (``llm_base_url`` + ``llm_model``), pass
+        ``None`` to disable extraction, or pass any ``LLMClient`` (e.g. ``FakeLLM`` in tests)."""
         self.config = config or Config.load()
-        self.embedder: Embedder = embedder or FastEmbedEmbedder(
-            self.config.embedding_model,
-            dim=self.config.embedding_dim,
-            cache_dir=self.config.resolved_model_cache_dir,
-            threads=self.config.embed_threads,
+        cfg = self.config
+        # One ONNX model per process per (model, dim, threads): the model is stateless, and each
+        # instance costs a ~1.4 s cold load and ~100 MB on the mini PC (D-033). The cache dir is
+        # deliberately not in the key: it only says where the files live, and each Hermes profile
+        # has its own; the first engine's cache dir is the one used.
+        self.embedder: Embedder = embedder or shared_embedder(
+            (cfg.embedding_model, cfg.embedding_dim, cfg.embed_threads),
+            lambda: FastEmbedEmbedder(
+                cfg.embedding_model,
+                dim=cfg.embedding_dim,
+                cache_dir=cfg.resolved_model_cache_dir,
+                threads=cfg.embed_threads,
+            ),
         )
         self.store: MemoryStore = store or SQLiteStore(
             self.config.resolved_db_path,
@@ -72,6 +88,15 @@ class HearthEngine:
             on_recalled=self._queue_mark_recalled,
             clock=clock,
         )
+        self._owns_llm = llm is ...
+        self.llm: LLMClient | None = (
+            llm_from_config(self.config) if llm is ... else llm  # type: ignore[assignment]
+        )
+        self._clock = clock
+        self.extractor = Extractor(self, self.llm, clock=clock) if self.llm is not None else None
+        self._backlog = False
+        self._self_id: int | None = None
+        self._profile: str | None = None
         self._closed = False
 
     # ------------------------------------------------------------------ lifecycle
@@ -81,6 +106,9 @@ class HearthEngine:
             return
         self._closed = True
         self.writer.close(timeout)
+        closer = getattr(self.llm, "close", None)
+        if self._owns_llm and callable(closer):
+            closer()
         self.store.close()
 
     def __enter__(self) -> HearthEngine:
@@ -111,10 +139,31 @@ class HearthEngine:
                 return ent
         return None
 
-    def _subject_id(self, subject: str, subject_type: str | None) -> tuple[int, str]:
+    def self_entity_id(self) -> int:
+        """Id of the seeded ``user`` entity (cached)."""
+        if self._self_id is None:
+            self._self_id = self.store.upsert_entity(SELF_ENTITY, "self")
+        return self._self_id
+
+    def resolve_subject(self, subject: str, subject_type: str | None) -> int | None:
+        """The id of an existing entity for this subject, or None. Never creates one."""
         name = " ".join(subject.split()) or SELF_ENTITY
         if _norm_name(name) in SELF_WORDS:
-            return self.store.upsert_entity(SELF_ENTITY, "self"), SELF_ENTITY
+            return self.self_entity_id()
+        existing = self.resolve_entity(name)
+        if (
+            existing is not None
+            and existing.id is not None
+            and (subject_type is None or existing.type == subject_type)
+        ):
+            return existing.id
+        return None
+
+    def subject_id_for(self, subject: str, subject_type: str | None) -> tuple[int, str]:
+        """Resolve a subject name to an entity id, creating the entity if it's new."""
+        name = " ".join(subject.split()) or SELF_ENTITY
+        if _norm_name(name) in SELF_WORDS:
+            return self.self_entity_id(), SELF_ENTITY
         if subject_type is not None and subject_type not in ENTITY_TYPES:
             raise HearthError(f"unknown subject type {subject_type!r}; use one of {ENTITY_TYPES}")
         existing = self.resolve_entity(name)
@@ -136,17 +185,22 @@ class HearthEngine:
         subject_type: str | None = None,
         valid_from: str | None = None,
         confidence: float = 1.0,
+        decide: bool | None = None,
     ) -> RememberResult:
-        """Store one fact directly (plain ADD, no LLM). Exact duplicates are not re-added.
+        """Store one fact directly. Exact duplicates are not re-added.
 
-        v0.2 adds the LLM decision step (ADD / UPDATE / DELETE / NONE) when an LLM is configured.
+        With an LLM configured (and ``decide`` not False) the fact goes through the decision
+        step (ADD / UPDATE / DELETE / NONE) against similar existing facts, as HANDOFF §11.2
+        asks of ``memory_remember``. Without one it's a plain ADD.
         """
         clean = " ".join(text.split())
         if not clean:
             raise HearthError("cannot remember an empty fact")
         if kind not in FACT_KINDS:
             raise HearthError(f"unknown fact kind {kind!r}; use one of {FACT_KINDS}")
-        subject_id, subject_name = self._subject_id(subject, subject_type)
+        if self.extractor is not None and decide is not False:
+            return self._remember_with_decision(clean, subject, kind, subject_type, valid_from)
+        subject_id, subject_name = self.subject_id_for(subject, subject_type)
         dup = self.store.find_fact(clean, subject_id)
         if dup is not None:
             return RememberResult(self.store.get_facts([dup])[0], "exists", subject_name)
@@ -161,7 +215,125 @@ class HearthEngine:
         emb = self.embedder.embed_passages([clean])[0]
         self.store.add_fact(fact, emb)
         log.debug("remembered fact %s: %s", fact.id, clean)
+        if subject_id == self.self_entity_id() and kind in _PROFILE_KINDS:
+            self.rebuild_profile()
         return RememberResult(fact, "added", subject_name)
+
+    def _remember_with_decision(
+        self,
+        text: str,
+        subject: str,
+        kind: FactKind,
+        subject_type: str | None,
+        valid_from: str | None,
+    ) -> RememberResult:
+        assert self.extractor is not None
+        cand = ExtractedFact(
+            text=text,
+            subject=subject,
+            subject_type=subject_type or "thing",
+            kind=kind,
+            valid_from=valid_from,
+        )
+        if subject_type is not None and subject_type not in ENTITY_TYPES:
+            raise HearthError(f"unknown subject type {subject_type!r}; use one of {ENTITY_TYPES}")
+        out = self.extractor.commit_candidates([cand])  # creates the subject only if it writes
+        sid = self.resolve_subject(subject, subject_type)
+        ents = self.store.get_entities([sid]) if sid is not None else []
+        sname = ents[0].name if ents else " ".join(subject.split())
+        if out.added:
+            return RememberResult(self.store.get_facts(out.added)[0], "added", sname)
+        if out.updated:
+            return RememberResult(self.store.get_facts([out.updated[0][1]])[0], "updated", sname)
+        if out.retracted:
+            return RememberResult(self.store.get_facts(out.retracted)[0], "retracted", sname)
+        existing = self.store.find_fact(text, sid) if sid is not None else None
+        fact = (
+            self.store.get_facts([existing])[0] if existing is not None else Fact(None, text, sid)
+        )
+        return RememberResult(fact, "exists", sname)
+
+    # ------------------------------------------------------------------ write (conversation)
+    def observe_turn(self, user_text: str, assistant_text: str, session_id: str = "") -> int:
+        """Log a finished exchange and queue extraction. Returns the user episode id.
+
+        Never blocks on extraction: one short insert transaction, then a queue put (§10.1).
+        """
+        uid, _ = self.store.add_turn(session_id, user_text, assistant_text)
+        extractor = self.extractor
+        if extractor is not None:
+            self.writer.submit(functools.partial(self._extract_job, uid))
+            if self._backlog and extractor.limiter.has_room():
+                # turns deferred by the hourly cap: sweep them up now that there's room (D-034)
+                self._backlog = False
+                self.writer.submit(self.extract_pending)
+        return uid
+
+    def extract_pending(self, limit: int = 200) -> int:
+        """Queue extraction for user episodes still pending (e.g. after a restart). Returns count."""
+        if self.extractor is None:
+            return 0
+        queued = 0
+        for ep in self.store.pending_episodes(limit=limit):
+            if ep.role == "user" and ep.id is not None:
+                queued += self.writer.submit(functools.partial(self._extract_job, ep.id))
+        return queued
+
+    def _extract_job(self, episode_id: int) -> None:
+        """Writer job. Reads the *current* extractor at run time, so ``set_llm`` (e.g. the Hermes
+        self-test falling back, D-035) also applies to turns queued before it."""
+        extractor = self.extractor
+        if extractor is None:
+            return  # no LLM right now: the episode stays pending
+        if extractor.process(episode_id).status == "deferred":
+            self._backlog = True
+
+    def set_llm(self, llm: LLMClient | None) -> None:
+        """Swap the extraction LLM (or disable extraction with None). The engine owns it now."""
+        old, old_owned = self.llm, self._owns_llm
+        self.llm = llm
+        self._owns_llm = True
+        self.extractor = Extractor(self, llm, clock=self._clock) if llm is not None else None
+        closer = getattr(old, "close", None)
+        if old_owned and old is not llm and callable(closer):
+            closer()
+
+    def process_episode(self, episode_id: int) -> ExtractionOutcome:
+        """Run extraction for one episode synchronously (tests, CLI, debugging)."""
+        if self.extractor is None:
+            raise HearthError("no LLM configured; set llm_base_url and llm_model")
+        return self.extractor.process(episode_id)
+
+    # ------------------------------------------------------------------ core profile (§10.4)
+    def rebuild_profile(self, max_tokens: int = 300) -> str:
+        """Deterministic profile of current user facts: instructions, then preferences, then
+        attributes, each by recall count. No LLM call (v0.2)."""
+        facts = [
+            f
+            for f in self.store.facts_about(self.self_entity_id(), current_only=True)
+            if f.kind in _PROFILE_KINDS
+        ]
+        order = {"instruction": 0, "preference": 1, "attribute": 2}
+        facts.sort(key=lambda f: (order[f.kind], -f.recall_count, f.id or 0))
+        lines: list[str] = []
+        used = 0
+        for f in facts:
+            line = f"- {f.text}"
+            cost = len(line) // 4 + 1
+            if used + cost > max_tokens:
+                break
+            lines.append(line)
+            used += cost
+        text = ("What you know about the user:\n" + "\n".join(lines)) if lines else ""
+        self.store.set_profile(text)
+        self._profile = text
+        return text
+
+    def system_prompt_block(self) -> str:
+        """The core profile, for the system prompt. Cached; refreshed by ``rebuild_profile``."""
+        if self._profile is None:
+            self._profile = self.store.get_profile() or ""
+        return self._profile
 
     # ------------------------------------------------------------------ read
     def recall(
@@ -218,7 +390,7 @@ class HearthEngine:
         ids = [f.id for f in targets if f.id is not None]
         if ids:
             self.store.forget(ids, reason)
-            # profile rebuild after forget arrives with the profile in v0.2
+            self.rebuild_profile()
         return targets
 
     # ------------------------------------------------------------------ maintenance

@@ -40,6 +40,10 @@ all = ["hearthmem[mcp,api]"]
 [project.scripts]
 hearth = "hearthmem.cli:main"
 
+# Hermes Agent memory provider discovery (group verified in Hermes plugins/memory/__init__.py).
+[project.entry-points."hermes_agent.memory_providers"]
+hearth = "hearthmem.adapters.hermes:register"
+
 [project.urls]
 Homepage = "https://github.com/hvhvuu/hearth-memory"
 Issues = "https://github.com/hvhvuu/hearth-memory/issues"

@@ -140,7 +140,9 @@ def test_top_k_and_token_budget(engine: HearthEngine) -> None:
 
 
 def test_entity_boost_breaks_ties(tmp_path: Path) -> None:
-    cfg = Config.load(data_dir=tmp_path, env={}, vector_backend="numpy", entity_boost=0.5)
+    cfg = Config.load(
+        data_dir=tmp_path, env={}, prefetch_gate="always", vector_backend="numpy", entity_boost=0.5
+    )
     with HearthEngine(cfg, embedder=FakeEmbedder(dim=64), clock=lambda: FIXED_NOW) as eng:
         eng.remember("Likes long walks on the beach.", subject="Sam", subject_type="person")
         eng.remember("Likes long walks on the beach.", subject="Alex", subject_type="person")
@@ -149,7 +151,13 @@ def test_entity_boost_breaks_ties(tmp_path: Path) -> None:
 
 
 def test_recency_boost_prefers_newer(tmp_path: Path) -> None:
-    cfg = Config.load(data_dir=tmp_path, env={}, vector_backend="numpy", recency_weight=1.0)
+    cfg = Config.load(
+        data_dir=tmp_path,
+        env={},
+        prefetch_gate="always",
+        vector_backend="numpy",
+        recency_weight=1.0,
+    )
     with HearthEngine(cfg, embedder=FakeEmbedder(dim=64), clock=lambda: FIXED_NOW) as eng:
         old_day = (FIXED_NOW - timedelta(days=365)).strftime("%Y-%m-%d")
         eng.remember("The user enjoys painting landscapes.", valid_from=old_day)
@@ -160,7 +168,9 @@ def test_recency_boost_prefers_newer(tmp_path: Path) -> None:
 
 
 def test_min_score_cut(tmp_path: Path) -> None:
-    cfg = Config.load(data_dir=tmp_path, env={}, vector_backend="numpy", min_score=10.0)
+    cfg = Config.load(
+        data_dir=tmp_path, env={}, prefetch_gate="always", vector_backend="numpy", min_score=10.0
+    )
     with HearthEngine(cfg, embedder=FakeEmbedder(dim=64)) as eng:
         eng.remember("The user likes tea.")
         assert eng.recall("does the user like tea").facts == []
@@ -213,7 +223,7 @@ def test_recall_never_writes_on_the_read_path(tmp_path: Path, embedder: FakeEmbe
     store = RecordingStore(
         tmp_path / "m.db", embedding_model=embedder.model_name, embedding_dim=embedder.dim
     )
-    cfg = Config.load(data_dir=tmp_path, env={})
+    cfg = Config.load(data_dir=tmp_path, env={}, prefetch_gate="always")
     with HearthEngine(cfg, embedder=embedder, store=store) as eng:
         fid = eng.remember("The user likes tea.").fact.id
         store.writes.clear()
@@ -250,7 +260,9 @@ def test_keyword_scores_max_normalized() -> None:
 
 
 def _engine_with(tmp_path: Path, **cfg: Any) -> HearthEngine:
-    config = Config.load(data_dir=tmp_path, env={}, vector_backend="numpy", **cfg)
+    config = Config.load(
+        data_dir=tmp_path, env={}, prefetch_gate="always", vector_backend="numpy", **cfg
+    )
     return HearthEngine(config, embedder=FakeEmbedder(dim=64), clock=lambda: FIXED_NOW)
 
 
@@ -289,6 +301,6 @@ def test_fusion_config_validation(tmp_path: Path) -> None:
     from hearthmem import ConfigError
 
     with pytest.raises(ConfigError, match="fusion"):
-        Config.load(data_dir=tmp_path, env={}, fusion="magic")
+        Config.load(data_dir=tmp_path, env={}, prefetch_gate="always", fusion="magic")
     with pytest.raises(ConfigError, match="fusion_alpha"):
-        Config.load(data_dir=tmp_path, env={}, fusion_alpha=1.5)
+        Config.load(data_dir=tmp_path, env={}, prefetch_gate="always", fusion_alpha=1.5)
