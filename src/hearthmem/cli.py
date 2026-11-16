@@ -105,11 +105,24 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         else:
             row("warn", "sqlite-vec", f"NOT loaded ({exc}); NumPy fallback will be used")
     row("ok", "vector backend", cfg.vector_backend)
+    from .adapters.hermes.plugin_llm import plugin_llm_available
+
+    in_hermes = plugin_llm_available()
+    row(
+        "ok",
+        "hermes plugin LLM",
+        "agent.plugin_llm.PluginLlm importable (llm_mode = hermes works here)"
+        if in_hermes
+        else "not importable here (normal outside Hermes's Python environment)",
+    )
     if cfg.llm_mode == "hermes":
+        detail = "your Hermes model via PluginLlm; self-test runs at Hermes startup"
         row(
-            "warn",
+            "ok" if in_hermes else "warn",
             "extraction",
-            "llm_mode = hermes is pending decision D-027; turns are logged only",
+            detail
+            if in_hermes
+            else "llm_mode = hermes only works inside Hermes; here turns are logged, not extracted",
         )
     elif cfg.llm_base_url and cfg.llm_model:
         key = "set" if cfg.llm_api_key else "not set"

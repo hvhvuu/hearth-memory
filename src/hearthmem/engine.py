@@ -92,7 +92,9 @@ class HearthEngine:
         self.llm: LLMClient | None = (
             llm_from_config(self.config) if llm is ... else llm  # type: ignore[assignment]
         )
+        self._clock = clock
         self.extractor = Extractor(self, self.llm, clock=clock) if self.llm is not None else None
+        self._backlog = False
         self._self_id: int | None = None
         self._profile: str | None = None
         self._closed = False
@@ -240,22 +242,43 @@ class HearthEngine:
         Never blocks on extraction: one short insert transaction, then a queue put (§10.1).
         """
         uid, _ = self.store.add_turn(session_id, user_text, assistant_text)
-        if self.extractor is not None:
-            extractor = self.extractor
-            self.writer.submit(lambda: extractor.process(uid))
+        extractor = self.extractor
+        if extractor is not None:
+            self.writer.submit(functools.partial(self._extract_job, uid))
+            if self._backlog and extractor.limiter.has_room():
+                # turns deferred by the hourly cap: sweep them up now that there's room (D-034)
+                self._backlog = False
+                self.writer.submit(self.extract_pending)
         return uid
 
     def extract_pending(self, limit: int = 200) -> int:
         """Queue extraction for user episodes still pending (e.g. after a restart). Returns count."""
         if self.extractor is None:
             return 0
-        extractor = self.extractor
         queued = 0
         for ep in self.store.pending_episodes(limit=limit):
             if ep.role == "user" and ep.id is not None:
-                eid = ep.id
-                queued += self.writer.submit(functools.partial(extractor.process, eid))
+                queued += self.writer.submit(functools.partial(self._extract_job, ep.id))
         return queued
+
+    def _extract_job(self, episode_id: int) -> None:
+        """Writer job. Reads the *current* extractor at run time, so ``set_llm`` (e.g. the Hermes
+        self-test falling back, D-035) also applies to turns queued before it."""
+        extractor = self.extractor
+        if extractor is None:
+            return  # no LLM right now: the episode stays pending
+        if extractor.process(episode_id).status == "deferred":
+            self._backlog = True
+
+    def set_llm(self, llm: LLMClient | None) -> None:
+        """Swap the extraction LLM (or disable extraction with None). The engine owns it now."""
+        old, old_owned = self.llm, self._owns_llm
+        self.llm = llm
+        self._owns_llm = True
+        self.extractor = Extractor(self, llm, clock=self._clock) if llm is not None else None
+        closer = getattr(old, "close", None)
+        if old_owned and old is not llm and callable(closer):
+            closer()
 
     def process_episode(self, episode_id: int) -> ExtractionOutcome:
         """Run extraction for one episode synchronously (tests, CLI, debugging)."""

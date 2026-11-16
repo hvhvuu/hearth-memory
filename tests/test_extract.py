@@ -495,3 +495,35 @@ def test_extractor_strips_wake_phrase_before_gate_and_llm(tmp_path: Path) -> Non
         assert episode_state(e, uid) == 1
         assert llm.calls and "Hey Jarvis" not in llm.calls[0].user
         assert "USER TURN:\nmy brother just moved to Denver" in llm.calls[0].user
+
+
+# ---------------------------------------------------------------- rate cap + idempotency (D-034)
+def test_hourly_cap_defers_and_drains(tmp_path: Path) -> None:
+    llm = FakeLLM(default={"facts": [{"text": "The user likes something."}]})
+    now = [1000.0]
+    with make_engine(tmp_path, llm, max_extractions_per_hour=2) as e:
+        assert e.extractor is not None
+        e.extractor.limiter.clock = lambda: now[0]
+        ids = [e.observe_turn(f"I really like hobby number {i}", "ok", "s") for i in range(4)]
+        assert e.flush(5)
+        assert [episode_state(e, i) for i in ids] == [1, 1, 0, 0]  # two deferred, still pending
+        assert len(llm.calls_for("ExtractionResponse")) == 2
+        now[0] += 3601  # an hour later: 2 more calls; the new turn takes one, the backlog one
+        new1 = e.observe_turn("I also like hiking a lot", "ok", "s")
+        assert e.flush(5)
+        assert [episode_state(e, i) for i in [*ids, new1]] == [1, 1, 1, 0, 1]
+        assert len(llm.calls_for("ExtractionResponse")) == 4  # never more than 2 per hour
+        now[0] += 3601  # and the rest drains in the next window
+        new2 = e.observe_turn("I also like baking bread", "ok", "s")
+        assert e.flush(5)
+        assert all(episode_state(e, i) == 1 for i in [*ids, new1, new2])
+        assert len(llm.calls_for("ExtractionResponse")) == 6
+
+
+def test_processing_is_idempotent(tmp_path: Path) -> None:
+    llm = FakeLLM(responses={"Denver": {"facts": [{"text": "The user lives in Denver."}]}})
+    with make_engine(tmp_path, llm) as e:
+        uid = e.observe_turn("I moved to Denver last month", "ok", "s")
+        assert e.flush(5)
+        assert e.process_episode(uid).status == "already"
+        assert len(llm.calls_for("ExtractionResponse")) == 1

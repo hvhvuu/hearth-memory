@@ -109,6 +109,7 @@ class Episode:
     role: str
     text: str
     ts: str
+    extracted: int = 0  # 0 = pending, 1 = done, 2 = skipped by the gate
 
 
 @dataclass(slots=True)

@@ -42,6 +42,9 @@ class Config:
 
     llm_mode: str = "openai_compat"
     llm_timeout_s: float = 30.0
+    #: Cap on LLM extraction calls per rolling hour (D-034); 0 = no cap. Over it, turns stay
+    #: pending and drain later, so a chatty session can't exhaust a subscription's limits.
+    max_extractions_per_hour: int = 60
     llm_base_url: str | None = None
     llm_model: str | None = None
     llm_api_key: str | None = None

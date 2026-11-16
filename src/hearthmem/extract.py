@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
+import time
+from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -244,13 +247,58 @@ def decision_user_message(
 @dataclass
 class ExtractionOutcome:
     episode_id: int
-    status: Literal["done", "skipped", "failed", "missing"]
+    status: Literal["done", "skipped", "failed", "missing", "deferred", "already"]
     reason: str = ""
     added: list[int] = field(default_factory=list)
     updated: list[tuple[int, int]] = field(default_factory=list)  # (old_id, new_id)
     retracted: list[int] = field(default_factory=list)
     unchanged: list[int] = field(default_factory=list)  # candidate indexes with NONE / duplicates
     llm_calls: int = 0
+
+
+class RateLimiter:
+    """Sliding one-hour window of LLM extraction calls (D-034). ``max_per_hour <= 0``: no cap.
+
+    Keeps a chatty session from burning through a subscription's limits; deferred turns stay
+    pending and are swept up once the window has room.
+    """
+
+    def __init__(self, max_per_hour: int, clock: Callable[[], float] = time.monotonic) -> None:
+        self.max_per_hour = max_per_hour
+        self.clock = clock
+        self._calls: deque[float] = deque()
+        self._lock = threading.Lock()
+        self._warned_at: float | None = None
+
+    def _prune(self, now: float) -> None:
+        while self._calls and now - self._calls[0] >= 3600.0:
+            self._calls.popleft()
+
+    def has_room(self) -> bool:
+        if self.max_per_hour <= 0:
+            return True
+        with self._lock:
+            self._prune(self.clock())
+            return len(self._calls) < self.max_per_hour
+
+    def allow(self) -> bool:
+        """Record one call if under the cap; False (and one warning per window) if not."""
+        if self.max_per_hour <= 0:
+            return True
+        with self._lock:
+            now = self.clock()
+            self._prune(now)
+            if len(self._calls) < self.max_per_hour:
+                self._calls.append(now)
+                return True
+            if self._warned_at is None or now - self._warned_at >= 3600.0:
+                self._warned_at = now
+                log.warning(
+                    "extraction cap of %d/hour reached; new turns stay pending and are "
+                    "extracted when the window frees up",
+                    self.max_per_hour,
+                )
+            return False
 
 
 class Extractor:
@@ -269,6 +317,7 @@ class Extractor:
         cfg = engine.config
         self.patterns = compile_patterns(cfg.gate_patterns)
         self.wake = WakePhrases(cfg.wake_phrases)
+        self.limiter = RateLimiter(cfg.max_extractions_per_hour)
 
     # -- step 2
     def gate(self, text: str) -> GateDecision:
@@ -303,6 +352,9 @@ class Extractor:
         user = next((e for e in eps if e.id == episode_id and e.role == "user"), None)
         if user is None:
             return ExtractionOutcome(episode_id, "missing", "no such user episode")
+        if user.extracted != 0:
+            # already handled: backlog sweeps may queue an episode twice (D-034)
+            return ExtractionOutcome(episode_id, "already", "not pending")
         assistant = next(
             (
                 e
@@ -327,6 +379,10 @@ class Extractor:
         if not g.extract:
             store.mark_episode(episode_id, 2)
             return ExtractionOutcome(episode_id, "skipped", g.reason)
+
+        # rate cap (D-034): over budget, the turn stays pending and drains later
+        if not self.limiter.allow():
+            return ExtractionOutcome(episode_id, "deferred", "hourly extraction cap reached")
 
         # 3. extract
         timeout = self.engine.config.llm_timeout_s

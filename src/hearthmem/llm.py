@@ -120,12 +120,14 @@ def llm_from_config(config: Config) -> LLMClient | None:
     """Build the configured client, or None when extraction isn't set up.
 
     ``llm_mode = "openai_compat"`` needs ``llm_base_url`` and ``llm_model`` (key optional, e.g.
-    Ollama). ``llm_mode = "hermes"`` is the Hermes-native route, pending decision D-027.
+    Ollama). ``llm_mode = "hermes"`` is built by the Hermes adapter, not here (D-027).
     """
     if config.llm_mode == "hermes":
+        # The Hermes client lives in the Hermes adapter (it needs Hermes's PluginLlm); outside
+        # Hermes there's nothing to build, so turns are logged and extracted later.
         log.warning(
-            "llm_mode = 'hermes' isn't implemented yet (decision D-027 pending); turns are logged "
-            "and will be extracted once an LLM is configured"
+            "llm_mode = 'hermes' only works inside Hermes (D-027); turns are logged and can be "
+            "extracted later with an OpenAI-compatible endpoint"
         )
         return None
     if config.llm_mode == "openai_compat" and config.llm_base_url and config.llm_model:

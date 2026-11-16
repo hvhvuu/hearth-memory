@@ -13,6 +13,8 @@ Hermes rules this follows:
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import importlib
 import itertools
 import json
@@ -24,11 +26,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ...config import Config
+from pydantic import BaseModel
+
+from ...config import ENV_PREFIX, Config
 from ...engine import HearthEngine
-from ...errors import HearthError
+from ...errors import HearthError, LLMError, LLMUnavailableError
+from ...llm import LLMClient, llm_from_config
 from ...scrub import scrub
 from ...tools import HERMES_TOOLS, call_tool, openai_schemas
+from .plugin_llm import AUX_TASK, HermesPluginLLM
 
 log = logging.getLogger(__name__)
 
@@ -131,8 +137,81 @@ _ENGINES = _EngineRegistry()
 _INSTANCE_IDS = itertools.count(1)
 
 
-def _new_engine(config: Config) -> HearthEngine:
-    engine = HearthEngine(config, thread_factory=hermes_thread_factory)
+class _SelfTest(BaseModel):
+    ok: bool
+
+
+_SELF_TEST_SYSTEM = 'Health check for a background memory plugin. Reply with exactly {"ok": true}.'
+
+
+def _fallback_llm(config: Config) -> LLMClient | None:
+    """Option (c): an OpenAI-compatible endpoint from hearth.json/env, if one is configured."""
+    return llm_from_config(config.merged({"llm_mode": "openai_compat"}))
+
+
+def _build_llm(config: Config, aux_task: str | None) -> LLMClient | None:
+    """``llm_mode = "hermes"``: Hermes's plugin LLM (D-027 a), else the (c) fallback."""
+    if config.llm_mode != "hermes":
+        return llm_from_config(config)
+    try:
+        return HermesPluginLLM(task=aux_task)
+    except (ImportError, AttributeError) as exc:
+        fallback = _fallback_llm(config)
+        log.warning(
+            "hearth: Hermes plugin LLM unavailable (%s); extraction %s",
+            exc,
+            "uses the configured OpenAI-compatible endpoint" if fallback else "is off",
+        )
+        return fallback
+
+
+def _self_test_job(engine: HearthEngine) -> None:
+    """First writer job when ``llm_mode = "hermes"`` (D-035): one tiny call, logged once.
+
+    On a trust denial with a task routed, retry on the main model (the task registration may
+    not have reached Hermes). If it still fails, switch to the (c) fallback if configured,
+    otherwise disable extraction: turns keep being logged and drain once it's fixed.
+    """
+    llm = engine.llm
+    if not isinstance(llm, HermesPluginLLM):
+        return
+    timeout = min(engine.config.llm_timeout_s, 30.0)
+    try:
+        try:
+            llm.complete_json(_SELF_TEST_SYSTEM, "ping", _SelfTest, timeout_s=timeout)
+        except LLMUnavailableError:
+            if not llm.task:
+                raise
+            log.info("hearth: task %r was refused; retrying on the main model", llm.task)
+            llm.task = None
+            llm.complete_json(_SELF_TEST_SYSTEM, "ping", _SelfTest, timeout_s=timeout)
+        log.info("hearth: extraction self-test passed via %s", llm.describe())
+    except LLMError as exc:
+        fallback = _fallback_llm(engine.config)
+        engine.set_llm(fallback)
+        if fallback is not None:
+            log.warning(
+                "hearth: extraction self-test failed (%s); using the configured "
+                "OpenAI-compatible endpoint instead",
+                exc,
+            )
+            engine.extract_pending()
+        else:
+            log.warning(
+                "hearth: extraction self-test failed (%s); extraction is OFF for this process. "
+                "Turns are still logged; fix the cause and restart, or set llm_base_url + "
+                "llm_model in hearth.json (see docs/hermes.md)",
+                exc,
+            )
+
+
+def _new_engine(config: Config, *, aux_task: str | None = None) -> HearthEngine:
+    engine = HearthEngine(
+        config, thread_factory=hermes_thread_factory, llm=_build_llm(config, aux_task)
+    )
+    if isinstance(engine.llm, HermesPluginLLM):
+        # Before any extraction job: the writer runs jobs in order.
+        engine.writer.submit(functools.partial(_self_test_job, engine))
     warm = getattr(engine.embedder, "warmup", None)
     if callable(warm):
         # Load the ONNX model off the reply path so the first prefetch is warm (§9.1).
@@ -148,6 +227,9 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
         self._engine: HearthEngine | None = None
         self._hermes_home: Path | None = None
         self._instance = next(_INSTANCE_IDS)
+        #: auxiliary task key Hermes accepted in register(), if any (routes extraction to a
+        #: model chosen under ``auxiliary.hearth_extraction`` in config.yaml)
+        self._aux_task: str | None = None
 
     # ------------------------------------------------------------------ identity / availability
     @property
@@ -182,7 +264,7 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
                 return
             self.shutdown()  # re-initialized for another profile: release the old engine first
         self._hermes_home = new_home
-        engine = _ENGINES.acquire(config, _new_engine)
+        engine = _ENGINES.acquire(config, functools.partial(_new_engine, aux_task=self._aux_task))
         self._engine = engine
         queued = engine.extract_pending()
         # PID + instance counter: on the real install, the Hermes log shows how often
@@ -338,14 +420,39 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
 
 
 def load_config(hermes_home: Path) -> Config:
-    """``<hermes_home>/hearth.json`` (if present) + ``HEARTH_*`` env, data under ``hearth/``."""
+    """``<hermes_home>/hearth.json`` (if present) + ``HEARTH_*`` env, data under ``hearth/``.
+
+    Under Hermes, ``llm_mode`` defaults to ``"hermes"`` (the user's own model, D-027) unless the
+    file or ``HEARTH_LLM_MODE`` says otherwise.
+    """
     path = hermes_home / CONFIG_FILENAME
-    return Config.load(path if path.is_file() else None, data_dir=hermes_home / DATA_DIRNAME)
+    cfg = Config.load(path if path.is_file() else None, data_dir=hermes_home / DATA_DIRNAME)
+    explicit = f"{ENV_PREFIX}LLM_MODE" in os.environ
+    if path.is_file():
+        with contextlib.suppress(ValueError):  # Config.load already raised for a broken file
+            explicit = explicit or "llm_mode" in json.loads(path.read_text(encoding="utf-8-sig"))
+    return cfg if explicit else cfg.merged({"llm_mode": "hermes"})
 
 
 def register(ctx: Any) -> None:
-    """Entry point for Hermes (``hermes_agent.memory_providers``): a new instance per call."""
-    ctx.register_memory_provider(HearthProvider())
+    """Entry point for Hermes (``hermes_agent.memory_providers``): a new instance per call.
+
+    Also registers the ``hearth_extraction`` auxiliary task, so the operator can route
+    extraction to a cheaper model under ``auxiliary.hearth_extraction`` in config.yaml. The
+    memory-provider ctx forwards ``register_*`` calls and returns None if Hermes refused; then
+    extraction simply uses the main model.
+    """
+    provider = HearthProvider()
+    try:
+        handle = ctx.register_auxiliary_task(
+            AUX_TASK,
+            display_name="Hearth memory extraction",
+            description="Background extraction of durable facts by the Hearth memory provider",
+        )
+        provider._aux_task = AUX_TASK if handle is not None else None
+    except Exception as exc:  # older Hermes, or a ctx without the method
+        log.debug("hearth: auxiliary task not registered: %s", exc)
+    ctx.register_memory_provider(provider)
 
 
 __all__ = ["HearthProvider", "hermes_thread_factory", "load_config", "register"]

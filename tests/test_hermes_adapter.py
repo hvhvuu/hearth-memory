@@ -69,6 +69,80 @@ def build_fake_hermes() -> tuple[types.ModuleType, list[str]]:
     return mod, spawned
 
 
+class FakePluginLlmControl:
+    """Knobs for the fake ``agent.plugin_llm`` (mirrors the API verified on Hermes main)."""
+
+    def __init__(self, llm: FakeLLM) -> None:
+        self.llm = llm
+        self.calls: list[dict[str, Any]] = []
+        self.plugin_ids: list[str] = []
+        self.deny_all = False
+        self.deny_tasks = False
+        self.self_test_ok = True
+
+
+def build_fake_plugin_llm(control: FakePluginLlmControl) -> types.ModuleType:
+    from hearthmem.extract import DecisionResponse, ExtractionResponse
+
+    class PluginLlmTrustError(PermissionError):
+        pass
+
+    class Result:
+        def __init__(self, text: str, parsed: Any) -> None:
+            self.text, self.parsed = text, parsed
+            self.content_type = "json" if parsed is not None else "text"
+            self.provider, self.model = "openai-codex", "gpt-6.1-terra"
+
+    class PluginLlm:
+        def __init__(self, *, plugin_id: str) -> None:
+            control.plugin_ids.append(plugin_id)
+
+        def complete_structured(
+            self,
+            *,
+            instructions: str,
+            input: list[Any],
+            json_schema: Any = None,
+            json_mode: bool = False,
+            schema_name: str | None = None,
+            timeout: float | None = None,
+            task: str | None = None,
+            purpose: str | None = None,
+            **kw: Any,
+        ) -> Result:
+            # the shape checks Hermes's _normalize_input_block does
+            for block in input:
+                if not isinstance(block, dict) or block.get("type") != "text":
+                    raise ValueError(f"Unsupported input block: {block!r}")
+            assert isinstance(json_schema, dict) and instructions
+            control.calls.append(
+                {
+                    "schema": schema_name,
+                    "task": task,
+                    "timeout": timeout,
+                    "purpose": purpose,
+                    "text": input[0]["text"],
+                }
+            )
+            if control.deny_all or (task and control.deny_tasks):
+                raise PluginLlmTrustError(f"plugin cannot route through task {task!r}")
+            if schema_name == "_SelfTest":
+                if not control.self_test_ok:
+                    raise RuntimeError("AuxiliaryClientUnavailable: no credentials")
+                return Result('{"ok": true}', {"ok": True})
+            schema = {
+                "ExtractionResponse": ExtractionResponse,
+                "DecisionResponse": DecisionResponse,
+            }[str(schema_name)]
+            model = control.llm.complete_json(instructions, input[0]["text"], schema)
+            return Result(model.model_dump_json(), model.model_dump())
+
+    mod = types.ModuleType("agent.plugin_llm")
+    mod.PluginLlm = PluginLlm  # type: ignore[attr-defined]
+    mod.PluginLlmTrustError = PluginLlmTrustError  # type: ignore[attr-defined]
+    return mod
+
+
 @pytest.fixture
 def hermes(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, list[str], FakeLLM]]:
     fake, spawned = build_fake_hermes()
@@ -85,20 +159,32 @@ def hermes(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, list[str], Fa
         },
         responder=add_everything,
     )
+    control = FakePluginLlmControl(llm)
+    plugin_llm = build_fake_plugin_llm(control)
+    pkg.plugin_llm = plugin_llm  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "agent.plugin_llm", plugin_llm)
     monkeypatch.setattr(engine_mod, "FastEmbedEmbedder", lambda *a, **k: FakeEmbedder(dim=384))
     monkeypatch.setattr(engine_mod, "llm_from_config", lambda cfg: llm)
     adapter = importlib.reload(importlib.import_module("hearthmem.adapters.hermes"))
+    adapter._fake_control = control  # handle for tests
     yield adapter, spawned, llm
     monkeypatch.undo()
     importlib.reload(adapter)  # rebind to the no-Hermes base for other tests
 
 
 class FakeCtx:
-    def __init__(self) -> None:
+    def __init__(self, *, accept_task: bool = True) -> None:
         self.providers: list[Any] = []
+        self.tasks: list[str] = []
+        self.accept_task = accept_task
 
     def register_memory_provider(self, provider: Any) -> None:
         self.providers.append(provider)
+
+    def register_auxiliary_task(self, key: str, *, display_name: str, description: str) -> Any:
+        """Like _ProviderCollector forwarding: a handle on success, None when Hermes refused."""
+        self.tasks.append(key)
+        return object() if self.accept_task else None
 
 
 def test_register_and_documented_hook_order(hermes: Any, tmp_path: Path) -> None:
@@ -297,3 +383,145 @@ def test_initialize_is_idempotent_and_rebinds(hermes: Any, tmp_path: Path) -> No
     assert p.engine is not first and first._closed
     p.shutdown()
     assert adapter._ENGINES.open_count() == 0
+
+
+# ---------------------------------------------------------------- D-027 option (a) + guard rails
+def _initialized(adapter: Any, home: Path, ctx: Any = None) -> Any:
+    ctx = ctx or FakeCtx()
+    adapter.register(ctx)
+    p = ctx.providers[-1]
+    p.initialize("s", hermes_home=str(home))
+    assert p.engine.flush(5)  # self-test is the writer's first job
+    return p
+
+
+def test_extraction_runs_on_the_hermes_model(hermes: Any, tmp_path: Path) -> None:
+    adapter, _, _ = hermes
+    control = adapter._fake_control
+    ctx = FakeCtx()
+    p = _initialized(adapter, tmp_path, ctx)
+    assert ctx.tasks == ["hearth_extraction"] and p._aux_task == "hearth_extraction"
+    assert control.plugin_ids == ["hearth"]
+    assert control.calls[0]["schema"] == "_SelfTest"  # self-test ran first
+    p.sync_turn("I moved to Denver last month", "Congrats!", session_id="s")
+    p.on_session_end([])
+    extraction = [c for c in control.calls if c["schema"] == "ExtractionResponse"]
+    assert extraction and extraction[0]["task"] == "hearth_extraction"
+    assert extraction[0]["purpose"] == "hearth memory extraction"
+    assert "USER TURN:\nI moved to Denver" in extraction[0]["text"]
+    assert "Denver" in p.prefetch("where do I live now")
+    p.shutdown()
+
+
+def test_refused_task_registration_uses_the_main_model(hermes: Any, tmp_path: Path) -> None:
+    adapter, _, _ = hermes
+    p = _initialized(adapter, tmp_path, FakeCtx(accept_task=False))
+    assert p._aux_task is None
+    p.sync_turn("I moved to Denver last month", "ok")
+    p.on_session_end([])
+    assert all(c["task"] is None for c in adapter._fake_control.calls)
+    p.shutdown()
+
+
+def test_task_denied_at_call_time_falls_back_to_main_model(hermes: Any, tmp_path: Path) -> None:
+    adapter, _, _ = hermes
+    control = adapter._fake_control
+    control.deny_tasks = True
+    p = _initialized(adapter, tmp_path)
+    assert p.engine.extractor is not None  # self-test retried without the task and passed
+    p.sync_turn("I moved to Denver last month", "ok")
+    p.on_session_end([])
+    assert [c["task"] for c in control.calls if c["schema"] == "ExtractionResponse"] == [None]
+    p.shutdown()
+
+
+def test_failed_self_test_without_fallback_disables_extraction(
+    hermes: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    adapter, _, _ = hermes
+    control = adapter._fake_control
+    control.self_test_ok = False
+    with caplog.at_level("WARNING"):
+        p = _initialized(adapter, tmp_path)
+    assert p.engine.extractor is None
+    assert caplog.text.count("self-test failed") == 1 and "extraction is OFF" in caplog.text
+    p.sync_turn("I moved to Denver last month", "ok")  # still logged, never extracted
+    p.on_session_end([])
+    assert [c["schema"] for c in control.calls] == ["_SelfTest"]  # no per-turn retries
+    assert p.engine.stats()["episodes_pending"] == 1
+    p.shutdown()
+
+
+def test_failed_self_test_switches_to_configured_endpoint(
+    hermes: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter, _, _ = hermes
+    adapter._fake_control.deny_all = True
+    fallback = FakeLLM(responses={"Denver": {"facts": [{"text": "The user lives in Denver."}]}})
+    monkeypatch.setattr(adapter, "_fallback_llm", lambda cfg: fallback)
+    p = _initialized(adapter, tmp_path)
+    assert p.engine.llm is fallback
+    p.sync_turn("I moved to Denver last month", "ok")
+    p.on_session_end([])
+    assert fallback.calls_for("ExtractionResponse")
+    assert "Denver" in p.prefetch("where do I live now")
+    p.shutdown()
+
+
+def test_old_hermes_without_plugin_llm_falls_back(
+    hermes: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter, _, _ = hermes
+    monkeypatch.setitem(sys.modules, "agent.plugin_llm", None)  # import fails
+    monkeypatch.setattr(adapter, "_fallback_llm", lambda cfg: None)
+    p = _initialized(adapter, tmp_path)
+    assert p.engine.llm is None and p.engine.extractor is None
+    p.shutdown()
+
+
+def test_llm_mode_defaults_to_hermes_under_the_adapter(
+    hermes: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter, _, _ = hermes
+    assert adapter.load_config(tmp_path).llm_mode == "hermes"
+    (tmp_path / "hearth.json").write_text(json.dumps({"llm_mode": "openai_compat"}))
+    assert adapter.load_config(tmp_path).llm_mode == "openai_compat"
+    (tmp_path / "hearth.json").write_text(json.dumps({"top_k": 3}))
+    assert adapter.load_config(tmp_path).llm_mode == "hermes"
+    monkeypatch.setenv("HEARTH_LLM_MODE", "openai_compat")
+    assert adapter.load_config(tmp_path).llm_mode == "openai_compat"
+
+
+def test_hermes_plugin_llm_retries_and_maps_errors(hermes: Any) -> None:
+    from pydantic import BaseModel
+
+    from hearthmem.adapters.hermes.plugin_llm import HermesPluginLLM
+    from hearthmem.errors import LLMError, LLMUnavailableError
+
+    class Out(BaseModel):
+        n: int
+
+    replies: list[Any] = []
+
+    class Stub:
+        def complete_structured(self, **kw: Any) -> Any:
+            r = replies.pop(0)
+            if isinstance(r, BaseException):
+                raise r
+            return types.SimpleNamespace(parsed=r.get("parsed"), text=r.get("text", ""))
+
+    client = HermesPluginLLM()
+    client._llm = Stub()
+    replies[:] = [{"text": "not json"}, {"parsed": {"n": 2}}]
+    assert client.complete_json("s", "u", Out).n == 2  # one retry
+    replies[:] = [{"text": "nope"}, {"text": "still nope"}]
+    with pytest.raises(LLMError, match="after retry"):
+        client.complete_json("s", "u", Out)
+    replies[:] = [ValueError("did not match schema"), {"parsed": {"n": 5}}]
+    assert client.complete_json("s", "u", Out).n == 5
+    replies[:] = [PermissionError("denied")]
+    with pytest.raises(LLMUnavailableError):
+        client.complete_json("s", "u", Out)
+    replies[:] = [RuntimeError("AuxiliaryClientUnavailable")]
+    with pytest.raises(LLMError, match="call failed"):
+        client.complete_json("s", "u", Out)

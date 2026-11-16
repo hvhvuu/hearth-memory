@@ -475,7 +475,7 @@ class SQLiteStore(MemoryStore):
             rows = (
                 self._r()
                 .execute(
-                    "SELECT id, session_id, role, text, ts FROM episodes "
+                    "SELECT id, session_id, role, text, ts, extracted FROM episodes "
                     f"WHERE id IN ({_qmarks(len(chunk))})",
                     chunk,
                 )
