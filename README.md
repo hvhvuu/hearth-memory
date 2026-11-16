@@ -2,7 +2,7 @@
 
 > Local-first memory engine for voice assistants. **Memory that stays home.**
 
-**Status: alpha (v0.1).** The storage core, hybrid recall, CLI and MCP server work and are tested. LLM fact extraction and the Hermes Agent provider come in v0.2. Expect breaking changes until v1.0.
+**Status: alpha (v0.2 in progress).** The storage core, hybrid recall, CLI, MCP server, background fact extraction and the Hermes Agent provider work and are tested. Extraction currently needs an OpenAI-compatible endpoint; using Hermes's own model is pending a decision. Expect breaking changes until v1.0.
 
 Hearth gives an assistant long-term memory about its user. Everything lives in one local SQLite file, there's no server to run, and nothing leaves the machine. It's built for voice, where every extra second hurts. Recall runs inline *before* the model call: keyword search (SQLite FTS5) and vector search (an in-memory NumPy index by default, or sqlite-vec) gather candidates, which are ranked by semantic similarity, filtered by a relevance floor, and turned into a short block of facts for the prompt. Everything runs on the CPU with a small ONNX embedding model (`BAAI/bge-small-en-v1.5` via fastembed). It needs no GPU and no torch.
 
@@ -37,6 +37,16 @@ hearth import-hermes --hermes-home <path-to-hermes-home>
 ```
 
 This reads `memories/USER.md` and `memories/MEMORY.md` (entries separated by `§`). Re-running it is safe because duplicates are skipped.
+
+## Use it with Hermes Agent
+
+Install `hearthmem` into Hermes's Python environment and set `memory.provider: hearth` in Hermes's `config.yaml`. Hearth then:
+- recalls relevant facts before each model call;
+- extracts new facts in the background after each turn;
+- keeps a short core profile in the system prompt;
+- adds `memory_search` / `memory_about` / `memory_timeline` / `memory_forget` tools.
+
+See [docs/hermes.md](docs/hermes.md) for setup, extraction options and switching over from Honcho.
 
 ## Use it from Claude Desktop, Cursor, or any MCP client
 
@@ -90,14 +100,17 @@ These times include embedding the query with bge-small on 2 ONNX threads, which 
 
 | Fusion | hit@1 | hit@5 | answerable queries with nothing injected | should-be-empty queries that injected something | facts injected per query |
 | --- | --- | --- | --- | --- | --- |
-| Default (cosine ranking, relevance floor 0.45) | 0.81 | 0.94 | 3% | 90% | 3.6 |
+| Default (cosine ranking, relevance floor 0.45, personal-query gate) | 0.77 | 0.90 | 6% | 10% | 2.8 |
+| Same, without the personal-query gate | 0.81 | 0.94 | 3% | 90% | 3.6 |
 | Spec baseline (RRF, no floor) | 0.74 | 0.97 | 0% | 100% | 5.0 |
 
-The set is small, so treat these as a regression floor, not a benchmark. bge-small's similarity scores for relevant and irrelevant facts overlap a lot, so a similarity cutoff alone can't keep small talk from picking up memories. Raising it drops real answers first (for example "can I eat shrimp" → "allergic to shellfish").
+The set is small, so treat these as a regression floor, not a benchmark. bge-small's similarity scores for relevant and irrelevant facts overlap a lot, so no similarity cutoff on its own keeps small talk from picking up memories; raising it drops real answers first (for example "can I eat shrimp" → "allergic to shellfish"). The personal-query gate works on the query instead: prefetch runs only when the query has a first-person word or names someone or something Hearth knows about. The one answerable query it drops ("how hot is it going to be today") needs a Fahrenheit preference. That's an instruction, and instructions come first in the core profile that Hermes adds to every system prompt.
 
 ## Configuration
 
-Settings load in this order, later wins: defaults, then `<data_dir>/hearth.toml`, then `HEARTH_*` environment variables. Common keys: `top_k` (5), `candidate_k` (20), `max_tokens` (400), `wake_phrases` (`["hey jarvis", "jarvis"]`), `embed_threads` (2), `vector_backend` (`numpy`, the default; `sqlite-vec`; or `auto`, which uses sqlite-vec when it loads), `embedding_model`. Recall tuning: `fusion` (`score` | `rrf`), `fusion_alpha` (1.0), `min_cos` (0.45), `min_cos_keyword` (0.0), `recency_boost` (0.1), `recency_half_life_days` (30). After changing the model, run `hearth reindex`, then re-tune with `bench/recall_eval.py`.
+Settings load in this order, later wins: defaults, then `<data_dir>/hearth.toml`, then `HEARTH_*` environment variables. Common keys: `top_k` (5), `candidate_k` (20), `max_tokens` (400), `wake_phrases` (`["hey jarvis", "jarvis"]`), `embed_threads` (2), `vector_backend` (`numpy`, the default; `sqlite-vec`; or `auto`, which uses sqlite-vec when it loads), `embedding_model`. Recall tuning: `prefetch_gate` (`personal` | `always`), `fusion` (`score` | `rrf`), `fusion_alpha` (1.0), `min_cos` (0.45), `min_cos_keyword` (0.0), `max_cos_drop` (0, off), `recency_boost` (0.1), `recency_half_life_days` (30). After changing the model, run `hearth reindex`, then re-tune with `bench/recall_eval.py`. To add your own real queries to the eval, put them in `tests/data/recall_eval.local.jsonl` (same format, gitignored), and the script merges them in.
+
+Extraction: `llm_mode` (`openai_compat`), `llm_base_url`, `llm_model`, `llm_api_key` (better as the env var `HEARTH_LLM_API_KEY`), `llm_timeout_s` (30), `gate_min_words` (4), `gate_patterns` (regexes for device commands and small talk that never reach the LLM). Without an endpoint, turns are still logged, and `hearth extract` processes them later.
 
 ## Development
 
@@ -111,7 +124,7 @@ ruff check . && ruff format --check . && mypy src
 
 ## Roadmap
 
-- **v0.2:** Hermes Agent memory provider, async LLM fact extraction (ADD / UPDATE / DELETE / NONE), secret scrubbing, core profile.
+- **v0.2 (in progress):** Hermes Agent memory provider, async LLM fact extraction (ADD / UPDATE / DELETE / NONE), secret scrubbing, core profile, personal-query prefetch gate. Remaining: extraction through Hermes's own model.
 - **v0.3:** entity graph hops in recall, nightly consolidation, local web inspector.
 - **v0.4:** LongMemEval and LoCoMo benchmarks against baselines, optional Neo4j backend.
 

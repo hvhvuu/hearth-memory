@@ -176,3 +176,62 @@ Source: a review of `a602f00` by a separate session. Two must-fix items, decisio
   - Memory cost: about 1.5 KB per fact per index copy at dim 384, with up to 25% spare capacity, so about 19 MB at 10k facts and about 190 MB at 100k (arithmetic, not a measurement). That's within the 500 MB budget at the expected store sizes. Revisit `sqlite-vec` for very large stores, with a bench run, not by assumption.
   - `sqlite-vec` remains a core dependency, although the default no longer uses it. Moving it to an optional extra would shrink the install; that's a dependency change, so it's left for the owner to decide.
 - **Also answered (HANDOFF §16 q5):** fastembed's ONNX runtime works on Windows 10 LTSC 1809. Cold model load took 1.46 s, and query embedding is about 15 ms p50 on the mini PC.
+
+---
+
+## v0.2: Hermes provider + extraction
+
+### D-027: How extraction reaches the owner's model under Hermes (§9.2 option 1 report) · v0.2 · **open: owner decision needed**
+- **Question:** Extraction should use the model the owner already has in Hermes (GPT-6.1 Terra through a ChatGPT/Codex subscription login, with no API key) rather than a separate key.
+- **Findings** (Hermes `main`, 2026-11-16; full notes in the private v0.2 handoff):
+  - Hermes has a **public, documented** plugin LLM facade, `agent.plugin_llm.PluginLlm`. Normal plugins get it as `ctx.llm`. `complete_structured(instructions=, input=, json_schema=/json_mode=, timeout=, task=...)` runs "against whatever provider and model the user is currently using". It never exposes tokens, and it works with the Codex OAuth login through the main route.
+  - **A memory provider does not get it.** `register(ctx)` for memory providers receives a `_ProviderCollector`, which forwards only `register_*` calls to a real `PluginContext`. `ctx.llm` raises `AttributeError`. `initialize()` kwargs carry no LLM client either.
+  - `PluginLlm`'s constructor is `PluginLlm(*, plugin_id, ...)`, and `agent.plugin_llm` is in the public-API table. But its docstring says it "binds plugin identity for trust enforcement, so plugins should not instantiate it directly". The trust key a memory provider would use (`plugins.entries.<id>.llm`) is undocumented.
+  - `agent.auxiliary_client.call_llm(task=...)` is what Hermes uses internally (e.g. title generation, JSON mode via `extra_body.response_format`). It is **not** in the public-API table, and `hermes plugins validate` warns on it.
+  - `ctx.register_auxiliary_task("hearth_extraction", ...)` *does* work through the collector's `register_*` forwarding. That would let the owner route extraction to a cheaper model under `auxiliary.hearth_extraction`.
+  - Threads from `spawn_context_thread` inherit the spawner's contextvars, including the live main runtime if the turn bound one. Otherwise Hermes falls back to `model.provider`/`model.default` in config.yaml. Which of the two applies during `sync_turn` isn't verified.
+  - Codex caveat: Codex OAuth isn't in the auxiliary auto-chain. It's used only when it's the main provider, or when explicitly set with an explicit `model`.
+- **Options:**
+  - **(a)** Construct `PluginLlm(plugin_id="hearth")` ourselves and call `complete_structured(json_mode=True, timeout=...)` from a `spawn_context_thread` worker, with `task="hearth_extraction"` registered. Uses only public modules and no credentials, but goes against the "don't instantiate directly" note, and the trust key is unverified.
+  - **(b)** Call `agent.auxiliary_client.call_llm` directly. Works today, but it's internal and the validator warns.
+  - **(c)** Option 3 only: any OpenAI-compatible endpoint (an API key, or Ollama on the mini PC). Fully supported, but the owner has no API key, and a local model competes with the HA VM for 2 cores (background-only, so latency isn't the issue; RAM is).
+  - **(d)** Ask Nous to expose `ctx.llm` to memory providers (an issue or PR upstream), and use (a) or (c) until then.
+- **Recommendation:** (a) behind `llm_mode = "hermes"`, with (c) always available. Before relying on it, the owner verifies on the real install that `hermes plugins validate` is clean and that one extraction succeeds under the Codex login. In parallel, file (d) upstream.
+- **Status:** not built. Everything else in v0.2 is built against the `LLMClient` protocol and tested with `FakeLLM`, so the Hermes client is one small class once a direction is chosen.
+
+### D-028: Hermes adapter follows Hermes's real ABC, not the spec's table · v0.2 · [VERIFY] items resolved
+- **Entry point:** group `hermes_agent.memory_providers`, name `hearth` → `hearthmem.adapters.hermes:register`, which calls `ctx.register_memory_provider(HearthProvider())` with a new instance per call. Verified in Hermes `plugins/memory/__init__.py`. Discovery precedence is bundled, then `$HERMES_HOME/plugins`, then project, then entry points.
+- **Threads:** Hermes's `spawn_context_thread(target, *, name, daemon=True, args=(), kwargs=None)` returns an **unstarted** thread with the caller's contextvars (the active profile) copied. Our `BackgroundWriter` contract is "factory returns a started thread", so `hermes_thread_factory` is a two-line shim. Outside Hermes it falls back to a plain daemon thread. The adapter test checks that background work sees the spawning profile's contextvars.
+- **ABC differences from the spec:** `sync_turn` has an extra `turn_author=` kwarg, and there are extra optional hooks (`unavailable_reason`, `backup_paths`, `on_session_switch`, ...). We implement `unavailable_reason` (FTS5 check) and `backup_paths` (the DB file). We accept `**kwargs` on `sync_turn` and `on_pre_compress` to stay compatible with future arguments. `on_pre_compress` returns `""` (v0.2 no-op).
+- **Not imported at module import time:** the adapter resolves `agent.memory_provider` lazily and falls back to `object` as its base, so `hearthmem` imports and tests run without Hermes installed. A test covers this.
+- **`plugin.yaml`:** shipped as package data with `name`/`version`/`description`, the same shape as Holographic's. Memory discovery appears not to read it (entry points and `__init__.py` are what count), so it's informational.
+- **Config:** `<hermes_home>/hearth.json` plus `HEARTH_*` env, with data in `<hermes_home>/hearth/`. `save_config` writes only non-secret fields. The API key belongs in Hermes's `.env` as `HEARTH_LLM_API_KEY`. The `secret`/`env_var` keys in `get_config_schema` follow the spec; Holographic doesn't use them, so whether `hermes memory setup` honours them is **unverified**.
+- **Tools:** Hermes gets the spec's four (`memory_search`, `memory_about`, `memory_timeline`, `memory_forget`), and MCP also gets `memory_remember`. Both adapters call one shared implementation (`hearthmem.tools`), so they can't drift. `recall_mode = "tools"` disables prefetch.
+- **Prefetch budget:** Hermes waits up to 8 s for an external provider's prefetch. Ours is about 23 ms p50 on the mini PC (D-026), so there's a lot of headroom.
+
+### D-029: Personal-query prefetch gate on by default; the relative cutoff measured and left off · v0.2 · accepted (re-review item 1)
+- **Gate:** `prefetch_gate = "personal"` (default) runs prefetch only if the query has a first-person word (`i, i'm, me, my, mine, myself, we, our, us`, ...) or names a known entity or alias. It applies in `recall()` only; tool `search()` is never gated. Gated queries return before embedding, with a `gate` timing.
+- **Measured** (`bench/recall_eval.py`, real bge-small; the gate on/off rows use α=1.0, `min_cos` 0.45):
+
+  | | hit@1 | hit@5 | miss | false-inject | facts per query |
+  | --- | --- | --- | --- | --- | --- |
+  | gate off | 0.81 | 0.94 | 3% | 90% | 3.6 |
+  | **gate on (default)** | 0.77 | 0.90 | 6% | **10%** | 2.8 |
+
+  The reviewer's prediction (about 90% → about 10% false-injects) held. The one answerable query lost is "how hot is it going to be today" → the Fahrenheit **instruction**, which is in the always-on core profile under Hermes. The other two misses ("find me a good restaurant", "coffee order") come from the similarity floor, not the gate. The remaining false inject is "tell me a joke", because "me" is first person. I accepted that rather than adding special cases.
+- **Relative cutoff** (`max_cos_drop`: drop facts more than X below the best match): swept at 0.05 to 0.15. It never reached the Pareto frontier on this set, so it ships **off** (0). The knob stays for future data.
+
+### D-030: Owner's real queries live in a gitignored local eval file · v0.2 · accepted (re-review item 2)
+- `tests/data/recall_eval.local.jsonl` uses the same format, can hold `//` comment lines, and is gitignored. `bench/recall_eval.py` merges it when present (`--committed-only` to skip it). The slow test **never** reads it, so its floors stay reproducible on any machine. Duplicate fact ids across the two files are an error.
+- **Owner to do:** add 15–20 real things you ask Jarvis, plus the personal facts they need, then re-run the sweep before trusting any re-tuning.
+
+### D-031: Write-path design details · v0.2 · accepted
+- **`observe_turn`** writes both turns in **one** short transaction (`store.add_turn`): the user turn is pending, and the assistant turn is stored as already processed, because it's context and never a source. Then it queues extraction. The sync cost is that insert plus a queue put. A test checks that `observe_turn` returns while a 2 s fake LLM call is still running in the background; the assertion is < 250 ms, not the spec's 10 ms, because wall-clock assertions flaked under load (D-025).
+- **Scrub before anything else:** turns that are mostly secret are skipped, and candidates whose text contains a redacted secret are dropped. Generic labels like "code"/"token" are redacted only when the value contains a digit ("the code is ready" is untouched).
+- **Gate:** spec defaults (< 4 words, HA-intent and chit-chat regexes, needs a first-person word or a proper noun or known entity). It's configurable via `gate_min_words` / `gate_patterns`. Known miss: two-word facts like "I'm vegetarian" are skipped at the default 4, and the owner can lower it.
+- **Decision step:** skipped (everything ADDs) when no candidate has a similar existing fact. "Similar" means same subject and current, from the top FTS and vector hits, at most 5 per candidate. Invalid actions, unknown `new_index` values and `target_id`s not among that candidate's listed facts are dropped with a log line. A candidate the model ignored that *had* similar facts is left alone rather than guessed. DELETE retracts without adding the "no longer" fact.
+- **Failures:** an `LLMError` (transport, HTTP, or invalid JSON after one retry with the validation error appended) leaves the episode pending. `engine.extract_pending()` re-queues it; the Hermes adapter does this at `initialize`, and `hearth extract` does it from the CLI. The writer thread never dies.
+- **Core profile (§10.4):** deterministic, with no LLM. Current user facts of kind instruction, then preference, then attribute, each ordered by recall count, about 300 tokens. Rebuilt after any extraction that touches them, after `remember` of such a fact, and after `forget`.
+- **`remember` with an LLM configured** goes through the same compare/decide/commit code (`Extractor.commit_candidates`), so it can return `updated`/`retracted`/`exists`, as §11.2 asks of `memory_remember`. `decide=False` forces a plain ADD; the Hermes built-in-memory mirror and `import-hermes` use that.
+- **Forget** also redacts the paired assistant turn (`user_id + 1`, same session), closing D-009's open item.
+- **`llm.py`:** `OpenAICompatClient` uses JSON mode and `temperature=0`. It drops `response_format` once if the server rejects it, tolerates ```json fences, and uses no SDK retries, only the single validation retry. `httpx` was already a core dependency.

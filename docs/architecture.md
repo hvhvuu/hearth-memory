@@ -1,9 +1,9 @@
-# Hearth architecture (as built in v0.1)
+# Hearth architecture (as built through v0.2)
 
 How the pieces fit together today. The original target design lives in a private spec; this page covers what actually exists, and marks what's stubbed.
 
 ```
- CLI (hearth …)            MCP server (stdio / streamable HTTP)        [v0.2] Hermes provider
+ CLI (hearth …)            MCP server (stdio / streamable HTTP)        Hermes provider
       \                               |                                     /
        \______________________ HearthEngine (engine.py) ___________________/
                                  |          |            |
@@ -34,8 +34,13 @@ How the pieces fit together today. The original target design lives in a private
 | `embed.py` | `Embedder` protocol, `FastEmbedEmbedder`, `l2_normalize`, `model_cache_status` | fastembed |
 | `retrieve.py` | `Retriever`: normalize → embed (LRU) → FTS + vec candidates → exact cosine → relevance floor → score fusion (or RRF) → (graph stub) → cut → format | store, embedder |
 | `writer.py` | `BackgroundWriter`: non-blocking job queue, injectable thread factory | — |
-| `engine.py` | `HearthEngine`: the public API. Wires the store, embedder, retriever and writer | everything above |
-| `adapters/mcp_server.py` | `MCPServer` (MCP SDK v2) with 5 tools | engine |
+| `engine.py` | `HearthEngine`: the public API. Wires the store, embedder, retriever, writer and (optional) LLM; owns the core profile | everything above |
+| `llm.py` | `LLMClient` protocol, `OpenAICompatClient`, `llm_from_config` | httpx |
+| `scrub.py` | Secret redaction before any LLM call | — |
+| `extract.py` | Write gate, extraction and decision prompts, pydantic schemas, `Extractor` pipeline | engine, store, LLM |
+| `tools.py` | The memory tools (schemas + one implementation) shared by MCP and Hermes | engine |
+| `adapters/hermes/` | `HearthProvider` (Hermes `MemoryProvider`), `register(ctx)`, `plugin.yaml` | engine, tools |
+| `adapters/mcp_server.py` | `MCPServer` (MCP SDK v2): thin wrappers over `tools.py` (5 tools) | engine, tools |
 | `importers.py` | Parse Hermes `USER.md` / `MEMORY.md` (`§`-delimited) | — |
 | `bench.py` | Synthetic-DB latency benchmark, `RandomEmbedder` | engine, store |
 | `cli.py` | `hearth` argparse CLI. The only place `print` is allowed | engine, bench, importers |
@@ -55,9 +60,19 @@ How the pieces fit together today. The original target design lives in a private
 
 Quality is tracked on `tests/data/recall_eval.jsonl` with `bench/recall_eval.py` (hit@1, hit@5, miss rate, false-inject rate).
 
-## Write path (v0.1)
+## Write path
 
-`remember` resolves or creates the subject entity, checks for an exact duplicate (D-011), embeds the passage, and calls `add_fact`. `add_fact` runs as one transaction covering the fact row, FTS (via trigger), the BLOB, vec0, the audit row, and the `vec_gen` bump. After commit, still under the write lock, it patches the NumPy index. LLM extraction and the ADD/UPDATE/DELETE/NONE decision step arrive in v0.2, on the same writer queue.
+**Direct** (`remember`, CLI, MCP `memory_remember`): resolve or create the subject entity, check for an exact duplicate (D-011), embed, `add_fact`. With an LLM configured, the candidate instead goes through the same decide/commit step as extraction (D-031). `add_fact` is one transaction covering the fact row, FTS (via trigger), the BLOB, vec0 if enabled, the audit row and the `vec_gen` bump. After commit it patches the NumPy index under the write lock (D-021).
+
+**Conversation** (`observe_turn`, Hermes `sync_turn`): one short transaction logs the user and assistant turns (`add_turn`), then the user episode id goes on the writer queue. Never blocks the reply. On the writer thread, `Extractor.process` runs (§10.1, D-031):
+1. **Scrub** secrets; a turn that's mostly secret is skipped (`extracted = 2`).
+2. **Gate**: too short, HA intent or chit-chat, or nothing personal → skipped, with no LLM call.
+3. **Extract**: one JSON LLM call returns candidate facts with subjects, kinds, dates and relations.
+4. **Compare**: up to 5 current facts about the same subject, from FTS and vector hits.
+5. **Decide**: one JSON LLM call for the batch returns ADD / UPDATE(id) / DELETE(id) / NONE per candidate. The call is skipped when nothing similar exists. Invalid decisions are dropped.
+6. **Commit**: `add_fact` / `supersede` / `retract` plus relations, each in its own transaction.
+7. **Profile**: rebuild if a user instruction, preference or attribute changed.
+8. **Mark** the episode done. An LLM failure leaves it pending, and `extract_pending` / `hearth extract` retry it later.
 
 ## Forget
 
@@ -67,8 +82,6 @@ Quality is tracked on `tests/data/recall_eval.jsonl` with `bench/recall_eval.py`
 
 There is one write connection behind an `RLock` with `BEGIN IMMEDIATE`, and one autocommit read connection per thread. With WAL, readers never block on the writer. Several processes (Hermes and `hearth mcp`) can open the same file; `busy_timeout = 5000` serializes their writes. A DB can move between sqlite-vec and NumPy hosts (D-006).
 
-## Where v0.2 plugs in
+## Hermes adapter
 
-- `writer.py`: extraction jobs (scrub → gate → extract → compare → decide → commit) on the existing queue. The Hermes adapter passes `spawn_context_thread` as the `thread_factory`.
-- `engine.observe_turn`: inserts episodes synchronously and enqueues extraction.
-- `adapters/hermes/`: `HearthProvider` maps `prefetch` → `engine.recall(...).block`, `queue_prefetch` → `engine.warm`, `sync_turn` → `observe_turn`, and the tool calls → the same functions the MCP tools use.
+`HearthProvider` (D-028) maps the hooks: `prefetch` → `recall(...).block` (behind the personal-query gate, D-029), `queue_prefetch` → `warm`, `sync_turn` → `observe_turn`, `system_prompt_block` → the core profile, `on_memory_write` → `remember(decide=False)` on the writer thread, and tools → `hearthmem.tools`. Every thread is created with Hermes's `spawn_context_thread` through `hermes_thread_factory`, so it runs in the caller's profile. Storage is `<hermes_home>/hearth/`. The LLM for extraction comes from `hearth.json` (`openai_compat`); using Hermes's own model is pending D-027.
