@@ -60,6 +60,8 @@ jobs:
           for required in ("hearthmem/store/schema.sql", "hearthmem/py.typed", "hearthmem/cli.py",
                            "hearthmem/adapters/hermes/plugin.yaml"):
               assert required in names, f"{required} missing from wheel"
+          # the repo-root Hermes wrapper (D-037) must never leak into the pip wheel
+          assert "__init__.py" not in names and "plugin.yaml" not in names, "root plugin files in wheel"
           whl = zipfile.ZipFile(glob.glob("dist/hearthmem-*.whl")[0])
           eps = whl.read(next(n for n in names if n.endswith("entry_points.txt"))).decode()
           assert "[hermes_agent.memory_providers]" in eps and "hearthmem.adapters.hermes:register" in eps, eps
