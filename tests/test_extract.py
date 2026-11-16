@@ -527,3 +527,25 @@ def test_processing_is_idempotent(tmp_path: Path) -> None:
         assert e.flush(5)
         assert e.process_episode(uid).status == "already"
         assert len(llm.calls_for("ExtractionResponse")) == 1
+
+
+def test_failed_batch_leaves_no_junk_entities(tmp_path: Path) -> None:
+    """v0.2 review: subjects are created only when a fact is written."""
+    from hearthmem.errors import LLMError
+
+    def responder(system: str, user: str, schema: str) -> Any:
+        if schema == "ExtractionResponse":
+            return {
+                "facts": [
+                    {"text": "The user likes tea a lot."},
+                    {"text": "Zed is a cat.", "subject": "Zed", "subject_type": "pet"},
+                ]
+            }
+        raise LLMError("decision call failed")
+
+    with make_engine(tmp_path, FakeLLM(responder=responder)) as e:
+        e.remember("The user likes tea.", decide=False)  # makes the decision call happen
+        uid = e.observe_turn("I like tea a lot, and my cat Zed is great", "ok", "s")
+        assert e.flush(5)
+        assert episode_state(e, uid) == 0  # left pending for a retry
+        assert e.resolve_entity("Zed") is None  # ...and no entity was created for it

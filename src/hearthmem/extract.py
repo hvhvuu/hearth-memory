@@ -348,6 +348,8 @@ class Extractor:
 
     def _process(self, episode_id: int) -> ExtractionOutcome:
         store = self.engine.store
+        # Invariant: the paired assistant turn is always episode_id + 1, because store.add_turn
+        # inserts both in one transaction under the write lock (pinned by a store test).
         eps = store.get_episodes([episode_id, episode_id + 1])
         user = next((e for e in eps if e.id == episode_id and e.role == "user"), None)
         if user is None:
@@ -415,11 +417,14 @@ class Extractor:
         timeout = self.engine.config.llm_timeout_s
 
         # 4. compare
-        subjects = [self.engine.subject_id_for(c.subject, _stype(c)) for c in candidates]
+        # Resolve subjects WITHOUT creating them: a candidate that ends up NONE, gets dropped, or
+        # whose batch fails mid-way must not leave a junk entity behind (v0.2 review). Entities
+        # are created only when a fact is actually written (ADD/UPDATE below).
+        subjects = [self.engine.resolve_subject(c.subject, _stype(c)) for c in candidates]
         vectors = self.engine.embedder.embed_passages([c.text for c in candidates])
         existing = [
-            self._similar(c.text, vec, sid)
-            for c, vec, (sid, _) in zip(candidates, vectors, subjects, strict=True)
+            self._similar(c.text, vec, sid) if sid is not None else []
+            for c, vec, sid in zip(candidates, vectors, subjects, strict=True)
         ]
 
         # 5. decide (skip the call when nothing similar exists: everything is an ADD)
@@ -443,7 +448,19 @@ class Extractor:
             if d is None or d.action == "NONE":
                 out.unchanged.append(i)
                 continue
-            sid, _ = subjects[i]
+            if d.action == "DELETE" and d.target_id is not None:
+                store.retract(d.target_id, d.reason or "retracted by user")
+                out.retracted.append(d.target_id)
+                profile_dirty = True
+                continue
+            if d.action not in ("ADD", "UPDATE") or (d.action == "UPDATE" and d.target_id is None):
+                continue
+            resolved = subjects[i]
+            sid = (
+                resolved
+                if resolved is not None
+                else self.engine.subject_id_for(cand.subject, _stype(cand))[0]
+            )
             fact = Fact(
                 id=None,
                 text=" ".join(cand.text.split()),
@@ -458,14 +475,10 @@ class Extractor:
                     continue
                 store.add_fact(fact, vectors[i])
                 out.added.append(int(fact.id or 0))
-            elif d.action == "UPDATE" and d.target_id is not None:
+            else:  # UPDATE with a validated target
+                assert d.target_id is not None
                 new_id = store.supersede(d.target_id, fact, vectors[i], d.reason or "update")
                 out.updated.append((d.target_id, new_id))
-            elif d.action == "DELETE" and d.target_id is not None:
-                store.retract(d.target_id, d.reason or "retracted by user")
-                out.retracted.append(d.target_id)
-                profile_dirty = True
-                continue
             for r in cand.relations:
                 obj = self.engine.subject_id_for(r.object, r.object_type)[0]
                 store.upsert_relation(sid, r.rel, obj, fact_id=fact.id)

@@ -145,6 +145,20 @@ class HearthEngine:
             self._self_id = self.store.upsert_entity(SELF_ENTITY, "self")
         return self._self_id
 
+    def resolve_subject(self, subject: str, subject_type: str | None) -> int | None:
+        """The id of an existing entity for this subject, or None. Never creates one."""
+        name = " ".join(subject.split()) or SELF_ENTITY
+        if _norm_name(name) in SELF_WORDS:
+            return self.self_entity_id()
+        existing = self.resolve_entity(name)
+        if (
+            existing is not None
+            and existing.id is not None
+            and (subject_type is None or existing.type == subject_type)
+        ):
+            return existing.id
+        return None
+
     def subject_id_for(self, subject: str, subject_type: str | None) -> tuple[int, str]:
         """Resolve a subject name to an entity id, creating the entity if it's new."""
         name = " ".join(subject.split()) or SELF_ENTITY
@@ -221,15 +235,19 @@ class HearthEngine:
             kind=kind,
             valid_from=valid_from,
         )
-        sid, sname = self.subject_id_for(subject, subject_type)
-        out = self.extractor.commit_candidates([cand])
+        if subject_type is not None and subject_type not in ENTITY_TYPES:
+            raise HearthError(f"unknown subject type {subject_type!r}; use one of {ENTITY_TYPES}")
+        out = self.extractor.commit_candidates([cand])  # creates the subject only if it writes
+        sid = self.resolve_subject(subject, subject_type)
+        ents = self.store.get_entities([sid]) if sid is not None else []
+        sname = ents[0].name if ents else " ".join(subject.split())
         if out.added:
             return RememberResult(self.store.get_facts(out.added)[0], "added", sname)
         if out.updated:
             return RememberResult(self.store.get_facts([out.updated[0][1]])[0], "updated", sname)
         if out.retracted:
             return RememberResult(self.store.get_facts(out.retracted)[0], "retracted", sname)
-        existing = self.store.find_fact(text, sid)
+        existing = self.store.find_fact(text, sid) if sid is not None else None
         fact = (
             self.store.get_facts([existing])[0] if existing is not None else Fact(None, text, sid)
         )

@@ -525,3 +525,16 @@ def test_hermes_plugin_llm_retries_and_maps_errors(hermes: Any) -> None:
     replies[:] = [RuntimeError("AuxiliaryClientUnavailable")]
     with pytest.raises(LLMError, match="call failed"):
         client.complete_json("s", "u", Out)
+
+
+def test_unmatched_builtin_removal_is_logged(
+    hermes: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    adapter, _, _ = hermes
+    p = adapter.HearthProvider()
+    p.initialize("s", hermes_home=str(tmp_path))
+    with caplog.at_level("INFO", logger="hearthmem.adapters.hermes"):
+        p.on_memory_write("remove", "user", "Something never stored.")
+        p.on_session_end([])
+    assert "matches no stored fact" in caplog.text and "Something never stored" not in caplog.text
+    p.shutdown()

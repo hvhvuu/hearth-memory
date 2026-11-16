@@ -400,6 +400,14 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
                 fid = engine.store.find_fact(text, engine.self_entity_id())
                 if fid is not None:
                     engine.store.retract(fid, "removed from Hermes built-in memory")
+                else:
+                    # Exact-text match only: a removal worded differently from what was stored
+                    # does nothing, so say so (no fact text at INFO: §12 logging rule).
+                    log.info(
+                        "hearth: Hermes removed a built-in memory entry (%d chars) that matches no "
+                        "stored fact exactly; nothing retracted. Use memory_forget if needed.",
+                        len(text),
+                    )
 
             engine.writer.submit(_retract)
             return
