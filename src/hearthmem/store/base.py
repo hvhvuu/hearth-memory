@@ -1,0 +1,128 @@
+"""The storage interface. The engine talks only to ``MemoryStore``."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Mapping, Sequence
+from types import TracebackType
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from ..models import Entity, Episode, Fact, Relation
+
+Vector = npt.NDArray[np.float32]
+
+
+class MemoryStore(ABC):
+    """Abstract memory store (HANDOFF §7).
+
+    Methods marked *extension* are additions to the spec's interface that v0.1 needed;
+    they are listed in docs/decisions.md.
+    """
+
+    #: ``"sqlite-vec"`` or ``"numpy"``; reported by ``hearth doctor``.
+    vector_backend: str
+
+    # lifecycle
+    @abstractmethod
+    def close(self) -> None: ...
+
+    def __enter__(self) -> MemoryStore:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    # episodes
+    @abstractmethod
+    def add_episode(self, ep: Episode) -> int: ...
+    @abstractmethod
+    def pending_episodes(self, limit: int = 50) -> list[Episode]: ...
+    @abstractmethod
+    def mark_episode(self, episode_id: int, extracted: int) -> None: ...
+
+    # entities + graph
+    @abstractmethod
+    def upsert_entity(self, name: str, type: str = "thing", aliases: Sequence[str] = ()) -> int: ...
+    @abstractmethod
+    def find_entities(self, text: str, limit: int = 5) -> list[Entity]:
+        """Entities whose name or alias appears in ``text`` as a whole word (case-insensitive)."""
+
+    @abstractmethod
+    def get_entities(self, ids: Sequence[int]) -> list[Entity]:
+        """*Extension.* Entities by id, in no particular order."""
+
+    @abstractmethod
+    def upsert_relation(
+        self, src_id: int, rel: str, dst_id: int, fact_id: int | None = None
+    ) -> int: ...
+    @abstractmethod
+    def neighbors(
+        self, entity_id: int, depth: int = 1, current_only: bool = True
+    ) -> list[tuple[Relation, Entity]]: ...
+
+    # facts
+    @abstractmethod
+    def add_fact(self, fact: Fact, embedding: Vector) -> int: ...
+    @abstractmethod
+    def supersede(self, old_id: int, new: Fact, embedding: Vector, reason: str) -> int: ...
+    @abstractmethod
+    def retract(self, fact_id: int, reason: str) -> None:
+        """Soft delete: sets ``valid_to``. The fact stays in ``timeline``."""
+
+    @abstractmethod
+    def forget(self, fact_ids: Sequence[int], reason: str) -> int:
+        """Hard delete: row, FTS entry, vector rows, relations, and fact text in ``audit``."""
+
+    @abstractmethod
+    def get_facts(self, ids: Sequence[int]) -> list[Fact]:
+        """Facts by id, in the order of ``ids``; unknown ids are skipped."""
+
+    @abstractmethod
+    def find_fact(self, text: str, subject_id: int | None, current_only: bool = True) -> int | None:
+        """*Extension.* Id of a fact with exactly this text (case-insensitive) and subject."""
+
+    @abstractmethod
+    def facts_about(self, entity_id: int, current_only: bool = True) -> list[Fact]: ...
+    @abstractmethod
+    def timeline(self, entity_id: int) -> list[Fact]:
+        """All versions of facts about the entity, oldest first."""
+
+    @abstractmethod
+    def all_facts(self, current_only: bool = False) -> list[Fact]:
+        """*Extension.* Every fact (used by ``reindex`` and benchmarks)."""
+
+    @abstractmethod
+    def mark_recalled(self, fact_ids: Sequence[int], ts: str | None = None) -> None:
+        """*Extension.* Bump ``recall_count`` / ``last_recalled``. Call from the writer, never inline."""
+
+    # search
+    @abstractmethod
+    def search_text(self, query: str, k: int, current_only: bool = True) -> list[tuple[int, float]]:
+        """(fact_id, bm25) best first. bm25 is lower-is-better, as SQLite returns it."""
+
+    @abstractmethod
+    def search_vector(
+        self, embedding: Vector, k: int, current_only: bool = True
+    ) -> list[tuple[int, float]]:
+        """(fact_id, L2 distance) best first."""
+
+    # embeddings
+    @abstractmethod
+    def reset_embeddings(self, model_name: str, dim: int, embeddings: Mapping[int, Vector]) -> None:
+        """*Extension.* Replace every stored vector and the recorded model (``hearth reindex``)."""
+
+    # profile + audit
+    @abstractmethod
+    def get_profile(self, key: str = "core") -> str | None: ...
+    @abstractmethod
+    def set_profile(self, text: str, key: str = "core") -> None: ...
+    @abstractmethod
+    def stats(self) -> dict[str, Any]: ...
