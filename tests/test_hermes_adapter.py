@@ -253,3 +253,47 @@ def test_prefetch_respects_recall_mode_tools(hermes: Any, tmp_path: Path) -> Non
     assert p.prefetch("do I like tea") == ""
     assert json.loads(p.handle_tool_call("memory_search", {"query": "tea"}))["facts"]
     p.shutdown()
+
+
+# ---------------------------------------------------------------- D-033 shared engines
+def test_providers_share_one_engine_per_db_and_one_embedder(
+    hermes: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter, spawned, _ = hermes
+    built: list[FakeEmbedder] = []
+
+    def counting_factory(*a: Any, **k: Any) -> FakeEmbedder:
+        built.append(FakeEmbedder(dim=384))
+        return built[-1]
+
+    monkeypatch.setattr(engine_mod, "FastEmbedEmbedder", counting_factory)
+    a, b, c = adapter.HearthProvider(), adapter.HearthProvider(), adapter.HearthProvider()
+    a.initialize("s1", hermes_home=str(tmp_path / "personal"))
+    b.initialize("s2", hermes_home=str(tmp_path / "personal"))
+    c.initialize("s3", hermes_home=str(tmp_path / "work"))
+
+    assert a.engine is b.engine and a.engine is not c.engine  # one engine per DB file
+    assert a.engine.embedder is c.engine.embedder and len(built) == 1  # one model per process
+    assert spawned.count("hearth-writer") <= 2  # at most one writer thread per DB
+
+    a.engine.remember("The user likes tea.", decide=False)
+    a.shutdown()
+    assert "tea" in b.prefetch("do I like tea")  # b's engine survived a's shutdown
+    shared = b.engine
+    b.shutdown()
+    assert shared._closed  # last reference closes it
+    assert c.prefetch("do I like tea") == ""  # the other profile never saw it
+    c.shutdown()
+
+
+def test_initialize_is_idempotent_and_rebinds(hermes: Any, tmp_path: Path) -> None:
+    adapter, _, _ = hermes
+    p = adapter.HearthProvider()
+    p.initialize("s", hermes_home=str(tmp_path / "one"))
+    first = p.engine
+    p.initialize("s", hermes_home=str(tmp_path / "one"))  # same home: no new engine, no leak
+    assert p.engine is first and adapter._ENGINES.refcount(first) == 1
+    p.initialize("s", hermes_home=str(tmp_path / "two"))  # another home: old one released
+    assert p.engine is not first and first._closed
+    p.shutdown()
+    assert adapter._ENGINES.open_count() == 0

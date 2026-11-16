@@ -14,8 +14,10 @@ Hermes rules this follows:
 from __future__ import annotations
 
 import importlib
+import itertools
 import json
 import logging
+import os
 import sqlite3
 import threading
 from collections.abc import Callable
@@ -71,12 +73,81 @@ def hermes_thread_factory(target: Callable[[], None], name: str) -> threading.Th
     return thread
 
 
+class _EngineRegistry:
+    """Process-wide engines keyed by resolved DB path, reference-counted (D-033).
+
+    Hermes builds a new provider object every time it loads one, and how often that happens per
+    process isn't documented. Without this, every instance would open its own writer thread and
+    NumPy index on the same file. The DB path is ``<hermes_home>/hearth/memory.db``, so it
+    already encodes the profile: different profiles never share an engine.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._entries: dict[str, list[Any]] = {}  # key -> [engine, refcount]
+
+    @staticmethod
+    def key(config: Config) -> str:
+        return str(config.resolved_db_path.resolve())
+
+    def acquire(self, config: Config, factory: Callable[[Config], HearthEngine]) -> HearthEngine:
+        k = self.key(config)
+        with self._lock:
+            entry = self._entries.get(k)
+            if entry is None:
+                entry = [factory(config), 0]
+                self._entries[k] = entry
+            elif entry[0].config != config:
+                log.info("hearth: reusing the open engine for %s (its config was loaded first)", k)
+            entry[1] += 1
+            engine: HearthEngine = entry[0]
+            return engine
+
+    def release(self, engine: HearthEngine) -> bool:
+        """Drop one reference; close the engine when it was the last. Returns True if closed."""
+        k = self.key(engine.config)
+        with self._lock:
+            entry = self._entries.get(k)
+            if entry is None or entry[0] is not engine:
+                return False
+            entry[1] -= 1
+            if entry[1] > 0:
+                return False
+            del self._entries[k]
+        engine.close(timeout=SESSION_END_FLUSH_S)
+        return True
+
+    def open_count(self) -> int:
+        with self._lock:
+            return len(self._entries)
+
+    def refcount(self, engine: HearthEngine) -> int:
+        with self._lock:
+            entry = self._entries.get(self.key(engine.config))
+            return int(entry[1]) if entry is not None and entry[0] is engine else 0
+
+
+_ENGINES = _EngineRegistry()
+_INSTANCE_IDS = itertools.count(1)
+
+
+def _new_engine(config: Config) -> HearthEngine:
+    engine = HearthEngine(config, thread_factory=hermes_thread_factory)
+    warm = getattr(engine.embedder, "warmup", None)
+    if callable(warm):
+        # Load the ONNX model off the reply path so the first prefetch is warm (§9.1).
+        # The embedder is shared per process (D-033), so this is a no-op after the first time.
+        hermes_thread_factory(warm, "hearth-warmup")
+    return engine
+
+
 class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
     """Hearth as Hermes's external memory provider: prefetch recall, async extraction, tools."""
 
     def __init__(self) -> None:
         self._engine: HearthEngine | None = None
         self._hermes_home: Path | None = None
+        self._instance = next(_INSTANCE_IDS)
 
     # ------------------------------------------------------------------ identity / availability
     @property
@@ -103,17 +174,26 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
         home = kwargs.get("hermes_home")
         if not home:
             raise HearthError("Hermes did not pass hermes_home to initialize()")
-        self._hermes_home = Path(home)
-        config = load_config(self._hermes_home)
-        self._engine = HearthEngine(config, thread_factory=hermes_thread_factory)
-        engine = self._engine
-        warm = getattr(engine.embedder, "warmup", None)
-        if callable(warm):
-            # Load the ONNX model off the reply path so the first prefetch is warm (§9.1).
-            hermes_thread_factory(warm, "hearth-warmup")
+        new_home = Path(home)
+        config = load_config(new_home)
+        if self._engine is not None:
+            if _ENGINES.key(self._engine.config) == _ENGINES.key(config):
+                log.debug("hearth: initialize() again for the same home; keeping the engine")
+                return
+            self.shutdown()  # re-initialized for another profile: release the old engine first
+        self._hermes_home = new_home
+        engine = _ENGINES.acquire(config, _new_engine)
+        self._engine = engine
         queued = engine.extract_pending()
+        # PID + instance counter: on the real install, the Hermes log shows how often
+        # initialize() runs per process (v0.2 review, must-fix 2).
         log.info(
-            "hearth ready: db=%s backend=%s llm=%s pending=%d",
+            "hearth ready: pid=%d provider=#%d engine_refs=%d engines_open=%d db=%s backend=%s "
+            "llm=%s pending=%d",
+            os.getpid(),
+            self._instance,
+            _ENGINES.refcount(engine),
+            _ENGINES.open_count(),
             config.resolved_db_path,
             engine.store.vector_backend,
             "on" if engine.llm is not None else "off",
@@ -122,7 +202,7 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
 
     def shutdown(self) -> None:
         if self._engine is not None:
-            self._engine.close(timeout=SESSION_END_FLUSH_S)
+            _ENGINES.release(self._engine)
             self._engine = None
 
     @property

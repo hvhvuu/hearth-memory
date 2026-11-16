@@ -10,7 +10,7 @@ from types import TracebackType
 from typing import Any
 
 from .config import Config
-from .embed import Embedder, FastEmbedEmbedder
+from .embed import Embedder, FastEmbedEmbedder, shared_embedder
 from .errors import HearthError
 from .extract import ExtractedFact, ExtractionOutcome, Extractor
 from .llm import LLMClient, llm_from_config
@@ -60,11 +60,19 @@ class HearthEngine:
         """``llm``: omit to build one from config (``llm_base_url`` + ``llm_model``), pass
         ``None`` to disable extraction, or pass any ``LLMClient`` (e.g. ``FakeLLM`` in tests)."""
         self.config = config or Config.load()
-        self.embedder: Embedder = embedder or FastEmbedEmbedder(
-            self.config.embedding_model,
-            dim=self.config.embedding_dim,
-            cache_dir=self.config.resolved_model_cache_dir,
-            threads=self.config.embed_threads,
+        cfg = self.config
+        # One ONNX model per process per (model, dim, threads): the model is stateless, and each
+        # instance costs a ~1.4 s cold load and ~100 MB on the mini PC (D-033). The cache dir is
+        # deliberately not in the key: it only says where the files live, and each Hermes profile
+        # has its own; the first engine's cache dir is the one used.
+        self.embedder: Embedder = embedder or shared_embedder(
+            (cfg.embedding_model, cfg.embedding_dim, cfg.embed_threads),
+            lambda: FastEmbedEmbedder(
+                cfg.embedding_model,
+                dim=cfg.embedding_dim,
+                cache_dir=cfg.resolved_model_cache_dir,
+                threads=cfg.embed_threads,
+            ),
         )
         self.store: MemoryStore = store or SQLiteStore(
             self.config.resolved_db_path,

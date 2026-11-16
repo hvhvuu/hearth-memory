@@ -10,8 +10,17 @@ import pytest
 
 from hearthmem import Config, HearthEngine
 from hearthmem.config import ENV_PREFIX
+from hearthmem.embed import clear_shared_embedders
 from hearthmem.store import SQLiteStore
 from tests.fakes import FakeEmbedder
+
+
+@pytest.fixture(autouse=True)
+def _fresh_shared_embedders() -> Iterator[None]:
+    """The process-wide embedder cache (D-033) must not leak fakes between tests."""
+    clear_shared_embedders()
+    yield
+    clear_shared_embedders()
 
 
 @pytest.fixture(autouse=True)
