@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python: ["3.11", "3.12"]
+        python: ["3.11", "3.12", "3.14"]  # 3.14 is what Hermes runs (D-040)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,6 +41,18 @@ jobs:
         continue-on-error: true   # model is not downloaded in CI; doctor reports it as a warning
       - name: Tests
         run: pytest --cov --cov-report=term-missing:skip-covered
+      - name: Tests from a checkout folder named "hearth" (D-041)
+        # The repo root is a package (Hermes plugin wrapper); make sure test collection never
+        # depends on the checkout folder's name (Hermes may clone it into plugins/hearth).
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        shell: bash
+        run: |
+          dest="$RUNNER_TEMP/hearth"
+          mkdir -p "$dest"
+          git ls-files -z | xargs -0 cp --parents -t "$dest"
+          cd "$dest"
+          python -m pip install -q --no-deps -e .
+          pytest -q
 
   package:
     name: wheel contents
@@ -60,6 +72,8 @@ jobs:
           for required in ("hearthmem/store/schema.sql", "hearthmem/py.typed", "hearthmem/cli.py",
                            "hearthmem/adapters/hermes/plugin.yaml"):
               assert required in names, f"{required} missing from wheel"
+          # the repo-root Hermes wrapper (D-037) must never leak into the pip wheel
+          assert "__init__.py" not in names and "plugin.yaml" not in names, "root plugin files in wheel"
           whl = zipfile.ZipFile(glob.glob("dist/hearthmem-*.whl")[0])
           eps = whl.read(next(n for n in names if n.endswith("entry_points.txt"))).decode()
           assert "[hermes_agent.memory_providers]" in eps and "hearthmem.adapters.hermes:register" in eps, eps

@@ -185,3 +185,35 @@ def test_extract_command(
     assert "2 pending: 1 extracted, 1 skipped by the gate, 0 failed" in out
     assert run(tmp_path, "doctor") in (0, 1)
     assert "extraction" in capsys.readouterr().out
+
+
+def test_stats_and_doctor_show_hermes_status(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from hearthmem.status import update_status
+
+    assert run(tmp_path, "init", "--no-model") == 0
+    with engine.HearthEngine(engine.Config.load(data_dir=tmp_path, env={})) as eng:
+        update_status(
+            eng.store,
+            {
+                "started_at": "2026-11-16T20:00:00Z",
+                "pid": 4242,
+                "provider": 3,
+                "engines_open": 1,
+                "llm": "hermes plugin LLM (task=main model)",
+            },
+        )
+        update_status(
+            eng.store,
+            {"self_test": {"result": "failed", "error": "no credentials", "fallback": "off"}},
+        )
+    capsys.readouterr()
+    assert run(tmp_path, "stats") == 0
+    out = capsys.readouterr().out
+    assert "hermes_status.pid" in out and "4242" in out and "result=failed" in out
+    run(tmp_path, "doctor")
+    out = capsys.readouterr().out
+    assert (
+        "hermes status" in out and "pid 4242" in out and "self-test FAILED: no credentials" in out
+    )

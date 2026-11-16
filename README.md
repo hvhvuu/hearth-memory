@@ -40,7 +40,13 @@ This reads `memories/USER.md` and `memories/MEMORY.md` (entries separated by `§
 
 ## Use it with Hermes Agent
 
-Install `hearthmem` into Hermes's Python environment and set `memory.provider: hearth` in Hermes's `config.yaml`. Hearth then:
+Install it as a Hermes plugin, which keeps it across `hermes update`, and make it the memory provider:
+
+```bash
+hermes plugins install hvhvuu/hearth-memory --enable
+```
+
+Hearth then:
 - recalls relevant facts before each model call;
 - extracts new facts in the background after each turn;
 - keeps a short core profile in the system prompt;

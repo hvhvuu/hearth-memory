@@ -1068,6 +1068,20 @@ class SQLiteStore(MemoryStore):
             self._np_index = None  # every vector changed; rebuild on next search
 
     # ================================================================== profile + stats
+    _RESERVED_META = frozenset(
+        {"embedding_model", "embedding_dim", "created_at", "hearth_version", "vec_gen", "vec_dirty"}
+    )
+
+    def get_meta(self, key: str) -> str | None:
+        row = self._r().execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return str(row[0]) if row else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        if key in self._RESERVED_META:
+            raise StoreError(f"meta key {key!r} is managed by the store")
+        with self._tx() as conn:
+            conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", (key, value))
+
     def get_profile(self, key: str = "core") -> str | None:
         row = self._r().execute("SELECT text FROM profile WHERE key = ?", (key,)).fetchone()
         return str(row[0]) if row else None

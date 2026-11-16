@@ -601,3 +601,11 @@ def test_add_turn_pairs_assistant_as_user_plus_one(db_path: Path, embedder: Fake
         assert user.session_id == reply.session_id and reply.extracted == 1
     a.close()
     b.close()
+
+
+def test_meta_roundtrip_and_reserved_keys(store: SQLiteStore) -> None:
+    assert store.get_meta("hermes_status") is None
+    store.set_meta("hermes_status", '{"pid": 1}')
+    assert store.get_meta("hermes_status") == '{"pid": 1}'
+    with pytest.raises(StoreError, match="managed by the store"):
+        store.set_meta("embedding_model", "evil")

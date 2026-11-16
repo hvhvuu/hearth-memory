@@ -19,14 +19,18 @@ classifiers = [
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Typing :: Typed",
 ]
+# Upper bounds matter: Hermes's package manager installs these next to Hermes's own exact pins
+# (httpx==0.28.1, pydantic==2.14.1 as of v0.23.1) and refuses a plugin that can't resolve (D-037).
 dependencies = [
-  "sqlite-vec>=0.1.6",
-  "fastembed>=0.5",
-  "numpy>=1.26",
-  "httpx>=0.27",
-  "pydantic>=2",
+  "sqlite-vec>=0.1.6,<0.2",
+  "fastembed>=0.5,<1",
+  "numpy>=1.26,<3",
+  "httpx>=0.27,<1",
+  "pydantic>=2,<3",
 ]
 
 [project.optional-dependencies]
@@ -71,7 +75,14 @@ ignore = [
   "SIM905",  # "a b c".split() is the readable way to write stopword lists
 ]
 
+[tool.ruff.lint.isort]
+# The repo root is also a Hermes directory plugin (root __init__.py, D-037), which would make
+# ruff treat `tests` as third-party; pin the first-party packages explicitly.
+known-first-party = ["hearthmem", "tests"]
+
 [tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["N999"]          # repo root as a Hermes plugin: dir name "hearth-memory" (D-037)
+"tests/__init__.py" = ["N999"]
 "src/hearthmem/cli.py" = ["T20"]   # print is allowed only in the CLI
 "bench/*.py" = ["T20"]
 "tests/*" = ["T20", "PTH"]
@@ -81,6 +92,10 @@ ignore = [
 python_version = "3.11"
 strict = true
 files = ["src"]
+# The repo root is also a Hermes directory plugin with an __init__.py (D-037); without explicit
+# bases mypy crawls up into it and fails on the "hearth-memory" directory name.
+mypy_path = "src"
+explicit_package_bases = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
@@ -95,7 +110,12 @@ disallow_untyped_defs = false
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers -m 'not slow'"
+# The repo root has an __init__.py (Hermes plugin wrapper, D-037). With pytest's default
+# "prepend" mode, test-module names would then depend on the checkout folder's name: a folder
+# named like an identifier (e.g. "hearth") breaks `from tests...` imports. importlib mode plus
+# an explicit root on sys.path makes collection independent of the folder name (D-041).
+pythonpath = ["."]
+addopts = "-ra --strict-markers -m 'not slow' --import-mode=importlib"
 markers = ["slow: uses the real fastembed model (downloads ~130 MB on first run)"]
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 

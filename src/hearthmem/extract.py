@@ -77,6 +77,38 @@ _REQUEST_ME = re.compile(
 )
 
 
+#: Standing rules for the assistant (v0.2 re-review follow-up 1, D-039). Instructions change
+#: Jarvis's behaviour most, so they mustn't depend on the user saying "I".
+_LEADING_RULE = re.compile(
+    r"^(?:please\s+)?(?:always|never|from\s+now\s+on|going\s+forward)\b|^(?:please\s+)?call\s+me\b",
+    re.IGNORECASE,
+)
+_SECOND_PERSON = re.compile(r"\b(?:you|your|yours|yourself)\b", re.IGNORECASE)
+_RULE_MARKER = re.compile(
+    r"\b(?:from\s+now\s+on|going\s+forward|always|never|don't|do\s+not|keep|remember|"
+    r"stop\s+\w+ing)\b",
+    re.IGNORECASE,
+)
+_POLITE_REQUEST = re.compile(r"^(?:can|could|would|will)\s+you\b", re.IGNORECASE)
+#: Lookups ("tell me a joke about Seattle", "look up Denver weather") are treated like questions
+#: for the proper-noun path: a name alone in them isn't a fact (follow-up 2, D-039).
+_LOOKUP = re.compile(
+    r"^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
+    r"(?:(?:tell|show|give|find|get|read)\s+(?:me|us)\b|look\s+up\b|search\b|google\b|find\b|check\b)",
+    re.IGNORECASE,
+)
+
+
+def is_instruction(text: str) -> bool:
+    """A standing rule for the assistant ("keep your answers short from now on", "call me Ish",
+    "could you always use metric units"). Plain questions to the assistant don't count."""
+    if _LEADING_RULE.search(text):
+        return True
+    if _SECOND_PERSON.search(text) and _RULE_MARKER.search(text):
+        return not is_question(text) or _POLITE_REQUEST.match(text) is not None
+    return False
+
+
 @dataclass(frozen=True, slots=True)
 class GateDecision:
     extract: bool
@@ -113,12 +145,14 @@ def gate(
     for pat in patterns:
         if pat.search(lower):
             return GateDecision(False, "device command or chit-chat")
+    if is_instruction(clean):
+        return GateDecision(True, "instruction to the assistant")
     personal = _REQUEST_ME.sub("", clean, count=1)
     if any(w in FIRST_PERSON for w in _WORD.findall(personal.lower())):
         return GateDecision(True, "first person")
     if known_entity is not None and known_entity(clean):
         return GateDecision(True, "known entity")
-    if not is_question(clean):
+    if not is_question(clean) and _LOOKUP.match(clean) is None:
         words = clean.split()
         # a capitalized word that isn't the first word and isn't the wake word
         for w in words[1:]:

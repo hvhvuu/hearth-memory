@@ -21,6 +21,8 @@ from .embed import FastEmbedEmbedder, model_cache_status
 from .engine import HearthEngine
 from .errors import HearthError, ModelMismatchError
 from .models import ENTITY_TYPES, FACT_KINDS, Fact
+from .status import read_status
+from .status import summarize as summarize_status
 from .store.sqlite import SQLiteStore
 
 log = logging.getLogger("hearthmem.cli")
@@ -160,15 +162,31 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 vector_backend=cfg.vector_backend,
             ) as store:
                 s = store.stats()
+                hermes_status = read_status(store)
             row(
                 "ok",
                 "database",
                 f"{db} | {s['facts_current']} current facts | backend {s['vector_backend']} | "
-                f"{s['db_size_bytes'] / 1e6:.1f} MB",
+                f"{s['db_size_bytes'] / 1e6:.1f} MB | {s['episodes_pending']} turns pending",
             )
+            if hermes_status is not None:
+                level, text = summarize_status(hermes_status)
+                row(level, "hermes status", text)
         except ModelMismatchError as exc:
             problems += 1
             row("FAIL", "database", str(exc))
+            # Still show what Hermes recorded: a broken setup is when it matters most.
+            with SQLiteStore(
+                db,
+                embedding_model=cfg.embedding_model,
+                embedding_dim=cfg.embedding_dim,
+                vector_backend=cfg.vector_backend,
+                allow_model_mismatch=True,
+            ) as store:
+                hermes_status = read_status(store)
+            if hermes_status is not None:
+                level, text = summarize_status(hermes_status)
+                row(level, "hermes status", text)
         except HearthError as exc:
             problems += 1
             row("FAIL", "database", str(exc))
@@ -282,7 +300,13 @@ def cmd_stats(args: argparse.Namespace) -> int:
         _print_json(s)
     else:
         for k, v in s.items():
-            print(f"{k:<20} {v}")
+            if isinstance(v, dict):  # e.g. hermes_status, query_cache: one line per field
+                for sk, sv in v.items():
+                    if isinstance(sv, dict):
+                        sv = ", ".join(f"{a}={b}" for a, b in sv.items() if b is not None)
+                    print(f"{k + '.' + sk:<28} {sv}")
+            else:
+                print(f"{k:<28} {v}")
     return 0
 
 

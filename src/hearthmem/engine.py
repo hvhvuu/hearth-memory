@@ -28,6 +28,7 @@ from .models import (
 )
 from .models import norm_name as _norm_name
 from .retrieve import Retriever
+from .status import read_status
 from .store.base import MemoryStore
 from .store.sqlite import SQLiteStore
 from .writer import BackgroundWriter, ThreadFactory
@@ -416,6 +417,9 @@ class HearthEngine:
             "misses": self.retriever.cache.misses,
         }
         out["writer_pending"] = self.writer.pending
+        status = read_status(self.store)
+        if status is not None:
+            out["hermes_status"] = status
         return out
 
     # ------------------------------------------------------------------ internals
