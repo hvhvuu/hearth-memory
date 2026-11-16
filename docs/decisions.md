@@ -285,3 +285,56 @@ Source: the v0.2 review (two must-fix items, D-027 decided, four should-fix item
 - **Entities only on write:** extraction resolves subjects without creating them, and an entity is created only when a fact is written (ADD/UPDATE). Before, a batch whose decision call failed left new entities behind, which then fed the gate's known-entity check. A regression test fails on the old code.
 - **Turn pairing:** "assistant = user + 1" is commented where it's relied on, and pinned by a test with concurrent writers on two store instances.
 - **Unmatched removals:** when Hermes removes a built-in memory entry that matches no stored fact exactly, an INFO line says so (length only, never the text).
+
+---
+
+## v0.2.1: first real install
+
+Source: the owner's first install on the mini PC. It works under Hermes, with recall about 2.4 s end to end and a fact learned from conversation. Three problems came up:
+- Hermes runs Python 3.14.9 from a managed environment. `pip install -e` into it made Hermes report "venv out of sync with uv.lock", and an update builds a new environment without Hearth.
+- The status log lines never showed up.
+- The v0.2 re-review had two gate follow-ups.
+
+### D-037: Install as a Hermes directory plugin; dependencies declared, not pip-installed · v0.2.1 · accepted
+- **Investigated first, as the owner asked:** do Hearth's dependencies have to go into Hermes's `uv.lock`? **No.** Hermes's docs (package management, plugin and memory-provider developer guides) and source (`plugins/plugin_loader.py`, `pyproject.toml`, `plugins/AGENTS.md`, read 2026-11-16) say:
+  - `uv.lock` is core-only (`hermes pm lock` re-resolves it from Hermes's own `pyproject.toml`).
+  - A plugin's Python dependencies come from **its own** `pyproject.toml` (`[project].dependencies`; this wins over the manifest's `python_dependencies`).
+  - Hermes's package manager builds them into a fresh managed environment when the plugin is enabled, and "`hermes update` includes enabled plugins while preparing its new generation".
+  - "Dependencies installed manually with pip are not durable" and "Do not mutate a Hermes environment with raw pip or uv commands", which explains both symptoms on the mini PC.
+- **The constraint:** a directory plugin needs `plugin.yaml` and an `__init__.py` with `register(ctx)` at the root it's installed from. The loader pre-registers only flat `*.py` siblings and child folders with an `__init__.py`; it doesn't see a `src/` layout. The docs say "pip-layout packages need a directory-plugin wrapper". Direct-URL requirements aren't managed, so the wrapper can't depend on `hearthmem` from git, and Hearth isn't on PyPI yet.
+- **Decision:** the repo root *is* the plugin. A root `plugin.yaml` (`name: hearth`, `requires_hermes: ">=0.23.1"`) and a root `__init__.py` that puts `src/` on `sys.path` and re-exports `hearthmem.adapters.hermes.register`. The dependencies stay in `pyproject.toml`, now with **upper bounds** (Hermes refuses a plugin that can't resolve against its exact pins, and its catalog review flags missing bounds). A test checks they include Hermes's pins (`httpx==0.28.1`, `pydantic==2.14.1`, and `numpy==2.5.4` in its extras). The pip wheel is unchanged and never contains the wrapper, which CI asserts.
+- **Side effects:**
+  - The repo directory (`hearth-memory`) is now a package with an invalid name, so ruff needed `known-first-party = ["hearthmem", "tests"]` plus an N999 waiver.
+  - mypy failed hard ("not a valid Python package name", exit 2) until `mypy_path = "src"` and `explicit_package_bases`. CI would have caught it; the local check did first.
+  - pytest is unaffected.
+- **Not verified on a live install:** the installer's code wasn't readable, so these are documented behaviour only:
+  - the plugin directory's name
+  - whether the package manager also installs `hearthmem` itself as a package (because of our `[build-system]`) or only its dependencies
+  - Python 3.14 wheels on the mini PC. The owner's earlier `pip install` there worked, which is strong evidence.
+
+  `docs/hermes.md` gives a `PYTHONPATH` way to run the CLI that works either way.
+- **Later:** publishing `hearthmem` to PyPI (planned for v1.0) would allow a thin catalog entry. Submitting to Hermes's plugin catalog needs a pinned 40-character SHA.
+
+### D-038: Provider status in the DB, and logs under `hermes_plugins.hearth` · v0.2.1 · accepted
+- **Why the lines were missing:** Hermes (`hermes_logging.py`) attaches its file handlers to the **root** logger through a queue:
+  - `agent.log` takes INFO and above from any logger.
+  - `errors.log` takes WARNING and above.
+  - `gateway.log` takes INFO and above but filters by name: only `gateway*`, `hermes_plugins*`, `plugins.platforms*` and `agent.memory_caller_scope*` pass.
+
+  So `hearthmem.*` INFO lines could only ever reach `agent.log`. They'd be missing entirely if the gateway's view was `gateway.log`, if `logging.level` was above INFO, or if logging wasn't set up yet in that process.
+- **Logs:** the "hearth ready" and self-test lines now use the `hermes_plugins.hearth` logger. That reaches `agent.log` and `gateway.log`, and failures are WARNING, so they also land in `errors.log`.
+- **Status that doesn't depend on logs:** a `hermes_status` JSON record in the DB's `meta` table, holding no fact text.
+  - **Written at `initialize()`:** start time, pid, provider #, engine refcount, engines open, hermes_home, version and pending turns.
+  - **Written when the self-test ends:** the LLM description, plus the result (`pending` / `passed` / `failed` / `not run`), error, fallback and time.
+  - **Race-free:** the engine-level fields are written before the self-test is queued, and updates are serialized, so the self-test can't race ahead.
+  - **Where it shows:** `hearth stats` prints every field. `hearth doctor` prints a summary line and warns on `failed` or a stale `pending`; it still shows it when the DB has a model mismatch, which is when it matters most.
+  - **Store support:** the store gained `get_meta`/`set_meta`, with its own keys protected.
+
+### D-039: Gate follow-ups from the v0.2 re-review · v0.2.1 · accepted
+- **Instructions without "I"** now extract. That covers a standing-rule opener (`always`, `never`, `from now on`, `call me`) and second person plus a rule marker ("keep your answers short from now on"). Polite requests count ("could you always use metric units"); plain questions to the assistant don't. "Stop" counts only before an -ing verb, so "can you stop the music" stays a device request.
+- **Lookup imperatives** (`tell/show/give me`, `look up`, `search`, `find`, `google`) are treated like questions for the proper-noun path, so "tell me a joke about Seattle" no longer costs a call.
+- **`gate_eval.jsonl`:** 46 → 58 turns, with 0 misses and 0 false extracts.
+- **Not addressed:** "how do I make my code run faster" (a first-person question) still extracts. The LLM returns nothing, and the rate cap bounds the cost.
+
+### D-040: CI tests Python 3.14 · v0.2.1 · accepted
+- Hermes runs on 3.14 (its core supports only 3.14; the mini PC env is 3.14.9), so the CI matrix is now {ubuntu, windows} × {3.11, 3.12, 3.14}. It was checked locally on 3.14.10 first: all dependencies install (onnxruntime, sqlite-vec, fastembed), and the fast and real-model tests pass.
