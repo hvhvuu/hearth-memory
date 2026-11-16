@@ -57,8 +57,12 @@ jobs:
           python - <<'EOF'
           import glob, zipfile
           names = zipfile.ZipFile(glob.glob("dist/hearthmem-*.whl")[0]).namelist()
-          for required in ("hearthmem/store/schema.sql", "hearthmem/py.typed", "hearthmem/cli.py"):
+          for required in ("hearthmem/store/schema.sql", "hearthmem/py.typed", "hearthmem/cli.py",
+                           "hearthmem/adapters/hermes/plugin.yaml"):
               assert required in names, f"{required} missing from wheel"
+          whl = zipfile.ZipFile(glob.glob("dist/hearthmem-*.whl")[0])
+          eps = whl.read(next(n for n in names if n.endswith("entry_points.txt"))).decode()
+          assert "[hermes_agent.memory_providers]" in eps and "hearthmem.adapters.hermes:register" in eps, eps
           print("wheel OK:", len(names), "files")
           EOF
 
