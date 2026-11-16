@@ -1,8 +1,17 @@
 """Hermes Agent memory provider (HANDOFF §11.1), written against Hermes's real ABC
 (``agent/memory_provider.py``, verified 2026-11-16; decisions D-028).
 
-Install the package into Hermes's venv and set ``memory.provider: hearth`` in config.yaml.
-Hermes finds it through the ``hermes_agent.memory_providers`` entry point -> ``register``.
+Installed with ``hermes plugins install hvhvuu/hearth-memory`` (D-037) and selected with
+``memory.provider: hearth``. Also reachable through the ``hermes_agent.memory_providers`` entry
+point when ``hearthmem`` is pip-installed.
+
+**Absolute imports only (D-042).** Hermes's memory loader execs this directory from disk as an
+isolated top-level package (e.g. ``_hermes_user_memory.hermes__source_<hash>``), and also execs
+each sibling module (``plugin_llm.py``, ``registry.py``) as its submodule. Relative imports that
+reach outside this directory (``from ...config import ...``) then fail with "attempted relative
+import beyond top-level package", which on the live install left Hermes with "loaded but no
+provider instance found". Every import here names ``hearthmem`` explicitly, and the shared
+process-wide state lives in ``hearthmem.adapters.hermes.registry``.
 
 Hermes rules this follows:
 * every background thread is made with ``agent.memory_provider.spawn_context_thread``;
@@ -13,31 +22,55 @@ Hermes rules this follows:
 
 from __future__ import annotations
 
-import contextlib
-import functools
-import importlib
-import itertools
-import json
-import logging
-import os
-import sqlite3
-import threading
-from collections.abc import Callable
+import sys
 from pathlib import Path
-from typing import Any
 
-from pydantic import BaseModel
 
-from ..._version import __version__
-from ...config import ENV_PREFIX, Config
-from ...engine import HearthEngine
-from ...errors import HearthError, LLMError, LLMUnavailableError
-from ...llm import LLMClient, describe_llm, llm_from_config
-from ...models import utc_now
-from ...scrub import scrub
-from ...status import update_status
-from ...tools import HERMES_TOOLS, call_tool, openai_schemas
-from .plugin_llm import AUX_TASK, HermesPluginLLM
+def _ensure_hearthmem_importable() -> None:
+    """Hermes's package manager installs our dependencies but maybe not ``hearthmem`` itself;
+    when this directory was exec'd from a checkout, put that checkout's ``src`` on the path."""
+    try:
+        import hearthmem  # noqa: F401
+    except ImportError:
+        src = Path(__file__).resolve().parents[3]  # .../src/hearthmem/adapters/hermes -> .../src
+        if (src / "hearthmem").is_dir() and str(src) not in sys.path:
+            sys.path.insert(0, str(src))
+
+
+_ensure_hearthmem_importable()
+
+import contextlib  # noqa: E402
+import functools  # noqa: E402
+import importlib  # noqa: E402
+import json  # noqa: E402
+import logging  # noqa: E402
+import os  # noqa: E402
+import sqlite3  # noqa: E402
+import threading  # noqa: E402
+from collections.abc import Callable  # noqa: E402
+from typing import Any  # noqa: E402
+
+from pydantic import BaseModel  # noqa: E402
+
+from hearthmem._version import __version__  # noqa: E402
+from hearthmem.adapters.hermes.plugin_llm import AUX_TASK, HermesPluginLLM  # noqa: E402
+from hearthmem.adapters.hermes.registry import (  # noqa: E402
+    ENGINES as _ENGINES,
+)
+from hearthmem.adapters.hermes.registry import (  # noqa: E402
+    INSTANCE_IDS as _INSTANCE_IDS,
+)
+from hearthmem.adapters.hermes.registry import (  # noqa: E402
+    SESSION_END_FLUSH_S,
+)
+from hearthmem.config import ENV_PREFIX, Config  # noqa: E402
+from hearthmem.engine import HearthEngine  # noqa: E402
+from hearthmem.errors import HearthError, LLMError, LLMUnavailableError  # noqa: E402
+from hearthmem.llm import LLMClient, describe_llm, llm_from_config  # noqa: E402
+from hearthmem.models import utc_now  # noqa: E402
+from hearthmem.scrub import scrub  # noqa: E402
+from hearthmem.status import update_status  # noqa: E402
+from hearthmem.tools import HERMES_TOOLS, call_tool, openai_schemas  # noqa: E402
 
 log = logging.getLogger(__name__)
 #: Startup and self-test lines go here. Hermes attaches its file handlers to the root logger:
@@ -49,7 +82,6 @@ status_log = logging.getLogger("hermes_plugins.hearth")
 PROVIDER_NAME = "hearth"
 CONFIG_FILENAME = "hearth.json"  # <hermes_home>/hearth.json (§11.1)
 DATA_DIRNAME = "hearth"  # <hermes_home>/hearth/memory.db
-SESSION_END_FLUSH_S = 5.0
 
 # Hermes setup-field name -> Config key. The API key is a secret: Hermes keeps it in its .env
 # under HEARTH_LLM_API_KEY, and Config reads it from the environment; it's never written here.
@@ -85,64 +117,6 @@ def hermes_thread_factory(target: Callable[[], None], name: str) -> threading.Th
         thread = spawn(target, name=name, daemon=True)
     thread.start()
     return thread
-
-
-class _EngineRegistry:
-    """Process-wide engines keyed by resolved DB path, reference-counted (D-033).
-
-    Hermes builds a new provider object every time it loads one, and how often that happens per
-    process isn't documented. Without this, every instance would open its own writer thread and
-    NumPy index on the same file. The DB path is ``<hermes_home>/hearth/memory.db``, so it
-    already encodes the profile: different profiles never share an engine.
-    """
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._entries: dict[str, list[Any]] = {}  # key -> [engine, refcount]
-
-    @staticmethod
-    def key(config: Config) -> str:
-        return str(config.resolved_db_path.resolve())
-
-    def acquire(self, config: Config, factory: Callable[[Config], HearthEngine]) -> HearthEngine:
-        k = self.key(config)
-        with self._lock:
-            entry = self._entries.get(k)
-            if entry is None:
-                entry = [factory(config), 0]
-                self._entries[k] = entry
-            elif entry[0].config != config:
-                log.info("hearth: reusing the open engine for %s (its config was loaded first)", k)
-            entry[1] += 1
-            engine: HearthEngine = entry[0]
-            return engine
-
-    def release(self, engine: HearthEngine) -> bool:
-        """Drop one reference; close the engine when it was the last. Returns True if closed."""
-        k = self.key(engine.config)
-        with self._lock:
-            entry = self._entries.get(k)
-            if entry is None or entry[0] is not engine:
-                return False
-            entry[1] -= 1
-            if entry[1] > 0:
-                return False
-            del self._entries[k]
-        engine.close(timeout=SESSION_END_FLUSH_S)
-        return True
-
-    def open_count(self) -> int:
-        with self._lock:
-            return len(self._entries)
-
-    def refcount(self, engine: HearthEngine) -> int:
-        with self._lock:
-            entry = self._entries.get(self.key(engine.config))
-            return int(entry[1]) if entry is not None and entry[0] is engine else 0
-
-
-_ENGINES = _EngineRegistry()
-_INSTANCE_IDS = itertools.count(1)
 
 
 class _SelfTest(BaseModel):
@@ -503,13 +477,11 @@ def load_config(hermes_home: Path) -> Config:
     return cfg if explicit else cfg.merged({"llm_mode": "hermes"})
 
 
-def register(ctx: Any) -> None:
-    """Entry point for Hermes (``hermes_agent.memory_providers``): a new instance per call.
-
-    Also registers the ``hearth_extraction`` auxiliary task, so the operator can route
-    extraction to a cheaper model under ``auxiliary.hearth_extraction`` in config.yaml. The
-    memory-provider ctx forwards ``register_*`` calls and returns None if Hermes refused; then
-    extraction simply uses the main model.
+def make_provider(ctx: Any) -> HearthProvider:
+    """A new provider instance for one Hermes load, with the ``hearth_extraction`` auxiliary
+    task registered when Hermes accepts it (so the operator can route extraction to a cheaper
+    model under ``auxiliary.hearth_extraction``). The memory-provider ctx forwards
+    ``register_*`` calls and returns None if Hermes refused; then extraction uses the main model.
     """
     provider = HearthProvider()
     try:
@@ -521,7 +493,16 @@ def register(ctx: Any) -> None:
         provider._aux_task = AUX_TASK if handle is not None else None
     except Exception as exc:  # older Hermes, or a ctx without the method
         log.debug("hearth: auxiliary task not registered: %s", exc)
-    ctx.register_memory_provider(provider)
+    return provider
 
 
-__all__ = ["HearthProvider", "hermes_thread_factory", "load_config", "register"]
+def register(ctx: Any) -> None:
+    """Entry point for Hermes (``hermes_agent.memory_providers``): a new instance per call.
+
+    Calls ``ctx.register_memory_provider`` directly: Hermes's discovery recognises a provider
+    directory by that call (or a ``MemoryProvider`` subclass) in its source (D-042).
+    """
+    ctx.register_memory_provider(make_provider(ctx))
+
+
+__all__ = ["HearthProvider", "hermes_thread_factory", "load_config", "make_provider", "register"]

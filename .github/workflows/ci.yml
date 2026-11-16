@@ -70,8 +70,10 @@ jobs:
           import glob, zipfile
           names = zipfile.ZipFile(glob.glob("dist/hearthmem-*.whl")[0]).namelist()
           for required in ("hearthmem/store/schema.sql", "hearthmem/py.typed", "hearthmem/cli.py",
-                           "hearthmem/adapters/hermes/plugin.yaml"):
+                           "hearthmem/adapters/hermes/__init__.py"):
               assert required in names, f"{required} missing from wheel"
+          # the repo-root plugin.yaml is the only manifest (D-042)
+          assert not any(n.endswith("plugin.yaml") for n in names), "a plugin.yaml in the wheel"
           # the repo-root Hermes wrapper (D-037) must never leak into the pip wheel
           assert "__init__.py" not in names and "plugin.yaml" not in names, "root plugin files in wheel"
           whl = zipfile.ZipFile(glob.glob("dist/hearthmem-*.whl")[0])

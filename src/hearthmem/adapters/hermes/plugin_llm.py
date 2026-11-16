@@ -1,5 +1,7 @@
 """Extraction through the model the user already runs in Hermes (decision D-027, option a).
 
+Absolute imports only: Hermes execs this file as a submodule of an isolated package (D-042).
+
 Memory providers don't get ``ctx.llm``, so Hearth builds Hermes's public plugin LLM facade
 itself: ``agent.plugin_llm.PluginLlm(plugin_id="hearth")``. Verified against Hermes ``main``
 (2026-11-16, v0.23.1 latest stable):
@@ -22,8 +24,8 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from ...errors import LLMError, LLMUnavailableError
-from ...llm import parse_json_reply
+from hearthmem.errors import LLMError, LLMUnavailableError
+from hearthmem.llm import parse_json_reply
 
 log = logging.getLogger(__name__)
 
