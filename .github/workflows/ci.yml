@@ -82,6 +82,44 @@ jobs:
           print("wheel OK:", len(names), "files")
           EOF
 
+  hermes:
+    # Load Hearth with a real Hermes Agent, both ways it can be installed (D-042). This is the
+    # test that would have caught "Memory provider 'hearth' loaded but no provider instance found".
+    name: real Hermes loads Hearth (v0.23.2, py3.14)
+    runs-on: ubuntu-latest
+    env:
+      HERMES_REF: v0.23.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: hearth
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install Hermes Agent from git
+        # Plain `pip install git+...` can't resolve Hermes: it relies on [tool.uv]
+        # override-dependencies, so install it the way its own docs do, with uv.
+        run: |
+          python -m pip install -q "uv==0.13.8"
+          git clone -q --depth 1 --branch "$HERMES_REF" https://github.com/NousResearch/hermes-agent hermes
+          cd hermes && uv sync -q --frozen --python 3.14
+      - name: Install Hearth's dependencies only (what Hermes's plugin manager does)
+        run: |
+          hermes/.venv/bin/python -c "import tomllib; print('\n'.join(tomllib.load(open('hearth/pyproject.toml','rb'))['project']['dependencies']))" > deps.txt
+          uv pip install -q -p hermes/.venv/bin/python -r deps.txt
+      - name: "Plugin directory: repo copied to $HERMES_HOME/plugins/hearth"
+        run: |
+          export HERMES_HOME="$RUNNER_TEMP/hermes-home-plugin"
+          mkdir -p "$HERMES_HOME/plugins/hearth"
+          (cd hearth && git ls-files -z | xargs -0 cp --parents -t "$HERMES_HOME/plugins/hearth")
+          cd hermes && .venv/bin/python ../hearth/ci/hermes_load_check.py plugin-dir
+      - name: "Entry point: hearthmem pip-installed, no plugin directory"
+        run: |
+          uv pip install -q -p hermes/.venv/bin/python --no-deps ./hearth
+          export HERMES_HOME="$RUNNER_TEMP/hermes-home-entry-point"
+          mkdir -p "$HERMES_HOME"
+          cd hermes && .venv/bin/python ../hearth/ci/hermes_load_check.py entry-point
+
   slow:
     name: real-model tests (optional)
     runs-on: ubuntu-latest
