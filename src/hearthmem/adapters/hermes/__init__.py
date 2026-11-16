@@ -28,15 +28,23 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from ..._version import __version__
 from ...config import ENV_PREFIX, Config
 from ...engine import HearthEngine
 from ...errors import HearthError, LLMError, LLMUnavailableError
-from ...llm import LLMClient, llm_from_config
+from ...llm import LLMClient, describe_llm, llm_from_config
+from ...models import utc_now
 from ...scrub import scrub
+from ...status import update_status
 from ...tools import HERMES_TOOLS, call_tool, openai_schemas
 from .plugin_llm import AUX_TASK, HermesPluginLLM
 
 log = logging.getLogger(__name__)
+#: Startup and self-test lines go here. Hermes attaches its file handlers to the root logger:
+#: agent.log takes INFO+ from any logger, but gateway.log only admits loggers named gateway*,
+#: hermes_plugins*, plugins.platforms* (verified in hermes_logging.py, 2026-11-16). This name
+#: reaches both, and WARNINGs also land in errors.log (D-038).
+status_log = logging.getLogger("hermes_plugins.hearth")
 
 PROVIDER_NAME = "hearth"
 CONFIG_FILENAME = "hearth.json"  # <hermes_home>/hearth.json (§11.1)
@@ -157,7 +165,7 @@ def _build_llm(config: Config, aux_task: str | None) -> LLMClient | None:
         return HermesPluginLLM(task=aux_task)
     except (ImportError, AttributeError) as exc:
         fallback = _fallback_llm(config)
-        log.warning(
+        status_log.warning(
             "hearth: Hermes plugin LLM unavailable (%s); extraction %s",
             exc,
             "uses the configured OpenAI-compatible endpoint" if fallback else "is off",
@@ -182,22 +190,37 @@ def _self_test_job(engine: HearthEngine) -> None:
         except LLMUnavailableError:
             if not llm.task:
                 raise
-            log.info("hearth: task %r was refused; retrying on the main model", llm.task)
+            status_log.info("hearth: task %r was refused; retrying on the main model", llm.task)
             llm.task = None
             llm.complete_json(_SELF_TEST_SYSTEM, "ping", _SelfTest, timeout_s=timeout)
-        log.info("hearth: extraction self-test passed via %s", llm.describe())
+        status_log.info("hearth: extraction self-test passed via %s", llm.describe())
+        _record(
+            engine,
+            llm=llm.describe(),
+            self_test={"result": "passed", "error": None, "fallback": None, "at": utc_now()},
+        )
     except LLMError as exc:
         fallback = _fallback_llm(engine.config)
         engine.set_llm(fallback)
+        _record(
+            engine,
+            llm=describe_llm(fallback),
+            self_test={
+                "result": "failed",
+                "error": str(exc)[:300],
+                "fallback": "openai_compat" if fallback is not None else "off",
+                "at": utc_now(),
+            },
+        )
         if fallback is not None:
-            log.warning(
+            status_log.warning(
                 "hearth: extraction self-test failed (%s); using the configured "
                 "OpenAI-compatible endpoint instead",
                 exc,
             )
             engine.extract_pending()
         else:
-            log.warning(
+            status_log.warning(
                 "hearth: extraction self-test failed (%s); extraction is OFF for this process. "
                 "Turns are still logged; fix the cause and restart, or set llm_base_url + "
                 "llm_model in hearth.json (see docs/hermes.md)",
@@ -205,13 +228,40 @@ def _self_test_job(engine: HearthEngine) -> None:
             )
 
 
+def _record(engine: HearthEngine, **changes: Any) -> None:
+    """Update the status record in the DB (D-038); never let bookkeeping break the provider."""
+    try:
+        update_status(engine.store, changes)
+    except Exception:
+        log.debug("could not write the hearth status record", exc_info=True)
+
+
 def _new_engine(config: Config, *, aux_task: str | None = None) -> HearthEngine:
     engine = HearthEngine(
         config, thread_factory=hermes_thread_factory, llm=_build_llm(config, aux_task)
     )
+    # Engine-level status first, so the self-test can't race ahead of it.
     if isinstance(engine.llm, HermesPluginLLM):
+        _record(
+            engine,
+            llm=engine.llm.describe(),
+            self_test={"result": "pending", "error": None, "fallback": None, "at": utc_now()},
+        )
         # Before any extraction job: the writer runs jobs in order.
         engine.writer.submit(functools.partial(_self_test_job, engine))
+    else:
+        reason = f"llm_mode = {config.llm_mode}" if engine.llm is not None else "no LLM configured"
+        _record(
+            engine,
+            llm=describe_llm(engine.llm),
+            self_test={
+                "result": "not run",
+                "error": None,
+                "fallback": None,
+                "reason": reason,
+                "at": utc_now(),
+            },
+        )
     warm = getattr(engine.embedder, "warmup", None)
     if callable(warm):
         # Load the ONNX model off the reply path so the first prefetch is warm (§9.1).
@@ -267,9 +317,20 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
         engine = _ENGINES.acquire(config, functools.partial(_new_engine, aux_task=self._aux_task))
         self._engine = engine
         queued = engine.extract_pending()
-        # PID + instance counter: on the real install, the Hermes log shows how often
-        # initialize() runs per process (v0.2 review, must-fix 2).
-        log.info(
+        _record(
+            engine,
+            started_at=utc_now(),
+            pid=os.getpid(),
+            provider=self._instance,
+            engine_refs=_ENGINES.refcount(engine),
+            engines_open=_ENGINES.open_count(),
+            hermes_home=str(new_home),
+            hearth_version=__version__,
+            pending_at_start=queued,
+        )
+        # PID + instance counter: on the real install, the Hermes log (and the status record
+        # above, for when logs aren't visible) show how often initialize() runs per process.
+        status_log.info(
             "hearth ready: pid=%d provider=#%d engine_refs=%d engines_open=%d db=%s backend=%s "
             "llm=%s pending=%d",
             os.getpid(),
@@ -278,7 +339,7 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
             _ENGINES.open_count(),
             config.resolved_db_path,
             engine.store.vector_backend,
-            "on" if engine.llm is not None else "off",
+            describe_llm(engine.llm),
             queued,
         )
 

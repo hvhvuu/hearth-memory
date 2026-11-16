@@ -133,6 +133,15 @@ class MemoryStore(ABC):
     def reset_embeddings(self, model_name: str, dim: int, embeddings: Mapping[int, Vector]) -> None:
         """*Extension.* Replace every stored vector and the recorded model (``hearth reindex``)."""
 
+    # meta (small key/value records, e.g. provider status)
+    @abstractmethod
+    def get_meta(self, key: str) -> str | None:
+        """*Extension.* A value from the ``meta`` table, or None."""
+
+    @abstractmethod
+    def set_meta(self, key: str, value: str) -> None:
+        """*Extension.* Write one ``meta`` value (one short transaction)."""
+
     # profile + audit
     @abstractmethod
     def get_profile(self, key: str = "core") -> str | None: ...

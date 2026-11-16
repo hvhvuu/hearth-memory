@@ -116,6 +116,18 @@ def _short_error(exc: Exception) -> str:
     return str(exc)[:300]
 
 
+def describe_llm(llm: object | None) -> str:
+    """Short, secret-free description of an extraction LLM for status records and logs."""
+    if llm is None:
+        return "off"
+    describe = getattr(llm, "describe", None)
+    if callable(describe):
+        return str(describe())
+    if isinstance(llm, OpenAICompatClient):
+        return f"openai_compat {llm.model} at {llm.base_url}"
+    return type(llm).__name__
+
+
 def llm_from_config(config: Config) -> LLMClient | None:
     """Build the configured client, or None when extraction isn't set up.
 

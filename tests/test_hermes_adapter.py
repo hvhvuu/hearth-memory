@@ -538,3 +538,42 @@ def test_unmatched_builtin_removal_is_logged(
         p.on_session_end([])
     assert "matches no stored fact" in caplog.text and "Something never stored" not in caplog.text
     p.shutdown()
+
+
+# ---------------------------------------------------------------- D-038 status without logs
+def test_status_record_and_log_lines(
+    hermes: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import os
+
+    adapter, _, _ = hermes
+    with caplog.at_level("INFO", logger="hermes_plugins.hearth"):
+        p = _initialized(adapter, tmp_path)
+    status = p.engine.stats()["hermes_status"]
+    assert status["pid"] == os.getpid() and status["provider"] == p._instance
+    assert status["engines_open"] >= 1 and status["engine_refs"] == 1
+    assert status["hermes_home"] == str(tmp_path) and status["started_at"]
+    assert "hermes plugin LLM" in status["llm"]
+    assert status["self_test"]["result"] == "passed" and status["self_test"]["error"] is None
+    # both lines come from the logger Hermes's gateway.log admits (hermes_plugins*)
+    hearth_lines = [r for r in caplog.records if r.name == "hermes_plugins.hearth"]
+    assert any("hearth ready" in r.getMessage() for r in hearth_lines)
+    assert any("self-test passed" in r.getMessage() for r in hearth_lines)
+    p.shutdown()
+
+
+def test_status_record_on_failed_self_test(
+    hermes: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    adapter, _, _ = hermes
+    adapter._fake_control.self_test_ok = False
+    with caplog.at_level("WARNING", logger="hermes_plugins.hearth"):
+        p = _initialized(adapter, tmp_path)
+    test = p.engine.stats()["hermes_status"]["self_test"]
+    assert test["result"] == "failed" and test["fallback"] == "off"
+    assert "AuxiliaryClientUnavailable" in test["error"]
+    assert p.engine.stats()["hermes_status"]["llm"] == "off"
+    assert any(
+        r.levelname == "WARNING" and r.name == "hermes_plugins.hearth" for r in caplog.records
+    )
+    p.shutdown()
