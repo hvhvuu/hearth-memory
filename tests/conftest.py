@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -8,8 +9,21 @@ from pathlib import Path
 import pytest
 
 from hearthmem import Config, HearthEngine
+from hearthmem.config import ENV_PREFIX
 from hearthmem.store import SQLiteStore
 from tests.fakes import FakeEmbedder
+
+
+@pytest.fixture(autouse=True)
+def _isolate_hearth_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests must not see the developer's or CI runner's HEARTH_* settings.
+
+    Without this, e.g. HEARTH_MODEL_CACHE_DIR pointing at a cached model made the CLI doctor
+    test load a real model path. Tests that exercise env loading pass ``env=`` explicitly.
+    """
+    for key in list(os.environ):
+        if key.startswith(ENV_PREFIX):
+            monkeypatch.delenv(key)
 
 
 def _sqlite_vec_available() -> bool:

@@ -60,7 +60,7 @@ Format: **D-NNN: title** · milestone · status (accepted / deviation from spec 
 - Before adding, `remember` checks for a current fact with the same subject and the same whitespace-normalized text, ignoring case. If one exists, it returns `action="exists"` and adds nothing. This makes `hearth import-hermes` safe to re-run and stops MCP clients from piling up duplicates. Semantic dedupe is the v0.2 decision step's job.
 
 ### D-012: Forget-by-query only acts on keyword matches · v0.1 · **superseded by D-020**
-- **Context:** A test caught `forget("where do I work? KnowData", confirm=True)` also deleting "The user likes hiking.". Vector search always returns the k nearest facts, however unrelated, so the top 3 can include noise. That's fine for a prompt, but not for a hard delete.
+- **Context:** A test caught `forget("where do I work? Microsoft", confirm=True)` also deleting "The user likes hiking.". Vector search always returns the k nearest facts, however unrelated, so the top 3 can include noise. That's fine for a prompt, but not for a hard delete.
 - **Decision:** `engine.forget(query, ...)` considers only search hits that include an FTS (keyword) match, takes the top 3 of those, and returns `[]` if none match. Paraphrase-only targets must go through explicit `fact_ids`, which is how the Hermes and MCP `memory_forget` tool already works (ids after read-back).
 
 ### D-013: A minimal background writer ships in v0.1 · v0.1 · accepted (pulled forward from v0.2)
@@ -152,3 +152,7 @@ Source: a review of `a602f00` by a separate session. Two must-fix items, decisio
 - **Context:** On 3.11, pip resolves NumPy 2.4.x, because 2.5 dropped 3.11. Its stubs type `a / n` and `linalg.norm(..., keepdims=True)` as `Any`, so `mypy --strict` failed in `l2_normalize`.
 - **Decision:** Both branches return `np.asarray(..., dtype=np.float32)`, which is typed from its `dtype` argument whatever the input is. The review's suggested `.astype(...)` fix still failed on the matrix branch, because `.astype` on an `Any` is `Any`.
 - **Verified:** a real Python 3.11.18 venv with NumPy 2.4.6, created by a `uv` binary in a scratch directory (not a project dependency), runs ruff, mypy and the full suite. So do Windows/3.12 and WSL Ubuntu/3.12.
+
+### D-025: Tests are isolated from `HEARTH_*` environment variables; no wall-clock assertions · review follow-up · accepted
+- **Context:** `test_doctor_without_model` failed only when `HEARTH_MODEL_CACHE_DIR` was exported (as it is for real-model runs). The CLI reads `os.environ`, so `doctor` found the cached model. That looked like flakiness, but it was environment leakage, and any developer or CI runner with a `HEARTH_*` variable set would have hit it.
+- **Decision:** An autouse fixture in `tests/conftest.py` removes every `HEARTH_*` variable for each test. Tests that check env loading pass `env=` explicitly. Separately, the two writer tests no longer assert wall-clock durations or sleep-and-hope; they synchronize on events. Verified with deliberately hostile variables set (`HEARTH_MODEL_CACHE_DIR`, `HEARTH_TOP_K=1`, `HEARTH_DATA_DIR=/nonexistent`) on 3.11 and 3.12.

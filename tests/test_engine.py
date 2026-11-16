@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -47,16 +46,16 @@ def test_search_allows_single_words(engine: HearthEngine) -> None:
 
 def test_forget_flow(engine: HearthEngine) -> None:
     keep = engine.remember("The user likes hiking.").fact
-    work = engine.remember("The user works at KnowData.").fact
+    work = engine.remember("The user works at Microsoft.").fact
     assert keep.id is not None and work.id is not None
 
-    preview = engine.forget_candidates("where do I work? KnowData")
+    preview = engine.forget_candidates("where do I work? Microsoft")
     assert preview and preview[0].id == work.id
     assert engine.get_facts([work.id])  # previewing deletes nothing
 
     assert [f.id for f in engine.forget([work.id])] == [work.id]
     assert engine.get_facts([work.id]) == []
-    assert all(sf.fact.id != work.id for sf in engine.search("KnowData"))
+    assert all(sf.fact.id != work.id for sf in engine.search("Microsoft"))
     assert engine.forget([work.id]) == []  # already gone
     assert [f.id for f in engine.get_facts([keep.id])] == [keep.id]
 
@@ -67,7 +66,7 @@ def test_forget_by_query_can_never_delete(engine: HearthEngine) -> None:
         "The user likes hiking.",
         "The user likes coffee.",
         "The user likes the Seahawks.",
-        "The user works at KnowData.",
+        "The user works at Microsoft.",
     ):
         engine.remember(text)
     before = engine.stats()["facts_current"]
@@ -151,12 +150,15 @@ def test_engine_stats(engine: HearthEngine) -> None:
 
 # ---------------------------------------------------------------- writer
 def test_writer_submit_never_blocks_and_flushes() -> None:
+    """Deterministic: every job blocks on a gate, so if submit() waited on a job, this would
+    hang instead of reaching gate.set(). No wall-clock thresholds (they flake under load)."""
     w = BackgroundWriter()
+    gate = threading.Event()
     done: list[int] = []
-    t0 = time.perf_counter()
     for i in range(5):
-        w.submit(lambda i=i: (time.sleep(0.05), done.append(i)))  # type: ignore[misc]
-    assert time.perf_counter() - t0 < 0.05
+        assert w.submit(lambda i=i: (gate.wait(5), done.append(i)))  # type: ignore[misc]
+    assert done == [] and w.pending == 5  # all five queued while the first is still blocked
+    gate.set()
     assert w.flush(5) and done == [0, 1, 2, 3, 4]
     assert w.close() and not w.submit(lambda: None)
 
@@ -179,10 +181,10 @@ def test_writer_survives_failing_jobs_and_uses_factory() -> None:
 
 
 def test_writer_flush_timeout_and_full_queue() -> None:
-    gate = threading.Event()
+    gate, started = threading.Event(), threading.Event()
     w = BackgroundWriter(maxsize=1)
-    w.submit(gate.wait)  # occupies the worker
-    time.sleep(0.05)
+    w.submit(lambda: (started.set(), gate.wait(5)))  # type: ignore[arg-type, func-returns-value]
+    assert started.wait(5)  # the worker has dequeued it, so the queue is empty again
     assert w.submit(lambda: None)  # fills the queue
     assert not w.submit(lambda: None) and w.dropped == 1
     assert not w.flush(0.05)
