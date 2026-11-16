@@ -63,6 +63,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--defaults-only", action="store_true")
     ap.add_argument("--top", type=int, default=12)
+    ap.add_argument(
+        "--committed-only",
+        action="store_true",
+        help="ignore tests/data/recall_eval.local.jsonl even if present",
+    )
     args = ap.parse_args()
 
     base = Config.load()
@@ -72,12 +77,14 @@ def main() -> int:
         cache_dir=base.resolved_model_cache_dir,
         threads=base.embed_threads,
     )
-    evalset = load_eval(DATA)
+    evalset = load_eval(DATA, include_local=not args.committed_only)
     with tempfile.TemporaryDirectory(prefix="hearth-eval-") as tmp:
         cfg = base.merged({"data_dir": Path(tmp), "db_path": Path(tmp) / "eval.db"})
         engine, labels = build_eval_engine(evalset, emb, cfg)
         out: dict[str, Any] = {
             "dataset": str(DATA.relative_to(ROOT)),
+            "local_additions": not args.committed_only
+            and DATA.with_name("recall_eval.local.jsonl").is_file(),
             "facts": len(evalset.facts),
             "queries": len(evalset.queries),
             "model": emb.model_name,
@@ -93,16 +100,29 @@ def main() -> int:
             rows = []
             grid = itertools.chain(
                 (
-                    {"fusion": "score", "fusion_alpha": a, "min_cos": t, "min_cos_keyword": tk}
-                    for a in (0.6, 0.7, 0.8, 0.9, 0.95, 1.0)
-                    for t in (0.45, 0.48, 0.5, 0.52, 0.54, 0.56, 0.58, 0.6, 0.65, 0.7)
-                    for tk in (0.0, t - 0.05, t)
+                    {
+                        "fusion": "score",
+                        "fusion_alpha": a,
+                        "min_cos": t,
+                        "min_cos_keyword": tk,
+                        "prefetch_gate": pg,
+                        "max_cos_drop": drop,
+                    }
+                    for a in (0.9, 1.0)
+                    for t in (0.45, 0.48, 0.5, 0.52, 0.54, 0.56, 0.6)
+                    for tk in (0.0, t)
+                    for pg in ("always", "personal")
+                    for drop in (0.0, 0.05, 0.08, 0.1, 0.15)
                 ),
                 (
-                    {"fusion": "rrf", "min_cos": t, "min_cos_keyword": tk}
-                    for t in (-1.0, 0.6, 0.64, 0.68)
-                    for tk in (-1.0, 0.0, 0.5, 0.55)
-                    if tk <= t
+                    {
+                        "fusion": "rrf",
+                        "min_cos": -1.0,
+                        "min_cos_keyword": -1.0,
+                        "prefetch_gate": pg,
+                        "max_cos_drop": 0.0,
+                    }
+                    for pg in ("always", "personal")
                 ),
             )
             for params in grid:
@@ -130,12 +150,12 @@ def main() -> int:
             out["pareto_front"] = front
             print("Pareto frontier (one row per distinct outcome):")
             print(
-                f"{'fusion':<6} {'alpha':>5} {'min_cos':>7} {'kw_cos':>6} | {'hit@1':>6} {'hit@5':>6} {'miss':>6} {'FIR':>5} {'avg':>5}"
+                f"{'fusion':<6} {'alpha':>5} {'min_cos':>7} {'kw_cos':>6} {'gate':>8} {'drop':>5} | {'hit@1':>6} {'hit@5':>6} {'miss':>6} {'FIR':>5} {'avg':>5}"
             )
             for r in front[: args.top]:
                 print(
                     f"{r['fusion']:<6} {r.get('fusion_alpha', '-')!s:>5} {r['min_cos']:>7} "
-                    f"{r['min_cos_keyword']:>6} | {r['hit@1']:>6} {r['hit@5']:>6} "
+                    f"{r['min_cos_keyword']:>6} {r['prefetch_gate']:>8} {r['max_cos_drop']:>5} | {r['hit@1']:>6} {r['hit@5']:>6} "
                     f"{r['miss_rate']:>6} {r['false_inject_rate']:>5} {r['avg_injected']:>5}"
                 )
         engine.close()

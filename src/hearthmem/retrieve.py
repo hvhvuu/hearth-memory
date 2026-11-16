@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 
 from .config import Config
 from .embed import Embedder, Vector
+from .extract import FIRST_PERSON
 from .models import SELF_ENTITY, Fact, RecallResult, ScoredFact, parse_ts
 from .store.base import MemoryStore
 
@@ -25,6 +26,7 @@ log = logging.getLogger(__name__)
 RRF_K = 60
 BLOCK_HEADER = "Relevant memories about the user (most relevant first):"
 _WORD = re.compile(r"\w+", re.UNICODE)
+_PERSONAL_WORD = re.compile(r"[\w']+", re.UNICODE)
 
 
 def rrf_fuse(*ranked_lists: Sequence[int], k: int = RRF_K) -> dict[int, float]:
@@ -143,7 +145,17 @@ class Retriever:
     def recall(
         self, query: str, *, top_k: int | None = None, max_tokens: int | None = None
     ) -> RecallResult:
-        """Full prefetch pipeline. Returns an empty result for queries under 2 words."""
+        """Full prefetch pipeline. Returns an empty result for queries under 2 words, and (with
+        ``prefetch_gate = "personal"``) for queries that aren't about the user (D-029)."""
+        if self.config.prefetch_gate == "personal":
+            t0 = time.perf_counter()
+            if not self.is_personal(self.normalize(query)):
+                return RecallResult.empty(
+                    {
+                        "gate": round((time.perf_counter() - t0) * 1000, 3),
+                        "total": round((time.perf_counter() - t0) * 1000, 3),
+                    }
+                )
         return self._run(
             query,
             top_k=top_k or self.config.top_k,
@@ -151,6 +163,14 @@ class Retriever:
             min_words=2,
             notify=True,
         )
+
+    def is_personal(self, text: str) -> bool:
+        """Does the query refer to the user? A first-person word, or a known entity's name or
+        alias (not the seeded ``user`` entity). Cheap: a token check and one entity scan."""
+        words = _PERSONAL_WORD.findall(text.lower())
+        if any(w in FIRST_PERSON for w in words):
+            return True
+        return any(e.name != SELF_ENTITY for e in self.store.find_entities(text))
 
     def search(self, query: str, limit: int = 8) -> list[ScoredFact]:
         """Ranked current facts for tool use (``memory_search``): no token budget, 1-word OK."""
@@ -204,6 +224,8 @@ class Retriever:
         kw = keyword_scores(fts)
         rrf = rrf_fuse(fts_ids, vec_ids) if cfg.fusion == "rrf" else None
         now = self.clock()
+        # Relative cutoff (D-029): drop facts far below this query's best match.
+        floor = max(cos.values(), default=0.0) - cfg.max_cos_drop if cfg.max_cos_drop > 0 else None
         scores: dict[int, float] = {}
         for fid in candidates:
             fact = facts.get(fid)
@@ -212,6 +234,8 @@ class Retriever:
             sim = cos.get(fid, 0.0)
             if not self._relevant(sim, fid in kw):
                 continue  # D-015: inject nothing rather than the best of a bad bunch
+            if floor is not None and sim < floor:
+                continue
             boost = cfg.entity_boost if fact.subject_id in mentioned else 0.0
             recency = self._recency(fact, now)
             if rrf is not None:  # spec §8 behaviour, kept for the v0.4 ablation

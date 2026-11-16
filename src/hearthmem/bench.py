@@ -302,14 +302,24 @@ class EvalSet:
     queries: list[dict[str, Any]]
 
 
-def load_eval(path: Path) -> EvalSet:
+def load_eval(path: Path, *, include_local: bool = False) -> EvalSet:
+    """Load a labeled set. With ``include_local``, also merge ``<stem>.local.jsonl`` next to it
+    when present: the owner's real queries and personal facts, gitignored (D-030)."""
     facts: list[dict[str, Any]] = []
     queries: list[dict[str, Any]] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        rec = json.loads(line)
-        (facts if rec["type"] == "fact" else queries).append(rec)
+    paths = [path]
+    local = path.with_name(f"{path.stem}.local{path.suffix}")
+    if include_local and local.is_file():
+        paths.append(local)
+    for p in paths:
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.lstrip().startswith("//"):
+                continue
+            rec = json.loads(line)
+            (facts if rec["type"] == "fact" else queries).append(rec)
+    ids = [f["id"] for f in facts]
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate fact ids across the eval files")
     return EvalSet(facts, queries)
 
 

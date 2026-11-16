@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from hearthmem import Config, HearthEngine
+from hearthmem.bench import load_eval
 from hearthmem.extract import (
     DEFAULT_GATE_PATTERNS,
     Decision,
@@ -392,3 +393,52 @@ def test_forget_redacts_the_paired_assistant_turn(tmp_path: Path) -> None:
         conn.close()
         assert texts[uid] == texts[uid + 1] == "[forgotten]"
         assert texts[other] == "I live in Denver these days" and texts[other + 1] == "Nice."
+
+
+# ---------------------------------------------------------------- read gate (D-029)
+def test_personal_prefetch_gate(tmp_path: Path) -> None:
+    with make_engine(tmp_path, None) as e:  # prefetch_gate defaults to "personal"
+        e.remember("The user's dog is named Biscuit.", decide=False)
+        e.remember("Sam lives in Seattle.", subject="Sam", subject_type="person", decide=False)
+        calls = e.embedder.query_calls  # type: ignore[attr-defined]
+        for q in ("what time is it", "tell a joke about dogs", "how many ounces in a cup"):
+            r = e.recall(q)
+            assert r.facts == [] and r.block == "" and "gate" in r.timings_ms
+        assert e.embedder.query_calls == calls  # type: ignore[attr-defined]  # gated before embedding
+        assert e.recall("what's my dog's name").facts
+        assert e.recall("where does Sam live these days").facts  # known entity, no first person
+        assert e.search("dog name")  # tools are never gated
+
+
+def test_relative_cutoff(tmp_path: Path) -> None:
+    with make_engine(
+        tmp_path, None, prefetch_gate="always", min_cos=-1.0, min_cos_keyword=-1.0
+    ) as e:
+        e.remember("The user likes tea.", decide=False)
+        e.remember("The user owns a red bicycle.", decide=False)
+        assert len(e.recall("does the user like tea").facts) == 2
+        e.retriever.config = e.config = e.config.merged({"max_cos_drop": 0.05})
+        assert [sf.fact.text for sf in e.recall("does the user like tea").facts] == [
+            "The user likes tea."
+        ]
+
+
+def test_local_eval_file_is_merged(tmp_path: Path) -> None:
+    base = tmp_path / "recall_eval.jsonl"
+    base.write_text(
+        '{"type": "fact", "id": "a", "text": "A."}\n{"type": "query", "query": "q", "expected": ["a"]}\n'
+    )
+    assert len(load_eval(base, include_local=True).facts) == 1
+    (tmp_path / "recall_eval.local.jsonl").write_text(
+        '// my own queries\n{"type": "fact", "id": "b", "text": "B."}\n{"type": "query", "query": "r", "expected": []}\n'
+    )
+    merged = load_eval(base, include_local=True)
+    assert [f["id"] for f in merged.facts] == ["a", "b"] and len(merged.queries) == 2
+    assert (
+        len(load_eval(base).facts) == 1
+    )  # off by default (the slow test's floors stay reproducible)
+    (tmp_path / "recall_eval.local.jsonl").write_text(
+        '{"type": "fact", "id": "a", "text": "dup"}\n'
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        load_eval(base, include_local=True)

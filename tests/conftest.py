@@ -82,7 +82,7 @@ def store(db_path: Path, embedder: FakeEmbedder, backend: str) -> Iterator[SQLit
 
 @pytest.fixture
 def config(tmp_path: Path, backend: str) -> Config:
-    return Config.load(data_dir=tmp_path, env={}, vector_backend=backend)
+    return Config.load(data_dir=tmp_path, env={}, vector_backend=backend, prefetch_gate="always")
 
 
 @pytest.fixture
