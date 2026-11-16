@@ -212,7 +212,7 @@ class SQLiteStore(MemoryStore):
         *,
         embedding_model: str,
         embedding_dim: int,
-        vector_backend: str = "auto",
+        vector_backend: str = "numpy",  # same default as Config (D-026)
         allow_model_mismatch: bool = False,
     ) -> None:
         if str(path) == ":memory:":

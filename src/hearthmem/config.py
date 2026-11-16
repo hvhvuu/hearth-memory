@@ -67,7 +67,9 @@ class Config:
     wake_phrases: list[str] = field(default_factory=lambda: ["hey jarvis", "jarvis"])
     query_cache_size: int = 256
 
-    vector_backend: str = "auto"  # auto | sqlite-vec | numpy
+    #: numpy (default; D-026: about 2x faster recall than sqlite-vec at 10k facts on the target
+    #: mini PC) | sqlite-vec | auto (sqlite-vec when it loads, else numpy).
+    vector_backend: str = "numpy"
     episode_retention_days: int = 30
     log_level: str = "INFO"
 

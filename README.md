@@ -4,7 +4,7 @@
 
 **Status: alpha (v0.1).** The storage core, hybrid recall, CLI and MCP server work and are tested. LLM fact extraction and the Hermes Agent provider come in v0.2. Expect breaking changes until v1.0.
 
-Hearth gives an assistant long-term memory about its user. Everything lives in one local SQLite file, there's no server to run, and nothing leaves the machine. It's built for voice, where every extra second hurts. Recall runs inline *before* the model call: keyword search (SQLite FTS5) and vector search (sqlite-vec, or a NumPy fallback) gather candidates, which are ranked by semantic similarity, filtered by a relevance floor, and turned into a short block of facts for the prompt. Everything runs on the CPU with a small ONNX embedding model (`BAAI/bge-small-en-v1.5` via fastembed). It needs no GPU and no torch.
+Hearth gives an assistant long-term memory about its user. Everything lives in one local SQLite file, there's no server to run, and nothing leaves the machine. It's built for voice, where every extra second hurts. Recall runs inline *before* the model call: keyword search (SQLite FTS5) and vector search (an in-memory NumPy index by default, or sqlite-vec) gather candidates, which are ranked by semantic similarity, filtered by a relevance floor, and turned into a short block of facts for the prompt. Everything runs on the CPU with a small ONNX embedding model (`BAAI/bge-small-en-v1.5` via fastembed). It needs no GPU and no torch.
 
 - **One file.** Facts, history, keyword index, vectors, entity graph and audit log live together in one SQLite DB (WAL mode).
 - **Facts are versioned, not overwritten.** An update closes the old fact and links it to the new one, so you can ask for the timeline.
@@ -17,7 +17,7 @@ Hearth gives an assistant long-term memory about its user. Everything lives in o
 pip install "hearthmem[mcp]"        # from a clone: pip install -e ".[dev,mcp]"
 
 hearth init                          # create the DB, download the embedding model (~130 MB, once)
-hearth doctor                        # check sqlite-vec, FTS5, model, embed latency
+hearth doctor                        # check FTS5, vector backend, model, embed latency
 
 hearth remember "The user's dog is named Biscuit."
 hearth remember "Sam lives in Seattle." --subject Sam --subject-type person
@@ -75,11 +75,14 @@ Numbers come only from `bench/` (`hearth bench latency --facts 10000`). Each run
 
 | Host | Vector backend | Facts | warm p50 / p95 | right after a write, p50 / p95 |
 | --- | --- | --- | --- | --- |
-| Windows 11 laptop, 16 logical CPUs, Python 3.12 | NumPy | 10,000 | 10.7 / 12.0 ms | 10.9 / 12.0 ms |
+| **Target mini PC**: Ryzen Embedded V1202B (2C/4T), Windows 10 LTSC 1809, Python 3.12 | **NumPy (default)** | 10,000 | **23.0 / 31.0 ms** | **21.5 / 29.6 ms** |
+| Target mini PC: Ryzen Embedded V1202B (2C/4T), Windows 10 LTSC 1809, Python 3.12 | sqlite-vec 0.1.9 | 10,000 | 43.2 / 53.6 ms | 43.6 / 52.4 ms |
+| Windows 11 laptop, 16 logical CPUs, Python 3.12 | NumPy (default) | 10,000 | 10.7 / 12.0 ms | 10.9 / 12.0 ms |
 | Windows 11 laptop, 16 logical CPUs, Python 3.12 | sqlite-vec 0.1.9 | 10,000 | 22.7 / 24.8 ms | 23.0 / 25.0 ms |
-| Target mini PC (Ryzen V1202B, 2C/4T) | — | 10,000 | *not yet measured* | *target < 100 ms* |
 
-These times include embedding the query with bge-small on 2 ONNX threads, which takes about 7 ms of each total on the laptop. Facts get synthetic vectors, and queries use the real model. "Right after a write" adds one fact before every query, which is what background extraction does between turns.
+The target is recall under 100 ms p95 on the mini PC, and both backends meet it there. NumPy is the default because it's about twice as fast end to end; its vector-search step takes 1.6 ms against 21.7 ms for sqlite-vec. Mini PC results are in [`minipc-numpy.json`](bench/results/minipc-numpy.json) and [`minipc-sqlite-vec.json`](bench/results/minipc-sqlite-vec.json).
+
+These times include embedding the query with bge-small on 2 ONNX threads, which takes about 15 ms of each total on the mini PC and about 7 ms on the laptop. Facts get synthetic vectors, and queries use the real model. "Right after a write" adds one fact before every query, which is what background extraction does between turns. The slowest single query on the mini PC took 92 ms, caused by one 76 ms keyword-search spike in the warm run.
 
 ## Recall quality
 
@@ -94,7 +97,7 @@ The set is small, so treat these as a regression floor, not a benchmark. bge-sma
 
 ## Configuration
 
-Settings load in this order, later wins: defaults, then `<data_dir>/hearth.toml`, then `HEARTH_*` environment variables. Common keys: `top_k` (5), `candidate_k` (20), `max_tokens` (400), `wake_phrases` (`["hey jarvis", "jarvis"]`), `embed_threads` (2), `vector_backend` (`auto` | `sqlite-vec` | `numpy`), `embedding_model`. Recall tuning: `fusion` (`score` | `rrf`), `fusion_alpha` (1.0), `min_cos` (0.45), `min_cos_keyword` (0.0), `recency_boost` (0.1), `recency_half_life_days` (30). After changing the model, run `hearth reindex`, then re-tune with `bench/recall_eval.py`.
+Settings load in this order, later wins: defaults, then `<data_dir>/hearth.toml`, then `HEARTH_*` environment variables. Common keys: `top_k` (5), `candidate_k` (20), `max_tokens` (400), `wake_phrases` (`["hey jarvis", "jarvis"]`), `embed_threads` (2), `vector_backend` (`numpy`, the default; `sqlite-vec`; or `auto`, which uses sqlite-vec when it loads), `embedding_model`. Recall tuning: `fusion` (`score` | `rrf`), `fusion_alpha` (1.0), `min_cos` (0.45), `min_cos_keyword` (0.0), `recency_boost` (0.1), `recency_half_life_days` (30). After changing the model, run `hearth reindex`, then re-tune with `bench/recall_eval.py`.
 
 ## Development
 

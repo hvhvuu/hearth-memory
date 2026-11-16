@@ -97,9 +97,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         sqlite_vec.load(conn)
         conn.enable_load_extension(False)
         ver = conn.execute("SELECT vec_version()").fetchone()[0]
-        row("ok", "sqlite-vec", f"loaded {ver}")
+        used = "" if cfg.vector_backend != "numpy" else " (not used: vector_backend = numpy)"
+        row("ok", "sqlite-vec", f"loaded {ver}{used}")
     except Exception as exc:
-        row("warn", "sqlite-vec", f"NOT loaded ({exc}); NumPy fallback will be used")
+        if cfg.vector_backend == "numpy":  # the default backend doesn't need it (D-026)
+            row("ok", "sqlite-vec", f"not loaded ({exc}); not needed with vector_backend = numpy")
+        else:
+            row("warn", "sqlite-vec", f"NOT loaded ({exc}); NumPy fallback will be used")
+    row("ok", "vector backend", cfg.vector_backend)
     conn.close()
 
     for pkg in ("fastembed", "onnxruntime", "numpy", "mcp"):
