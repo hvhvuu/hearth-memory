@@ -35,7 +35,7 @@ def find_hermes_files(hermes_home: Path) -> dict[str, Path]:
 
 def parse_entries(raw: str) -> list[str]:
     """Split a Hermes memory file into clean, single-line entries."""
-    raw = raw.lstrip("﻿")
+    raw = raw.lstrip("\ufeff")
     if ENTRY_DELIMITER in raw:
         chunks = [c for c in re.split(r"\n?\s*§\s*\n?", raw)]
     else:

@@ -343,3 +343,33 @@ Source: the owner's first install on the mini PC. It works under Hermes, with re
 - **Bug** (found by the reviewer, reproduced here): with the repo-root `__init__.py` (D-037), pytest's default `prepend` import mode derives test-module names by walking up through `__init__.py` files. In a folder named like an identifier (`hearth`, which is what a plain clone or Hermes's plugin folder might be called), every test failed at collection with `ModuleNotFoundError: No module named 'tests'`. It only worked in `hearth-memory` because the dash stops the walk. `python -m pytest` hides the bug by putting the current directory on `sys.path`; the plain `pytest` command, which CI uses, shows it.
 - **Fix:** `pythonpath = ["."]` and `--import-mode=importlib` in `[tool.pytest.ini_options]`. Verified with the `pytest` command in folders named `hearth` and `hearth-memory`, on Windows and Linux: 271 passed.
 - **Guard:** a CI step (Ubuntu, 3.12) copies the tracked files into a folder named `hearth`, editable-installs from that copy, and runs the suite there.
+
+---
+
+## v0.2.2: Hearth never loaded under Hermes
+
+Source: the live mini PC install (Hermes v0.23.2). Hermes logged "Memory provider 'hearth' loaded but no provider instance found" and fell back to no external memory. `HearthProvider` itself was fine; Hermes's loader never got to it. Reproduced with a real Hermes v0.23.2 (cloned at the tag, `uv sync --frozen`, Python 3.14) before changing anything.
+
+### D-042: The Hermes adapter must load as an isolated package; real Hermes in CI · v0.2.2 · accepted
+- **How Hermes v0.23.2 loads a memory provider** (`plugins/memory/__init__.py`, read from source):
+  - `find_provider_dir(name)` tries bundled providers, then `<hermes_home>/plugins/<name>` (only if it passes `_is_memory_provider_dir`), then falls back to the `hermes_agent.memory_providers` entry point, resolving the entry point's **package directory** without importing it.
+  - Whatever directory it finds is exec'd from disk as an isolated package named `_hermes_user_memory.<dir>__source_<hash>`: sibling `*.py` files first (as `<pkg>.<stem>`), then `__init__.py`. Then `register(ctx)` is called with a collector.
+  - `_is_memory_provider_dir` is a text check on the first 8 KB of `__init__.py` for `register_memory_provider` or `MemoryProvider`, with an AST fallback looking for a `register_memory_provider(...)` call or a `MemoryProvider` subclass.
+- **Bug 1, the live failure (pip-installed `hearthmem`):** the entry point resolved to `.../hearthmem/adapters/hermes`, which was exec'd as `_hermes_user_memory.hermes__source_<hash>`. Its `from ...config import Config` then had no parent package: "attempted relative import beyond top-level package" (logged only at DEBUG), so no provider was registered.
+- **Bug 2, latent (plugin-directory install from v0.2.1, D-037):** the repo-root wrapper only re-exported `register`, so it failed the detection check and `find_provider_dir('hearth')` returned None; Hermes then fell through to the entry point and bug 1.
+- **Fix:**
+  - `adapters/hermes/__init__.py` and `plugin_llm.py` use absolute imports only (`from hearthmem...`). If `hearthmem` isn't importable (a plugin folder whose package manager installed our dependencies but not us), the adapter puts the checkout's `src/` (`Path(__file__).resolve().parents[3]`) on `sys.path` first.
+  - Process-wide state (the ref-counted engine registry and provider counter, D-033) moved to `hearthmem.adapters.hermes.registry`, which is always imported by its canonical name. A copy of the adapter exec'd under Hermes's synthetic name still shares one engine per DB with every other copy.
+  - `make_provider(ctx)` builds the provider; both the adapter's and the root wrapper's `register(ctx)` call `ctx.register_memory_provider(...)` directly, so both directories pass Hermes's detection.
+  - The nested `src/hearthmem/adapters/hermes/plugin.yaml` is gone; the repo-root `plugin.yaml` is the only manifest, and the wheel contains none.
+- **Tests:**
+  - `tests/test_hermes_loader.py` loads the adapter directory exactly like Hermes (isolated package, siblings first) and requires `register()` to yield a working `HearthProvider` (initialize, remember, prefetch). It fails on v0.2.1 with the live error.
+  - `tests/test_packaging.py` does the same for the repo root, and checks both directories pass Hermes's detection logic.
+  - **CI job `hermes`** (Python 3.14): installs Hermes v0.23.2 from git with `uv sync --frozen` (plain `pip install git+` can't resolve it because Hermes relies on `[tool.uv] override-dependencies`), installs only Hearth's dependencies, then runs `ci/hermes_load_check.py` for both install paths: repo copied to `$HERMES_HOME/plugins/hearth`, and `hearthmem` pip-installed with no plugin folder. Each asserts `load_memory_provider("hearth")` returns an available Hermes `MemoryProvider` named `hearth`, found where expected. Both fail on v0.2.1 and pass now (run locally on Windows against the real Hermes).
+- **From the source, for D-037's open questions:** discovery looks up `<hermes_home>/plugins/<provider name>`, so the folder must be named `hearth`, and a detected plugin folder wins over a pip-installed copy when both exist. What folder name `hermes plugins install` actually creates is still unverified on a live install.
+- **Not covered:** Hermes's `plugins.isolation: host` mode (plugins in a separate host process) wasn't tested.
+
+### D-043: Nothing in the source that looks like a secret · v0.2.2 · accepted
+- A security scan (the kind the Hermes plugin catalog review runs) flagged an invisible literal U+FEFF in `importers.py` and `tests/test_cli.py`, and key-shaped literals in the scrub tests.
+- U+FEFF is now written as `"\ufeff"`. The fake OpenAI, GitHub, Slack, AWS and JWT values are assembled at runtime in `tests/fakes.py`; each still matches the shape `hearthmem.scrub` redacts, and parametrize ids keep them out of test node ids.
+- Still open (tracked privately): running Hermes's own scanner in CI before submitting to the catalog.

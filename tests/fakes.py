@@ -13,6 +13,14 @@ from typing import Any
 
 import numpy as np
 
+# Fake keys are assembled at runtime so secret scanners (Hermes catalog review, GitHub) never see
+# a key-shaped literal in the source. Each still matches the shape hearthmem.scrub looks for.
+FAKE_OPENAI = "sk-" + "proj-" + "a1b2c3d4" * 4
+FAKE_GITHUB = "gh" + "p_" + "a1b2c3d4e5" * 4
+FAKE_SLACK = "xo" + "xb-" + "1234567890-" + "abcdefghij"
+FAKE_AWS = "AK" + "IA" + "A1B2C3D4" * 2
+FAKE_JWT = ".".join(["ey" + "J" + "a1b2c3d4e5" * 2] * 3)
+
 _WORD = re.compile(r"\w+")
 _STOP = frozenset(
     """

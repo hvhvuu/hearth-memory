@@ -46,6 +46,8 @@ hermes pm doctor        # should no longer report the environment as out of sync
 
 Your data is untouched; it lives in `<hermes_home>/hearth/`, not in the environment.
 
+Since v0.2.2 a pip-installed copy also loads (through its `hermes_agent.memory_providers` entry point), and if both exist Hermes uses the plugin folder. Still remove the pip copy: the next environment rebuild drops it, and until then Hermes reports the environment as out of sync with `uv.lock`.
+
 ## Configure
 
 1. **Turn it on.** If you didn't answer yes at install time, set it in Hermes's `config.yaml` (on Windows, `%LOCALAPPDATA%\hermes\config.yaml`):
@@ -187,6 +189,7 @@ $env:PYTHONPATH = "$env:LOCALAPPDATA\hermes\plugins\hearth\src"   # the plugin f
 
 ## Troubleshooting
 
+- **"Memory provider 'hearth' loaded but no provider instance found":** Hearth v0.2.1 and earlier couldn't be loaded by Hermes's memory loader (D-042). Install v0.2.2 or later. To see why any provider fails to load, run Hermes with `logging.level: DEBUG`; the `plugins.memory` logger prints the import error.
 - **`hermes memory status` doesn't list hearth:** the plugin isn't installed or enabled. Check with `hermes plugins list`, then rerun `hermes plugins install hvhvuu/hearth-memory --enable`.
 - **Check the plugin's folder name:** Hermes finds directory providers by **folder name**, and `memory.provider` has to match it. After installing, run `Get-ChildItem "$env:LOCALAPPDATA\hermes\plugins"` (or `ls <hermes_home>/plugins`). If the folder is `hearth`, `memory.provider: hearth` is right. If it's `hearth-memory`, that's the provider name Hermes will look up; please report it, because the docs here assume `hearth`. Your memories carry over either way: the data always lives in `<hermes_home>/hearth/memory.db`, whatever the plugin folder is called.
 - **The status record shows `self-test FAILED`:** the error is in the record and in `errors.log`. A trust or permission error means Hermes's plugin policy refused the call; see `plugins.entries.hearth.llm` in Hermes's plugin docs. "No credentials" means your Hermes model isn't usable from background tasks; configure an endpoint in `hearth.json` as the fallback.
