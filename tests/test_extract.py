@@ -27,7 +27,7 @@ from hearthmem.extract import (
 )
 from hearthmem.models import Fact
 from tests.conftest import FIXED_NOW
-from tests.fakes import FakeEmbedder, FakeLLM
+from tests.fakes import FAKE_OPENAI, FakeEmbedder, FakeLLM
 
 PATTERNS = compile_patterns(DEFAULT_GATE_PATTERNS)
 
@@ -326,7 +326,7 @@ def test_secrets_never_reach_the_llm_or_the_store(tmp_path: Path) -> None:
         }
     )
     with make_engine(tmp_path, llm) as e:
-        skipped = e.observe_turn("sk-proj-abcdefghijklmnopqrstuvwxyz123456", "ok", "s1")
+        skipped = e.observe_turn(FAKE_OPENAI, "ok", "s1")
         e.observe_turn("My garage door code is 5521 and I have a two-car garage", "Noted.", "s1")
         assert e.flush(5)
         assert episode_state(e, skipped) == 2

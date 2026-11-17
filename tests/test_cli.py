@@ -142,7 +142,7 @@ def test_parse_entries_section_sign_and_lines() -> None:
         "Prefers short spoken answers. Keep it under two sentences.",
         "Lives in Boulder.",
     ]
-    assert parse_entries("﻿# Notes\n- likes tea\n* likes tea\n2. owns a bike\n\n") == [
+    assert parse_entries("\ufeff# Notes\n- likes tea\n* likes tea\n2. owns a bike\n\n") == [
         "likes tea",
         "owns a bike",
     ]
