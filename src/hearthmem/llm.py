@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 M = TypeVar("M", bound=BaseModel)
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$", re.IGNORECASE)
+#: Reasoning models (e.g. Qwen3 with thinking on) may put a <think> block before the JSON.
+_THINK = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 
 
 class LLMClient(Protocol):
@@ -29,9 +31,16 @@ class LLMClient(Protocol):
 
 
 def parse_json_reply(text: str, schema: type[M]) -> M:
-    """Validate a model reply against ``schema``, tolerating ```json fences around it."""
-    cleaned = _FENCE.sub("", text.strip())
-    return schema.model_validate_json(cleaned)
+    """Validate a model reply against ``schema``, tolerating ```json fences, a leading
+    ``<think>`` block, and prose around a single JSON object."""
+    cleaned = _FENCE.sub("", _THINK.sub("", text).strip())
+    try:
+        return schema.model_validate_json(cleaned)
+    except ValidationError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start <= 0 and end in (-1, len(cleaned) - 1):
+            raise  # nothing around the object to strip
+        return schema.model_validate_json(cleaned[start : end + 1])
 
 
 class OpenAICompatClient:

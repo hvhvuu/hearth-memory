@@ -373,3 +373,68 @@ Source: the live mini PC install (Hermes v0.23.2). Hermes logged "Memory provide
 - A security scan (the kind the Hermes plugin catalog review runs) flagged an invisible literal U+FEFF in `importers.py` and `tests/test_cli.py`, and key-shaped literals in the scrub tests.
 - U+FEFF is now written as `"\ufeff"`. The fake OpenAI, GitHub, Slack, AWS and JWT values are assembled at runtime in `tests/fakes.py`; each still matches the shape `hearthmem.scrub` redacts, and parametrize ids keep them out of test node ids.
 - Still open (tracked privately): running Hermes's own scanner in CI before submitting to the catalog.
+
+---
+
+## v0.3: extraction quality, consolidation, graph recall, Obsidian export
+
+Source: the owner's brief after a month of live data on the mini PC (252 episodes, 7 facts, 0 pending). Hermes's main model is now a local **Qwen3.5-9B** (llama.cpp), so Qwen is the extractor. Of the 7 facts, 3 were bad: a volume command stored as an `instruction`, "parked the car at …" stored as a permanent `attribute`, and a sentence from TV audio stored as an `event`.
+
+### D-044: Schema v2: back up first, then migrate idempotently · v0.3 · accepted
+- **Schema v2:** `facts.expires_at TEXT NULL`, `facts.durability TEXT NOT NULL DEFAULT 'durable'` (CHECK `durable|temporary`), an index on `expires_at`, `episodes.gate_reason TEXT NULL`, and `expire` added to `audit.op`. SQLite can't alter a CHECK constraint, so `audit` is rebuilt (copy, drop, rename). It's small and nothing references it.
+- **Backup first:** before upgrading a database that already holds data, the store copies it to `memory.db.bak-v<from>-<UTC timestamp>` in the same folder, using SQLite's online backup API, so the copy is consistent even with a WAL and live readers. If the backup fails, nothing is migrated and the open fails.
+- **Idempotent and safe with two processes:** each step re-reads `user_version` inside its own `BEGIN IMMEDIATE`. If Hermes and the CLI open a v1 file at the same moment, the second waits, sees v2, and skips the step; there's no "duplicate column" error. Steps now run statement by statement inside that transaction (`split_statements`, built on `sqlite3.complete_statement`), because `executescript` would commit early. A failing step rolls back completely; the backup stays.
+- **Visible:** the store records `{from, to, backup, at}`; the Hermes adapter writes it into the `hermes_status` record and logs one INFO line on `hermes_plugins.hearth`.
+- **Tested** on a v1 fixture built from the shipped v1 schema with v0.2.2-shaped rows (both vector backends), and on databases written by the actual v0.2.2 code (both backends): data, history, relations, audit rows, the status record and search all carry over, and a second open does nothing.
+
+### D-045: Device actions never reach the extractor · v0.3 · accepted
+- `is_device_action(text)` runs in the gate after the configurable patterns. It strips polite and filler openers ("can you please", "I want you to", "go ahead and"), then treats a turn as a device action if:
+  - it starts with a device verb (dim, mute, pause, skip, lock, turn on/off, ...);
+  - it starts with "play" (except idioms like "play it cool");
+  - it starts with an ambiguous verb (set, change, raise, start, cancel, ...) and mentions a device word (volume, lights, thermostat, timer, speaker, %, degrees, ...);
+  - it states a wanted device state ("I want the volume at 20");
+  - or it's a question about a device ("is my garage door open").
+- A habit or rule word (always, never, every, usually, whenever, from now on) makes it a statement, so "I always keep the thermostat at 68 at night" and "Always set the volume to 20 when I say good night" still extract.
+- The reason is stored on the episode (`episodes.gate_reason`, a label such as `device action`, never text), logged at DEBUG, and counted in `hearth stats` (`episodes_skipped`).
+- **After the model:** `is_device_action_fact` drops an extracted "fact" that only records a device action ("The user set the media player volume to 15%"): a device word plus a past-tense action verb, unless the turn was a standing rule.
+- `gate_eval.jsonl`: 58 → 79 turns, with 17 device actions phrased with "my"/"I" and 4 device-word statements that must still extract. Result: 0 misses, 0 false extracts.
+
+### D-046: Extraction prompt v2, written for a 9B model; an eval set that measures it · v0.3 · accepted
+- **Prompt v2** (`EXTRACTION_PROMPT_VERSION = 2`):
+  - Save only what the user tells the assistant about themselves or their life.
+  - Save nothing for requests to act now, speech not addressed to the assistant (TV, radio, quotes, narration, lyrics), small talk and secrets.
+  - `instruction` is only a standing rule.
+  - Short-lived facts count, marked `temporary`.
+  - A flat schema with one example per field, adding `durability` and `expires_at`.
+  - "Today" includes the weekday and local time.
+- **Eval set** `tests/data/extract_eval.jsonl`: 43 turns covering durable facts, temporary facts, device actions with "my", standing instructions, TV/radio/narration, questions, retractions and small talk. Each row has the expected outcome (no fact, or a text pattern plus accepted kinds plus durability). `bench/extract_eval.py` runs it against any OpenAI-compatible endpoint and scores two views: the prompt alone, and the full pipeline (gate, then model, then device filter).
+- **Qwen3.5-9B on the AI box** (llama.cpp, JSON mode, temperature 0; results in `bench/results/extract-eval-qwen3.5-9b-*.json`):
+
+  | Prompt | store precision | store recall | kind acc. | durability acc. | temporary turns right |
+  | --- | --- | --- | --- | --- | --- |
+  | v1 (v0.2) | 1.00 | 0.79 | 1.00 | 0.79 | 4/8 |
+  | **v2** | **1.00** | **0.96** | **1.00** | **1.00** | **8/8** |
+
+  The one miss in v2 is "never read lists out loud, just give me the top item" (an instruction). Median model time per turn is about 0.8 s with v2, against 0.2 s with v1: the prompt is longer and the replies are richer.
+- **Caveats:** I wrote both the set and the prompt, so the owner's real turns are the real test. And v1 also scores perfectly here on device and TV turns: this synthetic set **doesn't reproduce** the two live failures of that kind. The gate (D-045) and the post-model filter are what close those regardless of the model; the prompt change shows up in the temporary facts and durability.
+- **Floors:** a `slow` test runs the set when `EXTRACT_EVAL_BASE_URL` is set (it never runs in CI): precision ≥ 0.9, recall ≥ 0.85, kind and durability accuracy ≥ 0.85, and every device turn right.
+
+### D-047: Temporary facts expire, immediately on the read path · v0.3 · accepted
+- "Current" is now `valid_to IS NULL AND superseded_by IS NULL AND (expires_at IS NULL OR expires_at > now)`.
+  - In SQL, "now" is SQLite's own clock in the stored format, and `expires_at` is always stored normalized (`YYYY-MM-DDTHH:MM:SSZ`), so text comparison is exact.
+  - The NumPy index keeps a per-row expiry and masks expired rows at search time, because no write happens when a fact expires.
+  - `Fact.is_current` checks expiry too.
+  - Recall, tools, the decision step's candidates and `stats` all exclude expired facts with no consolidation run. Consolidation later closes them (`valid_to`), and they stay in the timeline.
+- **Expiry defaults** (`resolve_expiry`), in local time:
+  - The model's `expires_at`, when it's after the turn. A bare date means "through that day".
+  - Otherwise a plan ends the day after its date, or after **7 days** if it has none (the brief said "the date plus 1 day"; an undated "dinner on Friday" would otherwise expire before Friday).
+  - Something located "right now" (parked, currently, is at the …) after 12 h.
+  - Any other passing state after 3 days.
+  - Durable facts never expire.
+- **Reference time = when the turn was said** (the episode's timestamp), not when extraction ran. A turn extracted from the backlog days later still resolves "tomorrow" correctly, and a 12-hour fact from a stale turn is born expired.
+- **Reply parsing** now tolerates a leading `<think>` block and prose around the JSON object, in case Hermes routes extraction to a reasoning model.
+
+### D-048: The Hermes provider fails closed · v0.3 · accepted
+- Read from Hermes v0.23.2 (`agent/memory_manager.py`): `add_provider` reads `get_tool_schemas()` **before** `initialize()`, and `initialize_all` swallows a provider's exception with a generic warning.
+- `initialize()` now catches everything itself: a bad `hearth.json`, a database it can't open, or a failed migration. It logs **one** WARNING on `hermes_plugins.hearth` that says Hearth is off for this process, that Hermes's built-in memory keeps working, and points to the rollback docs. Every hook is then a quiet no-op, and the tools stay advertised but return an "unavailable" error.
+- The engine registry remembers a failed database path for the life of the process and doesn't retry. Hermes makes many provider instances per process (15 on the mini PC), and each retry of a failing migration would otherwise write another backup file. Restarting the gateway tries again.

@@ -577,3 +577,84 @@ def test_status_record_on_failed_self_test(
         r.levelname == "WARNING" and r.name == "hermes_plugins.hearth" for r in caplog.records
     )
     p.shutdown()
+
+
+# ---------------------------------------------------------------- v0.3: fail closed (D-048)
+def test_unopenable_db_fails_closed_once_per_process(
+    hermes: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import sqlite3
+
+    from hearthmem.adapters.hermes import registry
+
+    adapter, _, _ = hermes
+    db = tmp_path / "hearth" / "memory.db"
+    db.parent.mkdir(parents=True)
+    conn = sqlite3.connect(db)
+    conn.execute("PRAGMA user_version = 99")  # written by a future Hearth
+    conn.close()
+    ctx = FakeCtx()
+    adapter.register(ctx)
+    adapter.register(ctx)
+    p, p2 = ctx.providers
+    try:
+        with caplog.at_level("DEBUG"):
+            p.initialize("s", hermes_home=str(tmp_path))  # never raises into Hermes
+            p2.initialize("s", hermes_home=str(tmp_path))  # not retried in this process
+        warnings = [
+            r.getMessage()
+            for r in caplog.records
+            if r.name == "hermes_plugins.hearth" and r.levelname == "WARNING"
+        ]
+        assert len(warnings) == 1
+        assert "OFF for this process" in warnings[0] and "built-in memory" in warnings[0]
+        assert "newer than this Hearth" in warnings[0]
+        # every hook is a quiet no-op, so Hermes runs on its built-in memory
+        assert p.prefetch("what do I like") == "" and p.system_prompt_block() == ""
+        p.sync_turn("I like tea", "ok", session_id="s")
+        p.queue_prefetch("x")
+        p.on_memory_write("add", "user", "The user likes tea.")
+        p.on_session_end([])
+        assert len(p.get_tool_schemas()) == 4  # Hermes reads these before initialize()
+        assert (
+            "unavailable"
+            in json.loads(p.handle_tool_call("memory_search", {"query": "x"}))["error"]
+        )
+        assert p.backup_paths() == []
+        p.shutdown()
+        p2.shutdown()
+    finally:
+        registry.ENGINES.forget_failures()
+
+
+def test_broken_config_fails_closed(
+    hermes: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    adapter, _, _ = hermes
+    (tmp_path / "hearth.json").write_text("{not json", encoding="utf-8")
+    ctx = FakeCtx()
+    adapter.register(ctx)
+    p = ctx.providers[-1]
+    with caplog.at_level("WARNING", logger="hermes_plugins.hearth"):
+        p.initialize("s", hermes_home=str(tmp_path))
+    assert any("cannot read its config" in r.getMessage() for r in caplog.records)
+    assert p.prefetch("what do I like") == ""
+
+
+def test_v1_database_is_upgraded_and_recorded(
+    hermes: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    from tests.test_migrations import make_v1_db
+
+    adapter, _, _ = hermes
+    db = tmp_path / "hearth" / "memory.db"
+    db.parent.mkdir(parents=True)
+    make_v1_db(db, FakeEmbedder(dim=384))
+    with caplog.at_level("INFO", logger="hermes_plugins.hearth"):
+        p = _initialized(adapter, tmp_path)
+    migration = p.engine.stats()["hermes_status"]["migration"]
+    assert migration["from"] == 1 and migration["to"] == 2
+    assert Path(migration["backup"]).is_file()
+    assert any("upgraded" in r.getMessage() for r in caplog.records)
+    assert "black coffee" in p.prefetch("what coffee do I drink these days")
+    p.shutdown()

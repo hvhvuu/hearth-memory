@@ -8,8 +8,10 @@ import logging
 import re
 import sqlite3
 import threading
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,12 +20,15 @@ import numpy as np
 from .._version import __version__
 from ..errors import ModelMismatchError, StoreError
 from ..models import (
+    DURABILITIES,
     ENTITY_TYPES,
     FACT_KINDS,
     Entity,
     Episode,
     Fact,
     Relation,
+    format_ts,
+    parse_ts,
     utc_now,
 )
 from ..models import norm_name as _norm_name
@@ -32,10 +37,18 @@ from .migrations import current_version, migrate
 
 log = logging.getLogger(__name__)
 
-_CURRENT = "f.valid_to IS NULL AND f.superseded_by IS NULL"
+#: SQL for "now" in the stored timestamp format (evaluated by SQLite, so every process agrees).
+_NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
+#: A fact is current iff not closed, not superseded and not expired (schema v2). Expired facts
+#: drop out of recall immediately; consolidation later closes them for good (valid_to).
+_CURRENT = (
+    "f.valid_to IS NULL AND f.superseded_by IS NULL "
+    f"AND (f.expires_at IS NULL OR f.expires_at > {_NOW_SQL})"
+)
 _FACT_COLS = (
     "f.id, f.text, f.subject_id, f.kind, f.confidence, f.valid_from, f.valid_to, "
-    "f.superseded_by, f.source_episode, f.created_at, f.last_recalled, f.recall_count"
+    "f.superseded_by, f.source_episode, f.created_at, f.last_recalled, f.recall_count, "
+    "f.durability, f.expires_at"
 )
 _CHUNK = 500  # max ids per IN (...) clause
 _VEC_MAX_K = 4096  # sqlite-vec's KNN limit
@@ -103,6 +116,8 @@ def _row_to_fact(row: Sequence[Any]) -> Fact:
         created_at=row[9],
         last_recalled=row[10],
         recall_count=row[11],
+        durability=row[12],
+        expires_at=row[13],
     )
 
 
@@ -121,8 +136,16 @@ def _qmarks(n: int) -> str:
 
 #: One in-memory index change, applied after this process commits a write (D-021).
 _NpOp = tuple[
-    str, int, "Vector | None"
-]  # ("add", id, vec) | ("retire", id, None) | ("remove", id, None)
+    str, int, "Vector | None", float
+]  # ("add", id, vec, expires) | ("retire", id, None, _NEVER) | ("remove", id, None, _NEVER)
+
+_NEVER = float("inf")
+
+
+def _epoch(ts: str | None) -> float:
+    """Stored timestamp -> POSIX seconds; ``inf`` for "never" (no expiry)."""
+    dt = parse_ts(ts)
+    return dt.timestamp() if dt is not None else _NEVER
 
 
 class _NumpyIndex:
@@ -133,10 +156,16 @@ class _NumpyIndex:
     Search masks the similarity vector rather than copying a current-only matrix.
     """
 
-    __slots__ = ("alive", "current", "dim", "gen", "ids", "matrix", "n", "rows")
+    __slots__ = ("alive", "current", "dim", "expires", "gen", "ids", "matrix", "n", "rows")
 
     def __init__(
-        self, gen: int, dim: int, ids: np.ndarray, matrix: np.ndarray, current: np.ndarray
+        self,
+        gen: int,
+        dim: int,
+        ids: np.ndarray,
+        matrix: np.ndarray,
+        current: np.ndarray,
+        expires: np.ndarray,
     ) -> None:
         n = int(ids.shape[0])
         cap = max(1024, n + n // 4 + 1)
@@ -147,29 +176,34 @@ class _NumpyIndex:
         self.matrix = np.zeros((cap, dim), dtype=np.float32)
         self.current = np.zeros(cap, dtype=bool)
         self.alive = np.zeros(cap, dtype=bool)
+        #: POSIX expiry per row (inf = never): expired facts are masked at search time, since
+        #: "current" depends on the clock and no write happens when a fact expires.
+        self.expires = np.full(cap, _NEVER, dtype=np.float64)
         self.ids[:n] = ids
         self.matrix[:n] = matrix
         self.current[:n] = current
+        self.expires[:n] = expires
         self.alive[:n] = True
         self.rows: dict[int, int] = {int(fid): i for i, fid in enumerate(ids)}
 
     def _grow(self) -> None:
         cap = self.ids.shape[0] * 3 // 2 + 1
-        for name in ("ids", "current", "alive"):
+        for name in ("ids", "current", "alive", "expires"):
             old = getattr(self, name)
-            new = np.zeros(cap, dtype=old.dtype)
+            new = np.full(cap, _NEVER if name == "expires" else 0, dtype=old.dtype)
             new[: self.n] = old[: self.n]
             setattr(self, name, new)
         matrix = np.zeros((cap, self.dim), dtype=np.float32)
         matrix[: self.n] = self.matrix[: self.n]
         self.matrix = matrix
 
-    def apply(self, op: str, fid: int, vec: Vector | None) -> None:
+    def apply(self, op: str, fid: int, vec: Vector | None, expires: float = _NEVER) -> None:
         if op == "add" and vec is not None:
             if self.n == self.ids.shape[0]:
                 self._grow()
             i = self.n
             self.ids[i], self.matrix[i] = fid, vec
+            self.expires[i] = expires
             self.current[i] = self.alive[i] = True
             self.rows[fid] = i
             self.n += 1
@@ -185,7 +219,10 @@ class _NumpyIndex:
 
     def search(self, vec: Vector, k: int, current_only: bool) -> list[tuple[int, float]]:
         n = self.n
-        mask = (self.current if current_only else self.alive)[:n]
+        if current_only:
+            mask = self.current[:n] & (self.expires[:n] > time.time())
+        else:
+            mask = self.alive[:n]
         m = int(mask.sum())
         if m == 0:
             return []
@@ -239,9 +276,11 @@ class SQLiteStore(MemoryStore):
         self.vector_backend = "sqlite-vec" if self._use_vec else "numpy"
         self.sqlite_vec_version: str | None = None
 
+        #: Set when this open upgraded the schema: {"from", "to", "backup", "at"} (D-044).
+        self.migration: dict[str, Any] | None = None
         self._w = self._connect()
         try:
-            migrate(self._w)
+            migrate(self._w, before_upgrade=self._backup_before_migrate)
             self._init_meta(allow_model_mismatch)
             if self._use_vec:
                 self.sqlite_vec_version = self._w.execute("SELECT vec_version()").fetchone()[0]
@@ -335,6 +374,43 @@ class SQLiteStore(MemoryStore):
                     log.debug("error closing connection", exc_info=True)
 
     # ================================================================== meta / setup
+    def _backup_before_migrate(self, from_version: int, to_version: int) -> None:
+        """Copy the DB next to itself before changing its schema (D-044).
+
+        ``memory.db.bak-v<from>-<UTC timestamp>``, made with SQLite's online backup API, so the
+        copy is consistent even with a WAL and other readers. If it fails, nothing is migrated.
+        """
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        dest = self.path.with_name(f"{self.path.name}.bak-v{from_version}-{stamp}")
+        n = 1
+        while dest.exists():
+            n += 1
+            dest = self.path.with_name(f"{self.path.name}.bak-v{from_version}-{stamp}-{n}")
+        try:
+            target = sqlite3.connect(str(dest))
+            try:
+                self._w.backup(target)
+            finally:
+                target.close()
+        except (sqlite3.Error, OSError) as exc:
+            raise StoreError(
+                f"could not back up {self.path} before migrating schema v{from_version} -> "
+                f"v{to_version} ({exc}); nothing was changed"
+            ) from exc
+        log.info(
+            "upgrading %s from schema v%d to v%d; backup written to %s",
+            self.path,
+            from_version,
+            to_version,
+            dest,
+        )
+        self.migration = {
+            "from": from_version,
+            "to": to_version,
+            "backup": str(dest),
+            "at": utc_now(),
+        }
+
     def _init_meta(self, allow_mismatch: bool) -> None:
         with self._tx() as conn:
             meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
@@ -421,8 +497,8 @@ class SQLiteStore(MemoryStore):
                 return  # nothing cached, or a reader already reloaded past this write
             if idx.gen != gen - 1:
                 return  # another process wrote too; full reload on next search
-            for op, fid, vec in ops:
-                idx.apply(op, fid, vec)
+            for op, fid, vec, expires in ops:
+                idx.apply(op, fid, vec, expires)
             idx.gen = gen
 
     def _vector(self, embedding: Vector) -> Vector:
@@ -497,11 +573,15 @@ class SQLiteStore(MemoryStore):
         )
         return [Episode(*row) for row in rows]
 
-    def mark_episode(self, episode_id: int, extracted: int) -> None:
+    def mark_episode(self, episode_id: int, extracted: int, reason: str | None = None) -> None:
+        """``reason``: why the gate skipped it (``extracted = 2``); a short label, never text."""
         if extracted not in (0, 1, 2):
             raise StoreError("extracted must be 0 (pending), 1 (done) or 2 (skipped)")
         with self._tx() as conn:
-            conn.execute("UPDATE episodes SET extracted = ? WHERE id = ?", (extracted, episode_id))
+            conn.execute(
+                "UPDATE episodes SET extracted = ?, gate_reason = ? WHERE id = ?",
+                (extracted, reason, episode_id),
+            )
 
     # ================================================================== entities + graph
     def upsert_entity(self, name: str, type: str = "thing", aliases: Sequence[str] = ()) -> int:
@@ -636,15 +716,23 @@ class SQLiteStore(MemoryStore):
     def _insert_fact(self, conn: sqlite3.Connection, fact: Fact, vec: Vector) -> int:
         if fact.kind not in FACT_KINDS:
             raise StoreError(f"unknown fact kind {fact.kind!r}")
+        if fact.durability not in DURABILITIES:
+            raise StoreError(f"unknown durability {fact.durability!r}")
         text = " ".join(fact.text.split())
         if not text:
             raise StoreError("fact text cannot be empty")
         fact.text = text
         fact.created_at = fact.created_at or utc_now()
+        if fact.expires_at is not None:
+            when = parse_ts(fact.expires_at)
+            if when is None:
+                raise StoreError(f"unparseable expires_at {fact.expires_at!r}")
+            fact.expires_at = format_ts(when)  # one format, so SQL can compare it as text
         try:
             cur = conn.execute(
                 "INSERT INTO facts(text, subject_id, kind, confidence, valid_from, valid_to, "
-                "superseded_by, source_episode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "superseded_by, source_episode, created_at, durability, expires_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     fact.text,
                     fact.subject_id,
@@ -655,6 +743,8 @@ class SQLiteStore(MemoryStore):
                     fact.superseded_by,
                     fact.source_episode,
                     fact.created_at,
+                    fact.durability,
+                    fact.expires_at,
                 ),
             )
         except sqlite3.IntegrityError as exc:
@@ -696,14 +786,17 @@ class SQLiteStore(MemoryStore):
                 fact_id = self._insert_fact(conn, fact, vec)
                 self._audit(conn, "add", fact_id, None, _snapshot(fact), None)
                 gen = self._after_fact_write(conn)
-            self._np_apply(gen, [("add", fact_id, vec)])
+            self._np_apply(gen, [("add", fact_id, vec, _epoch(fact.expires_at))])
             return fact_id
 
     def supersede(self, old_id: int, new: Fact, embedding: Vector, reason: str) -> int:
         vec = self._vector(embedding)
         with self._write_lock:
             new_id, gen = self._supersede_tx(old_id, new, vec, reason)
-            self._np_apply(gen, [("retire", old_id, None), ("add", new_id, vec)])
+            self._np_apply(
+                gen,
+                [("retire", old_id, None, _NEVER), ("add", new_id, vec, _epoch(new.expires_at))],
+            )
             return new_id
 
     def _supersede_tx(self, old_id: int, new: Fact, vec: Vector, reason: str) -> tuple[int, int]:
@@ -732,7 +825,7 @@ class SQLiteStore(MemoryStore):
         with self._write_lock:
             gen = self._retract_tx(fact_id, reason)
             if gen is not None:
-                self._np_apply(gen, [("retire", fact_id, None)])
+                self._np_apply(gen, [("retire", fact_id, None, _NEVER)])
 
     def _retract_tx(self, fact_id: int, reason: str) -> int | None:
         with self._tx() as conn:
@@ -761,7 +854,7 @@ class SQLiteStore(MemoryStore):
         with self._write_lock:
             deleted, gen = self._forget_tx(ids, reason)
             if deleted:
-                self._np_apply(gen, [("remove", fid, None) for fid in deleted])
+                self._np_apply(gen, [("remove", fid, None, _NEVER) for fid in deleted])
         if deleted:
             self._checkpoint()
         return len(deleted)
@@ -1009,7 +1102,7 @@ class SQLiteStore(MemoryStore):
         """Full reload from fact_embeddings (call with ``_np_lock`` held)."""
         rows = conn.execute(
             "SELECT e.fact_id, e.embedding, "
-            "(f.valid_to IS NULL AND f.superseded_by IS NULL) "
+            "(f.valid_to IS NULL AND f.superseded_by IS NULL), f.expires_at "
             "FROM fact_embeddings e JOIN facts f ON f.id = e.fact_id ORDER BY e.fact_id"
         ).fetchall()
         dim = self.embedding_dim
@@ -1017,12 +1110,14 @@ class SQLiteStore(MemoryStore):
             ids = np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
             matrix = np.frombuffer(b"".join(r[1] for r in rows), dtype="<f4").reshape(-1, dim)
             current = np.fromiter((bool(r[2]) for r in rows), dtype=bool, count=len(rows))
+            expires = np.fromiter((_epoch(r[3]) for r in rows), dtype=np.float64, count=len(rows))
         else:
             ids = np.empty(0, dtype=np.int64)
             matrix = np.empty((0, dim), dtype=np.float32)
             current = np.empty(0, dtype=bool)
+            expires = np.empty(0, dtype=np.float64)
         self.np_reloads += 1
-        return _NumpyIndex(gen, dim, ids, matrix, current)
+        return _NumpyIndex(gen, dim, ids, matrix, current, expires)
 
     def _search_numpy(
         self, conn: sqlite3.Connection, vec: Vector, k: int, current_only: bool, gen: int
@@ -1116,9 +1211,23 @@ class SQLiteStore(MemoryStore):
             "embedding_dim": self.embedding_dim,
             "facts_total": scalar("SELECT count(*) FROM facts"),
             "facts_current": scalar(f"SELECT count(*) FROM facts f WHERE {_CURRENT}"),
+            "facts_temporary": scalar(
+                f"SELECT count(*) FROM facts f WHERE {_CURRENT} AND f.durability = 'temporary'"
+            ),
+            # expired but not yet closed by consolidation (already excluded from recall)
+            "facts_expired_open": scalar(
+                "SELECT count(*) FROM facts f WHERE f.valid_to IS NULL "
+                f"AND f.superseded_by IS NULL AND f.expires_at <= {_NOW_SQL}"
+            ),
             "entities": scalar("SELECT count(*) FROM entities"),
             "relations": scalar("SELECT count(*) FROM relations"),
             "episodes": scalar("SELECT count(*) FROM episodes"),
             "episodes_pending": scalar("SELECT count(*) FROM episodes WHERE extracted = 0"),
+            "episodes_skipped": dict(
+                conn.execute(
+                    "SELECT coalesce(gate_reason, 'unrecorded'), count(*) FROM episodes "
+                    "WHERE extracted = 2 GROUP BY 1 ORDER BY 2 DESC"
+                ).fetchall()
+            ),
             "audit_rows": scalar("SELECT count(*) FROM audit"),
         }

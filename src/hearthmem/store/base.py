@@ -56,7 +56,8 @@ class MemoryStore(ABC):
     @abstractmethod
     def pending_episodes(self, limit: int = 50) -> list[Episode]: ...
     @abstractmethod
-    def mark_episode(self, episode_id: int, extracted: int) -> None: ...
+    def mark_episode(self, episode_id: int, extracted: int, reason: str | None = None) -> None:
+        """Set ``extracted``; ``reason`` records why the gate skipped it (a label, no text)."""
 
     # entities + graph
     @abstractmethod
