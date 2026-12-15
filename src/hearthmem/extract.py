@@ -412,12 +412,11 @@ class DecisionResponse(BaseModel):
 # ---------------------------------------------------------------- prompts (§10.2, §10.3)
 #: Prompt v2 (v0.3, D-046), written for a 9B local model (Qwen3.5-9B through Hermes): short rules,
 #: one example per field, a flat schema. v1 was the spec's §10.2 starting point.
-EXTRACTION_PROMPT_VERSION = 3
+#: v0.3.1 keeps v2: a v3 that also told the model to ignore recited memory made Qwen drop real
+#: facts (D-055); the reply and recalled memory now never reach the model at all.
+EXTRACTION_PROMPT_VERSION = 2
 EXTRACTION_SYSTEM = """You save facts about the user from what the user tells their voice assistant.
 Today is {weekday} {today}, {time} local time.
-
-Use only the user's own words. An earlier assistant message may be shown so you can understand a
-short answer; never save anything the assistant said, such as facts it recalled from memory.
 
 Save a fact only when the user tells the assistant something about themselves or their life:
 who they are, what they like, the people, pets and places in their life, their plans, and
@@ -434,8 +433,7 @@ Save nothing for:
 Reply with JSON only: {{"facts": [...]}}, or {{"facts": []}} when there is nothing to save.
 Each fact has these fields (example values in quotes):
 - "text": one short third-person sentence. "The user's brother Sam lives in Denver."
-- "subject": "user" for the user, even where the user's own name would fit; otherwise the
-  name the user uses for the person, pet, place or thing. "Sam"
+- "subject": "user", or the name the user uses for the person, pet, place or thing. "Sam"
 - "subject_type": person, place, org, device, project, pet or thing. "person"
 - "kind": attribute, preference, relationship, event, plan or instruction. "relationship"
   instruction means a standing rule for how the assistant should behave from now on, often with
