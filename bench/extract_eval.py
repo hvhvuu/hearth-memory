@@ -125,6 +125,8 @@ def main() -> int:
     out: dict[str, Any] = {
         "dataset": dataset_info(DATA, ROOT),
         "turns": len(rows),
+        # rows with known facts need a store and the decision step: bench/extract_compare.py
+        "turns_scored": len(results),
         "model": args.model,
         "model_info": model_info(args.base_url, args.model, key),
         # never the URL: it can name a private host
@@ -150,7 +152,7 @@ def main() -> int:
             f"durability {s['durability_accuracy']:.2f} | {s['by_category']}"
         )
     print(
-        f"errors {score['errors']} | gated {score['gated']}/{len(rows)} | "
+        f"errors {score['errors']} | gated {score['gated']}/{len(results)} | "
         f"model p50 {score['llm_ms_p50']} ms"
     )
     print("wrong (pipeline):")

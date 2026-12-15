@@ -104,6 +104,14 @@ def _what(kind: str, d: dict[str, Any]) -> str:
             for c in cells
         ]
         return "recall hit@1 / hit@5, code x dataset: " + "; ".join(parts)
+    if kind == "extract-compare":
+        parts = [
+            f"v{r.get('hearth')} {r['score'].get('correct')}/{r['score'].get('rows')} correct, "
+            f"updates {r['score'].get('updates_correct')}, recited memory stored in "
+            f"{r['score'].get('recited_memory_stored')}"
+            for r in d.get("runs") or []
+        ]
+        return f"extraction end to end, {d.get('model')}, code x one dataset: " + "; ".join(parts)
     if kind == "extract-eval":
         s = (d.get("score") or {}).get("pipeline") or {}
         prompt = d.get("prompt")
