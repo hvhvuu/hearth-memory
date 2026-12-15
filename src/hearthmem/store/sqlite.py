@@ -139,6 +139,12 @@ _NpOp = tuple[
     str, int, "Vector | None", float
 ]  # ("add", id, vec, expires) | ("retire", id, None, _NEVER) | ("remove", id, None, _NEVER)
 
+#: An assistant reply is the context for extracting the user turn before it (``id - 1``), so
+#: retention leaves it alone while that turn is still pending.
+_PAIRED_WITH_PENDING = (
+    "(e.role = 'assistant' AND EXISTS (SELECT 1 FROM episodes u WHERE u.id = e.id - 1 "
+    "AND u.session_id = e.session_id AND u.extracted = 0))"
+)
 _NEVER = float("inf")
 
 
@@ -946,6 +952,157 @@ class SQLiteStore(MemoryStore):
                 self._w.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         except sqlite3.Error:  # pragma: no cover - readers in other processes can block it
             log.debug("wal checkpoint after forget did not complete", exc_info=True)
+
+    # ================================================================== consolidation (v0.3)
+    def due_expirations(self, now: str | None = None) -> list[Fact]:
+        """Facts not yet closed whose ``expires_at`` has passed (oldest expiry first)."""
+        when = now or utc_now()
+        rows = (
+            self._r()
+            .execute(
+                f"SELECT {_FACT_COLS} FROM facts f WHERE f.valid_to IS NULL "
+                "AND f.superseded_by IS NULL AND f.expires_at IS NOT NULL AND f.expires_at <= ? "
+                "ORDER BY f.expires_at, f.id",
+                (when,),
+            )
+            .fetchall()
+        )
+        return [_row_to_fact(r) for r in rows]
+
+    def expire_facts(
+        self, fact_ids: Sequence[int], reason: str = "expired", now: str | None = None
+    ) -> list[int]:
+        """Close expired facts for good: ``valid_to = expires_at`` (soft; history is kept), close
+        their relations, one ``expire`` audit row each. Skips facts that aren't due."""
+        ids = list(dict.fromkeys(int(i) for i in fact_ids))
+        done: list[int] = []
+        if not ids:
+            return done
+        with self._write_lock:
+            with self._tx() as conn:
+                for fid in ids:
+                    old = self._get_fact_tx(conn, fid)
+                    if (
+                        old is None
+                        or old.valid_to is not None
+                        or old.superseded_by is not None
+                        or not old.is_expired(now)
+                    ):
+                        continue
+                    conn.execute("UPDATE facts SET valid_to = expires_at WHERE id = ?", (fid,))
+                    conn.execute(
+                        "UPDATE relations SET valid_to = ? WHERE fact_id = ? AND valid_to IS NULL",
+                        (old.expires_at, fid),
+                    )
+                    after = self._get_fact_tx(conn, fid)
+                    self._audit(
+                        conn,
+                        "expire",
+                        fid,
+                        _snapshot(old),
+                        _snapshot(after) if after else None,
+                        reason,
+                    )
+                    done.append(fid)
+                gen = self._after_fact_write(conn) if done else -1
+            if done:
+                self._np_apply(gen, [("retire", fid, None, _NEVER) for fid in done])
+        return done
+
+    def merge_fact(self, old_id: int, into_id: int, reason: str) -> bool:
+        """Dedupe: supersede ``old_id`` by the existing fact ``into_id`` (no new row). The old
+        fact's current relations move to ``into_id``. Returns False if either isn't current."""
+        with self._write_lock:
+            with self._tx() as conn:
+                old = self._get_fact_tx(conn, old_id)
+                into = self._get_fact_tx(conn, into_id)
+                if old is None or into is None or old_id == into_id:
+                    return False
+                if not (old.is_current and into.is_current):
+                    return False
+                closed_at = max(into.created_at, old.created_at)
+                conn.execute(
+                    "UPDATE facts SET valid_to = ?, superseded_by = ? WHERE id = ?",
+                    (closed_at, into_id, old_id),
+                )
+                conn.execute(
+                    "UPDATE relations SET fact_id = ? WHERE fact_id = ? AND valid_to IS NULL",
+                    (into_id, old_id),
+                )
+                after = self._get_fact_tx(conn, old_id)
+                self._audit(
+                    conn,
+                    "merge",
+                    old_id,
+                    _snapshot(old),
+                    _snapshot(after) if after else None,
+                    reason,
+                )
+                gen = self._after_fact_write(conn)
+            self._np_apply(gen, [("retire", old_id, None, _NEVER)])
+        return True
+
+    def retention_candidates(self, before: str) -> list[tuple[Episode, list[str]]]:
+        """Episodes older than ``before`` that extraction is finished with (never pending), not
+        yet summarized: (episode, texts of the facts it produced)."""
+        rows = (
+            self._r()
+            .execute(
+                "SELECT e.id, e.session_id, e.role, e.text, e.ts, e.extracted "
+                "FROM episodes e WHERE e.ts < ? AND e.extracted != 0 AND e.summarized = 0 "
+                f"AND NOT {_PAIRED_WITH_PENDING} ORDER BY e.id",
+                (before,),
+            )
+            .fetchall()
+        )
+        out: list[tuple[Episode, list[str]]] = []
+        for chunk_start in range(0, len(rows), _CHUNK):
+            chunk = rows[chunk_start : chunk_start + _CHUNK]
+            ids = [int(r[0]) for r in chunk]
+            produced: dict[int, list[str]] = {}
+            for fid_ep, text in self._r().execute(
+                f"SELECT source_episode, text FROM facts WHERE source_episode IN "
+                f"({_qmarks(len(ids))}) ORDER BY id",
+                ids,
+            ):
+                produced.setdefault(int(fid_ep), []).append(str(text))
+            for r in chunk:
+                ep = Episode(int(r[0]), r[1], r[2], r[3], r[4], int(r[5]))
+                out.append((ep, produced.get(ep.id or 0, [])))
+        return out
+
+    def summarize_episodes(self, summaries: Mapping[int, str]) -> int:
+        """Replace episode text with a summary and mark it summarized (never pending ones)."""
+        if not summaries:
+            return 0
+        n = 0
+        with self._tx() as conn:
+            for eid, text in summaries.items():
+                cur = conn.execute(
+                    "UPDATE episodes SET text = ?, summarized = 1 WHERE id = ? AND extracted != 0",
+                    (text, int(eid)),
+                )
+                n += cur.rowcount
+        return n
+
+    def delete_episodes(self, episode_ids: Sequence[int]) -> int:
+        """Delete finished episodes that no fact points to (never pending ones)."""
+        ids = list(dict.fromkeys(int(i) for i in episode_ids))
+        n = 0
+        if not ids:
+            return 0
+        with self._tx() as conn:
+            for chunk in _chunks(ids):
+                q = _qmarks(len(chunk))
+                cur = conn.execute(
+                    f"DELETE FROM episodes WHERE id IN (SELECT e.id FROM episodes e "
+                    f"WHERE e.id IN ({q}) AND e.extracted != 0 AND NOT {_PAIRED_WITH_PENDING} "
+                    f"AND e.id NOT IN (SELECT source_episode FROM facts "
+                    f"WHERE source_episode IN ({q})))",
+                    chunk + chunk,
+                )
+                n += cur.rowcount
+        return n
 
     def mark_recalled(self, fact_ids: Sequence[int], ts: str | None = None) -> None:
         ids = list(dict.fromkeys(int(i) for i in fact_ids))

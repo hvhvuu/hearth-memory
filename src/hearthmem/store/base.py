@@ -118,6 +118,34 @@ class MemoryStore(ABC):
     def mark_recalled(self, fact_ids: Sequence[int], ts: str | None = None) -> None:
         """*Extension.* Bump ``recall_count`` / ``last_recalled``. Call from the writer, never inline."""
 
+    # consolidation (v0.3)
+    @abstractmethod
+    def due_expirations(self, now: str | None = None) -> list[Fact]:
+        """*Extension.* Facts not closed yet whose ``expires_at`` has passed."""
+
+    @abstractmethod
+    def expire_facts(
+        self, fact_ids: Sequence[int], reason: str = "expired", now: str | None = None
+    ) -> list[int]:
+        """*Extension.* ``valid_to = expires_at`` plus an ``expire`` audit row; returns ids done."""
+
+    @abstractmethod
+    def merge_fact(self, old_id: int, into_id: int, reason: str) -> bool:
+        """*Extension.* Supersede ``old_id`` by the existing current fact ``into_id``."""
+
+    @abstractmethod
+    def retention_candidates(self, before: str) -> list[tuple[Episode, list[str]]]:
+        """*Extension.* Finished, unsummarized episodes older than ``before``, with the texts of
+        the facts each produced."""
+
+    @abstractmethod
+    def summarize_episodes(self, summaries: Mapping[int, str]) -> int:
+        """*Extension.* Replace episode text with a short summary (never pending episodes)."""
+
+    @abstractmethod
+    def delete_episodes(self, episode_ids: Sequence[int]) -> int:
+        """*Extension.* Delete finished episodes that produced no facts."""
+
     # search
     @abstractmethod
     def search_text(self, query: str, k: int, current_only: bool = True) -> list[tuple[int, float]]:

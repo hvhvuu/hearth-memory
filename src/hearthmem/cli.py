@@ -40,8 +40,11 @@ def _config(args: argparse.Namespace) -> Config:
     )
 
 
-def _engine(args: argparse.Namespace, cfg: Config | None = None) -> HearthEngine:
-    return HearthEngine(cfg or _config(args))
+def _engine(
+    args: argparse.Namespace, cfg: Config | None = None, *, auto_consolidate: bool = False
+) -> HearthEngine:
+    cfg = cfg or _config(args)
+    return HearthEngine(cfg, auto_consolidate=auto_consolidate and cfg.consolidate_auto)
 
 
 def _print_json(data: Any) -> None:
@@ -313,13 +316,33 @@ def cmd_stats(args: argparse.Namespace) -> int:
 def cmd_mcp(args: argparse.Namespace) -> int:
     from .adapters.mcp_server import run
 
-    with _engine(args) as eng:
+    with _engine(args, auto_consolidate=True) as eng:
         warm = getattr(eng.embedder, "warmup", None)
         if callable(warm):
             import threading
 
             threading.Thread(target=warm, name="hearth-warmup", daemon=True).start()
         run(eng, http_port=args.http, host=args.host)
+    return 0
+
+
+def cmd_consolidate(args: argparse.Namespace) -> int:
+    """Run consolidation now (the nightly job runs it inside Hermes / the MCP server)."""
+    with _engine(args) as eng:
+        report = eng.consolidate(dry_run=args.dry_run)
+    if args.json:
+        _print_json(report.to_dict())
+        return 0
+    head = "dry run, nothing written: would" if args.dry_run else "done:"
+    print(
+        f"{head} expire {report.expired} facts, merge {report.merged} near-duplicates "
+        f"({report.blocked_merges} kept apart by the guards), summarize "
+        f"{report.episodes_summarized} and delete {report.episodes_deleted} old episodes; "
+        f"profile {'changed' if report.profile_changed else 'unchanged'} "
+        f"({report.duration_ms:.0f} ms)"
+    )
+    for old, kept in report.merges:
+        print(f"  merged #{old} into #{kept}")
     return 0
 
 
@@ -488,6 +511,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--http", type=int, metavar="PORT", help="serve streamable HTTP on PORT")
     s.add_argument("--host", default="127.0.0.1")
     s.set_defaults(func=cmd_mcp)
+
+    s = sub.add_parser(
+        "consolidate",
+        help="expire old temporary facts, merge near-duplicates, trim old episodes",
+    )
+    s.add_argument("--dry-run", action="store_true", help="report what would change; write nothing")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_consolidate)
 
     s = sub.add_parser("import-hermes", help="seed from Hermes USER.md / MEMORY.md")
     s.add_argument("--hermes-home", required=True, help="Hermes home (contains memories/)")

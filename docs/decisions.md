@@ -438,3 +438,31 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
 - Read from Hermes v0.23.2 (`agent/memory_manager.py`): `add_provider` reads `get_tool_schemas()` **before** `initialize()`, and `initialize_all` swallows a provider's exception with a generic warning.
 - `initialize()` now catches everything itself: a bad `hearth.json`, a database it can't open, or a failed migration. It logs **one** WARNING on `hermes_plugins.hearth` that says Hearth is off for this process, that Hermes's built-in memory keeps working, and points to the rollback docs. Every hook is then a quiet no-op, and the tools stay advertised but return an "unavailable" error.
 - The engine registry remembers a failed database path for the life of the process and doesn't retry. Hermes makes many provider instances per process (15 on the mini PC), and each retry of a failing migration would otherwise write another backup file. Restarting the gateway tries again.
+
+### D-049: Nightly consolidation, with guards on dedupe · v0.3 · accepted
+- **What runs, in order** (`hearthmem/consolidate.py`):
+  1. Expire: temporary facts past `expires_at` get `valid_to = expires_at`, their relations close, and each gets an `expire` audit row.
+  2. Dedupe near-duplicates.
+  3. Episode retention.
+  4. Rebuild the core profile.
+  - A second run changes nothing (tested on every table it touches). `--dry-run` writes nothing.
+- **When:** long-lived engines only (the Hermes provider and `hearth mcp`, switched by `consolidate_auto`, default on).
+  - The first activity (recall, search, remember, observe_turn) after `consolidate_hour` (03:00 local) queues one job on the writer thread. The check on the call path is a clock read and a comparison; it never writes there.
+  - The job re-reads the run record, so a run by another process (`hearth consolidate`, a second Hermes profile on the same DB) counts.
+  - "At most once per 24 h" is implemented as one run per consolidation day starting at 03:00. A strict 24-hour gap would drift later each day, towards daytime use.
+  - A failed run logs one WARNING and is retried the next day, never on every call.
+  - `hearth consolidate [--dry-run] [--json]` runs it on demand.
+- **Dedupe** follows the brief: same subject, cosine > `dedupe_threshold` (0.92); the older fact is superseded by the newer one (`merge` audit row) and its current relations move to the survivor. Chains collapse onto the newest fact.
+  - **Deviation, three guards.** With bge-small these pairs measured above or near 0.92: "parked on level 3" vs "level 5" (0.926), "brother lives in Boulder" vs "Denver" (0.929), "vegetarian" vs "no longer vegetarian" (0.911). A merge would silently keep the wrong one. So a pair is not merged when:
+    - the older fact has a name or number the newer one lacks;
+    - they name different people or pets (brother/sister 0.885, mom/dad 0.870, dog/cat 0.863: below the threshold today, but one config change away);
+    - only one of them is negated.
+  - A durable fact is never merged into a temporary one, which would make it expire.
+  - Pairs kept apart are counted (`blocked_merges`). Contradictions are the decision step's job, not dedupe's.
+- **Episode retention:**
+  - Finished episodes older than `episode_retention_days` (30) become `[summary] <the facts they produced>` (≤ 300 chars), or are deleted when they produced none. That includes gate-skipped turns and the assistant replies.
+  - Pending episodes are never touched, and neither is the assistant reply paired with a pending turn (it's the extraction context).
+  - `[forgotten]` episodes stay `[forgotten]`. A summary holds only texts of facts from that episode, so forgetting one of them redacts the summary too (D-009 still holds).
+  - On the v1 test fixture the first run deleted 243 old gate-skipped episodes. The pre-migration backup (D-044) still has them.
+- **Record:** meta key `consolidation`: last run, trigger, counts, duration. Ids and counts only, never fact text. Shown by `hearth stats`.
+- The profile is now written only when its text changes, so an idle run touches nothing.

@@ -213,7 +213,10 @@ def _record(engine: HearthEngine, **changes: Any) -> None:
 
 def _new_engine(config: Config, *, aux_task: str | None = None) -> HearthEngine:
     engine = HearthEngine(
-        config, thread_factory=hermes_thread_factory, llm=_build_llm(config, aux_task)
+        config,
+        thread_factory=hermes_thread_factory,
+        llm=_build_llm(config, aux_task),
+        auto_consolidate=config.consolidate_auto,
     )
     # Engine-level status first, so the self-test can't race ahead of it.
     if isinstance(engine.llm, HermesPluginLLM):
