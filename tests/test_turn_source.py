@@ -295,8 +295,14 @@ def test_real_change_goes_to_the_decision_step_and_updates(make: Any) -> None:
     state: dict[str, int] = {}
 
     def responder(system: str, user: str, schema: str) -> Any:
-        if schema == "ExtractionResponse":
-            return {"facts": [{"text": "The user lives in Portland."}]}
+        if schema == "ExtractionResponse":  # Qwen files this under the place, not the user
+            return {
+                "facts": [
+                    {"text": "The user lives in Portland.", "subject": "Portland",
+                     "subject_type": "place", "relations": [{"rel": "lives_in",
+                     "object": "Portland", "object_type": "place"}]}
+                ]
+            }  # fmt: skip
         assert f"[id={state['old']}]" in user  # the old fact is shown to the model
         return {"decisions": [{"new_index": 0, "action": "UPDATE", "target_id": state["old"]}]}
 
@@ -309,6 +315,13 @@ def test_real_change_goes_to_the_decision_step_and_updates(make: Any) -> None:
     assert current == ["The user lives in Portland."]
     old = eng.store.get_facts([state["old"]])[0]
     assert old.superseded_by is not None
+    new = eng.store.get_facts([old.superseded_by])[0]
+    assert new.subject_id == eng.self_entity_id()  # about the user, linked to Portland
+    portland = eng.resolve_entity("Portland")
+    assert portland is not None and portland.type == "place"
+    assert [(r.src_id, r.rel, r.dst_id) for r in eng.store.all_relations()] == [
+        (eng.self_entity_id(), "lives_in", portland.id)
+    ]
 
 
 def test_facts_recalled_this_turn_are_compared(make: Any) -> None:
@@ -352,6 +365,26 @@ def test_learned_self_names() -> None:
             "Call the user Captain.",
         ]
     ) == ["Ishaan", "Ish", "Ishaan Verma", "Captain"]
+
+
+@pytest.mark.parametrize(
+    ("text", "about_user"),
+    [
+        ("The user moved to Portland last month.", True),
+        ("The user's name is Ishaan.", True),
+        ("The user's favorite band is Radiohead.", True),
+        ("User prefers tea.", True),
+        ("The user's sister Priya lives in Denver.", False),
+        ("The user's older brother Sam is a nurse.", False),
+        ("The user's dog Biscuit hates the vet.", False),
+        ("The user's mom's birthday is March 3.", False),
+        ("Sam lives in Denver.", False),
+    ],
+)
+def test_is_about_user(text: str, about_user: bool) -> None:
+    from hearthmem.identity import is_about_user
+
+    assert is_about_user(text) is about_user
 
 
 def test_to_user_subject() -> None:

@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 from .consolidate import key_tokens, subject_names
 from .embed import Vector
 from .errors import HearthError, LLMError
-from .identity import restated_by, to_user_subject
+from .identity import is_about_user, restated_by, to_user_subject
 from .llm import LLMClient
 from .models import ENTITY_TYPES, FACT_KINDS, SELF_ENTITY, Fact, format_ts, parse_ts
 from .scrub import scrub
@@ -803,6 +803,14 @@ class Extractor:
         # whose batch fails mid-way must not leave a junk entity behind (v0.2 review). Entities
         # are created only when a fact is actually written (ADD/UPDATE below). Any name for the
         # user resolves to the user, and such a fact is worded "The user ..." (v0.3.1, D-055).
+        # A fact worded "The user ..." is about the user, whatever subject the model gave it
+        # (Qwen files "The user moved to Portland." under "Portland").
+        candidates = [
+            c.model_copy(update={"subject": SELF_ENTITY})
+            if not self.engine.is_self_name(c.subject) and is_about_user(c.text)
+            else c
+            for c in candidates
+        ]
         subjects = [self.engine.resolve_subject(c.subject, _stype(c)) for c in candidates]
         candidates = [
             c.model_copy(update={"text": to_user_subject(c.text, names)}) if sid == self_id else c

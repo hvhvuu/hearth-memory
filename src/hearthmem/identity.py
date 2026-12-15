@@ -21,6 +21,7 @@ import numpy as np
 
 from .consolidate import restatement_blocker
 from .models import Fact, norm_name
+from .text import ROLE_WORDS
 
 if TYPE_CHECKING:
     from .engine import HearthEngine
@@ -59,6 +60,25 @@ def learned_self_names(texts: Iterable[str]) -> list[str]:
                 out.append(name)
             break
     return out
+
+
+_USER_SUBJECT = re.compile(r"^(?:the\s+)?user\b(?!'s)", re.IGNORECASE)
+_USERS = re.compile(r"^(?:the\s+)?user's\s+((?:[\w'-]+\s+){0,2}[\w'-]+)", re.IGNORECASE)
+
+
+def is_about_user(text: str) -> bool:
+    """A fact worded about the user, whatever subject the model gave it (v0.3.1, D-055):
+    "The user moved to Portland." (Qwen says subject "Portland"), "The user's name is Ishaan."
+    (subject "Ishaan"), "The user's favorite band is Radiohead.". Not "The user's sister Priya
+    lives in Denver.": that one is about the sister, filed under her name."""
+    clean = " ".join(text.split())
+    if _USER_SUBJECT.match(clean) or learned_self_names([clean]):
+        return True
+    m = _USERS.match(clean)
+    if m is None:
+        return False
+    words = [w.lower().removesuffix("'s") for w in m.group(1).split()]
+    return not any(w in ROLE_WORDS or w.removesuffix("s") in ROLE_WORDS for w in words)
 
 
 def name_tokens(names: Iterable[str]) -> frozenset[str]:
