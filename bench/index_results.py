@@ -104,6 +104,19 @@ def _what(kind: str, d: dict[str, Any]) -> str:
             for c in cells
         ]
         return "recall hit@1 / hit@5, code x dataset: " + "; ".join(parts)
+    if kind == "extract-compare" and d.get("summary"):
+        hearth = {c["ref"]: c.get("hearth") for c in d.get("code") or []}
+        shape = d.get("request_shape", "openai")
+        parts = [
+            f"v{hearth.get(ref)} x{s['runs']}: correct {'/'.join(map(str, s['correct']))} of "
+            f"{(d.get('dataset') or {}).get('turns')}, recited memory stored in "
+            f"{'/'.join(map(str, s['recited_memory_stored']))}, user facts filed elsewhere "
+            f"{'/'.join(map(str, s['facts_about_user_filed_elsewhere']))}"
+            for ref, s in d["summary"].items()
+        ]
+        return f"extraction end to end, {d.get('model')}, {shape} request shape: " + "; ".join(
+            parts
+        )
     if kind == "extract-compare":
         parts = [
             f"v{r.get('hearth')} {r['score'].get('correct')}/{r['score'].get('rows')} correct, "
