@@ -385,28 +385,35 @@ class SQLiteStore(MemoryStore):
                     log.debug("error closing connection", exc_info=True)
 
     # ================================================================== meta / setup
-    def _backup_before_migrate(self, from_version: int, to_version: int) -> None:
-        """Copy the DB next to itself before changing its schema (D-044).
-
-        ``memory.db.bak-v<from>-<UTC timestamp>``, made with SQLite's online backup API, so the
-        copy is consistent even with a WAL and other readers. If it fails, nothing is migrated.
-        """
+    def backup(self, tag: str) -> Path:
+        """Copy the DB next to itself as ``memory.db.bak-<tag>-<UTC timestamp>`` with SQLite's
+        online backup API, so the copy is consistent even with a WAL and other readers. Raises
+        ``StoreError`` if it can't; callers then change nothing (D-044, D-055)."""
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        dest = self.path.with_name(f"{self.path.name}.bak-v{from_version}-{stamp}")
+        dest = self.path.with_name(f"{self.path.name}.bak-{tag}-{stamp}")
         n = 1
         while dest.exists():
             n += 1
-            dest = self.path.with_name(f"{self.path.name}.bak-v{from_version}-{stamp}-{n}")
+            dest = self.path.with_name(f"{self.path.name}.bak-{tag}-{stamp}-{n}")
         try:
             target = sqlite3.connect(str(dest))
             try:
-                self._w.backup(target)
+                with self._write_lock:
+                    self._w.backup(target)
             finally:
                 target.close()
         except (sqlite3.Error, OSError) as exc:
+            raise StoreError(f"could not back up {self.path} ({exc}); nothing was changed") from exc
+        return dest
+
+    def _backup_before_migrate(self, from_version: int, to_version: int) -> None:
+        """Copy the DB next to itself before changing its schema (D-044):
+        ``memory.db.bak-v<from>-<UTC timestamp>``. If it fails, nothing is migrated."""
+        try:
+            dest = self.backup(f"v{from_version}")
+        except StoreError as exc:
             raise StoreError(
-                f"could not back up {self.path} before migrating schema v{from_version} -> "
-                f"v{to_version} ({exc}); nothing was changed"
+                f"{exc} (before migrating schema v{from_version} -> v{to_version})"
             ) from exc
         log.info(
             "upgrading %s from schema v%d to v%d; backup written to %s",
@@ -1088,6 +1095,99 @@ class SQLiteStore(MemoryStore):
                 gen = self._after_fact_write(conn)
             self._np_apply(gen, [("retire", old_id, None, _NEVER)])
         return True
+
+    def repair_self_entity(
+        self,
+        self_id: int,
+        entity_ids: Sequence[int],
+        merges: Sequence[tuple[int, int]],
+        reason: str,
+    ) -> dict[str, Any]:
+        """Fold ``entity_ids`` into the user's entity in one transaction (v0.3.1, D-055).
+
+        Their names become aliases of ``self_id``; their facts and relations point at it (a
+        relation that would link the user to itself is dropped, an exact duplicate of an open one
+        too); each ``(duplicate, kept)`` pair in ``merges`` is merged like dedupe does. Everything
+        is re-checked inside the transaction, so a second process running the same repair finds
+        nothing left to do. Returns what was actually done."""
+        done: dict[str, Any] = {"entities": [], "facts_moved": 0, "merges": []}
+        retired: list[int] = []
+        with self._write_lock:
+            with self._tx() as conn:
+                row = conn.execute(
+                    "SELECT aliases FROM entities WHERE id = ?", (self_id,)
+                ).fetchone()
+                if row is None:
+                    raise StoreError(f"entity {self_id} does not exist")
+                aliases: list[str] = json.loads(row[0] or "[]")
+                for eid in dict.fromkeys(int(i) for i in entity_ids):
+                    ent = conn.execute(
+                        "SELECT name, aliases FROM entities WHERE id = ?", (eid,)
+                    ).fetchone()
+                    if ent is None or eid == self_id:
+                        continue
+                    for name in [ent[0], *json.loads(ent[1] or "[]")]:
+                        clean = " ".join(str(name).split())
+                        if clean and _norm_name(clean) not in {
+                            _norm_name(a) for a in [*aliases, "user"]
+                        }:
+                            aliases.append(clean)
+                    done["facts_moved"] += conn.execute(
+                        "SELECT count(*) FROM facts WHERE subject_id = ? AND valid_to IS NULL "
+                        "AND superseded_by IS NULL",
+                        (eid,),
+                    ).fetchone()[0]
+                    conn.execute(
+                        "UPDATE facts SET subject_id = ? WHERE subject_id = ?", (self_id, eid)
+                    )
+                    conn.execute("UPDATE relations SET src_id = ? WHERE src_id = ?", (self_id, eid))
+                    conn.execute("UPDATE relations SET dst_id = ? WHERE dst_id = ?", (self_id, eid))
+                    conn.execute("DELETE FROM entities WHERE id = ?", (eid,))
+                    done["entities"].append(eid)
+                if not done["entities"]:
+                    return done
+                conn.execute(
+                    "DELETE FROM relations WHERE src_id = ? AND dst_id = ?", (self_id, self_id)
+                )
+                conn.execute(
+                    "DELETE FROM relations WHERE valid_to IS NULL AND EXISTS (SELECT 1 FROM "
+                    "relations r2 WHERE r2.src_id = relations.src_id AND r2.rel = relations.rel "
+                    "AND r2.dst_id = relations.dst_id AND r2.valid_to IS NULL "
+                    "AND r2.id < relations.id)"
+                )
+                conn.execute(
+                    "UPDATE entities SET aliases = ? WHERE id = ?",
+                    (json.dumps(aliases, ensure_ascii=False), self_id),
+                )
+                for old_id, into_id in merges:
+                    old = self._get_fact_tx(conn, old_id)
+                    into = self._get_fact_tx(conn, into_id)
+                    if old is None or into is None or old_id == into_id:
+                        continue
+                    if not (old.is_current and into.is_current):
+                        continue
+                    conn.execute(
+                        "UPDATE facts SET valid_to = ?, superseded_by = ? WHERE id = ?",
+                        (max(into.created_at, old.created_at), into_id, old_id),
+                    )
+                    conn.execute(
+                        "UPDATE relations SET fact_id = ? WHERE fact_id = ? AND valid_to IS NULL",
+                        (into_id, old_id),
+                    )
+                    after = self._get_fact_tx(conn, old_id)
+                    self._audit(
+                        conn,
+                        "merge",
+                        old_id,
+                        _snapshot(old),
+                        _snapshot(after) if after else None,
+                        reason,
+                    )
+                    retired.append(old_id)
+                    done["merges"].append((old_id, into_id))
+                gen = self._after_fact_write(conn)
+            self._np_apply(gen, [("retire", fid, None, _NEVER) for fid in retired])
+        return done
 
     def retention_candidates(self, before: str) -> list[tuple[Episode, list[str]]]:
         """Episodes older than ``before`` that extraction is finished with (never pending), not

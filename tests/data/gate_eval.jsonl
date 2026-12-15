@@ -78,3 +78,10 @@
 {"type": "turn", "text": "Always set the volume to 20 when I say good night", "extract": true, "note": "v0.3: standing rule that mentions a device"}
 {"type": "turn", "text": "My favorite song is Hey Jude", "extract": true, "note": "v0.3: device word, but a preference"}
 {"type": "turn", "text": "I just bought a new TV for my mom", "extract": true, "note": "v0.3: device word, statement"}
+{"type": "turn", "text": "Hey Jarvis, can you tell me something about myself", "extract": false, "note": "v0.3.1: the live bug; asks, asserts nothing"}
+{"type": "turn", "text": "what do you know about me", "extract": false, "note": "v0.3.1: memory question"}
+{"type": "turn", "text": "where am I from?", "extract": false, "note": "v0.3.1: question about the user"}
+{"type": "turn", "text": "do you remember my sister's name?", "extract": false, "note": "v0.3.1: memory question"}
+{"type": "turn", "text": "where am I from? I moved to Portland", "extract": true, "note": "v0.3.1: asks and asserts"}
+{"type": "turn", "text": "did you know I'm vegetarian?", "extract": true, "note": "v0.3.1: news in question form"}
+{"type": "turn", "text": "can you remember that my sister's name is Priya?", "extract": true, "note": "v0.3.1: assertion inside a request"}

@@ -346,6 +346,31 @@ def cmd_consolidate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_repair(args: argparse.Namespace) -> int:
+    """Fold entities that are really the user ("Ishaan", "me") into the user (v0.3.1, D-055).
+    Runs on its own whenever Hearth opens the database; this shows what it did or would do."""
+    cfg = _config(args)
+    with HearthEngine(cfg, self_repair=False) as eng:
+        if not args.dry_run:
+            eng.learn_self_names(f.text for f in eng.store.facts_about(eng.self_entity_id()))
+        report = eng.repair_self_entity(dry_run=args.dry_run)
+        names = eng.self_names()
+    if args.json:
+        _print_json({**report.to_dict(), "self_names": len(names)})
+        return 0
+    head = "dry run, nothing written: would fold" if args.dry_run else "done: folded"
+    print(
+        f"{head} {len(report.entities)} entities into the user ({report.facts_moved} facts "
+        f"moved, {len(report.merges)} duplicates merged); the user goes by {len(names)} "
+        "name(s) besides 'user'"
+    )
+    for old, kept in report.merges:
+        print(f"  merged #{old} into #{kept}")
+    if report.backup:
+        print(f"backup: {report.backup}")
+    return 0
+
+
 def _fact_row(f: Fact, subject: str) -> str:
     if f.superseded_by is not None:
         state = f"replaced by #{f.superseded_by} {(f.valid_to or '')[:10]}"
@@ -593,6 +618,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true", help="report what would change; write nothing")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_consolidate)
+
+    s = sub.add_parser(
+        "repair",
+        help="fold duplicate entities for the user (e.g. their own name) into 'user'",
+    )
+    s.add_argument("--dry-run", action="store_true", help="report what would change; write nothing")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_repair)
 
     s = sub.add_parser("facts", help="list facts with ids, kind, durability, expiry and dates")
     s.add_argument("--all", action="store_true", help="include replaced and expired facts")

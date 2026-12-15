@@ -15,14 +15,17 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING, Literal
 
+import numpy as np
 from pydantic import BaseModel, Field, field_validator
 
+from .consolidate import key_tokens, subject_names
 from .embed import Vector
 from .errors import HearthError, LLMError
+from .identity import restated_by, to_user_subject
 from .llm import LLMClient
 from .models import ENTITY_TYPES, FACT_KINDS, SELF_ENTITY, Fact, format_ts, parse_ts
 from .scrub import scrub
-from .text import WakePhrases
+from .text import WakePhrases, strip_injected_memory
 
 if TYPE_CHECKING:
     from .engine import HearthEngine
@@ -196,6 +199,72 @@ def is_device_action_fact(fact_text: str, turn_text: str) -> bool:
     return bool(DEVICE_WORDS.search(fact_text) and _DEVICE_FACT.search(fact_text))
 
 
+# ---------------------------------------------------------------- questions (v0.3.1, D-055)
+#: "tell me about myself", "remind me what my sister's name is"; not "remind me to ...".
+_ASK_ME = re.compile(
+    r"^(?:tell|show|give|remind)\s+(?:me|us)\b(?!\s+to\b)|^what\s+do\s+you\s+(?:know|remember)\b",
+    re.IGNORECASE,
+)
+_SENTENCE = re.compile(r"[^.?!;]+[.?!;]*")
+_AUX = frozenset(
+    "am is are was were do does did can could should would will shall may might must have has "
+    "had".split()
+)
+_WH = frozenset(
+    "what what's whats where where's when who who's whom whose why how how's which whether "
+    "if".split()
+)
+_SUBJECT = frozenset("i i'm im i've ive i'd i'll we we're we've we'd we'll".split())
+#: "my sister's name is Priya" inside a question; not "what is my sister's name".
+_MY_COPULA = re.compile(
+    r"\b(?:my|our)\s+(?:[\w']+\s+){0,3}?(?:is|are|was|were|has|have|had)\b", re.IGNORECASE
+)
+#: Openers that carry news in question form: "did you know Sam moved", "guess what".
+_TELLS = re.compile(
+    r"\b(?:did\s+you\s+know|do\s+you\s+know\s+that|guess\s+what|(?<!do\s)(?<!did\s)you\s+know\s+what|"
+    r"have\s+you\s+heard|just\s+so\s+you\s+know|for\s+the\s+record|by\s+the\s+way|fyi|"
+    r"remember\s+that|note\s+that|keep\s+in\s+mind)\b",
+    re.IGNORECASE,
+)
+_THAT_CLAUSE = re.compile(
+    r"\bthat\s+(?:(?i:i|i'm|i've|we|we're|my|our|he|she|they)\b|[A-Z][a-z]+\s+\w+)"
+)
+
+
+def _asserts(sentence: str) -> bool:
+    """Does this sentence state something, even inside a question? "where am I from" doesn't;
+    "where's my umbrella, I'm going out" and "did you know I moved" do."""
+    if _TELLS.search(sentence) or _THAT_CLAUSE.search(sentence):
+        return True
+    tokens = _WORD.findall(sentence.lower())
+    for i, tok in enumerate(tokens):
+        if tok in _SUBJECT:
+            prev = tokens[i - 1] if i else ""
+            if prev not in _AUX and prev not in _WH:  # not "am I", not "where I live"
+                return True
+    for m in _MY_COPULA.finditer(sentence):
+        before = _WORD.findall(sentence[: m.start()].lower())
+        if not before or before[-1] not in _WH:  # not "what my sister's name is"
+            return True
+    return False
+
+
+def is_question_only(text: str) -> bool:
+    """Every sentence asks something (a question, or "tell me about ...") and none states
+    anything: "tell me something about myself", "what do you know about me", "where am I from?".
+    Such a turn can't teach memory anything; at most the reply recites it (v0.3.1, D-055).
+    "where am I from? I moved to Portland" is not question-only."""
+    sentences = [x.strip() for x in _SENTENCE.findall(text) if x.strip(" .?!;,")]
+    if not sentences or is_instruction(text):  # "could you always call me Ish?" is a rule
+        return False
+    for sentence in sentences:
+        core = strip_request_prefix(sentence)
+        asks = is_question(sentence) or _ASK_ME.match(core) is not None
+        if not asks or _asserts(sentence):
+            return False
+    return True
+
+
 @dataclass(frozen=True, slots=True)
 class GateDecision:
     extract: bool
@@ -222,8 +291,9 @@ def gate(
     """Decide whether a user turn is worth an LLM extraction call (most turns aren't).
 
     ``text`` must already be normalized (wake phrase stripped, see ``hearthmem.text``).
-    Order: too short → device command / chit-chat → first person → known entity →
-    proper noun in a statement (not a question). ``ignore_names``: wake words like "jarvis".
+    Order: too short → device command / chit-chat → instruction → first person → known
+    entity → proper noun in a statement (not a question). A first-person or known-entity turn
+    that only asks and asserts nothing is skipped (v0.3.1). ``ignore_names``: wake words.
     """
     clean = " ".join(text.split())
     if word_count(clean) < min_words:
@@ -238,8 +308,12 @@ def gate(
         return GateDecision(True, "instruction to the assistant")
     personal = _REQUEST_ME.sub("", clean, count=1)
     if any(w in FIRST_PERSON for w in _WORD.findall(personal.lower())):
+        if is_question_only(clean):
+            return GateDecision(False, QUESTION_ONLY)
         return GateDecision(True, "first person")
     if known_entity is not None and known_entity(clean):
+        if is_question_only(clean):
+            return GateDecision(False, QUESTION_ONLY)
         return GateDecision(True, "known entity")
     if not is_question(clean) and _LOOKUP.match(clean) is None:
         words = clean.split()
@@ -249,6 +323,10 @@ def gate(
             if _PROPER.fullmatch(token) and token.lower() not in ignore_names:
                 return GateDecision(True, "named entity in a statement")
     return GateDecision(False, "no personal reference")
+
+
+#: Gate reason for a turn that only asks (v0.3.1).
+QUESTION_ONLY = "question, nothing asserted"
 
 
 def compile_patterns(patterns: Sequence[str]) -> list[re.Pattern[str]]:
@@ -334,9 +412,12 @@ class DecisionResponse(BaseModel):
 # ---------------------------------------------------------------- prompts (§10.2, §10.3)
 #: Prompt v2 (v0.3, D-046), written for a 9B local model (Qwen3.5-9B through Hermes): short rules,
 #: one example per field, a flat schema. v1 was the spec's §10.2 starting point.
-EXTRACTION_PROMPT_VERSION = 2
+EXTRACTION_PROMPT_VERSION = 3
 EXTRACTION_SYSTEM = """You save facts about the user from what the user tells their voice assistant.
 Today is {weekday} {today}, {time} local time.
+
+Use only the user's own words. An earlier assistant message may be shown so you can understand a
+short answer; never save anything the assistant said, such as facts it recalled from memory.
 
 Save a fact only when the user tells the assistant something about themselves or their life:
 who they are, what they like, the people, pets and places in their life, their plans, and
@@ -353,7 +434,8 @@ Save nothing for:
 Reply with JSON only: {{"facts": [...]}}, or {{"facts": []}} when there is nothing to save.
 Each fact has these fields (example values in quotes):
 - "text": one short third-person sentence. "The user's brother Sam lives in Denver."
-- "subject": "user", or the name the user uses for the person, pet, place or thing. "Sam"
+- "subject": "user" for the user, even where the user's own name would fit; otherwise the
+  name the user uses for the person, pet, place or thing. "Sam"
 - "subject_type": person, place, org, device, project, pet or thing. "person"
 - "kind": attribute, preference, relationship, event, plan or instruction. "relationship"
   instruction means a standing rule for how the assistant should behave from now on, often with
@@ -452,18 +534,40 @@ def resolve_expiry(
     return "temporary", format_ts(said_at + EXPIRY_TRANSIENT)
 
 
-def extraction_user_message(user_text: str, assistant_text: str) -> str:
+def extraction_user_message(user_text: str, context: str = "") -> str:
+    """``context``: the assistant's message *before* this turn (what the user may be answering),
+    never the reply to it, which is where recalled memory gets recited (v0.3.1, D-055)."""
     msg = f"USER TURN:\n{user_text}"
-    if assistant_text:
-        msg += f"\n\nASSISTANT REPLY (context only, never a source of facts):\n{assistant_text}"
+    if context:
+        msg += "\n\nEARLIER ASSISTANT MESSAGE (context only, never a source of facts):\n" + context
     return msg
 
 
+def is_ungrounded(fact_text: str, user_text: str, context: str, ignore: frozenset[str]) -> bool:
+    """An extracted fact naming something (a name, a number) that the user never said but the
+    assistant's context did: it came from the context, not the user (v0.3.1, D-055)."""
+    if not context:
+        return False
+    missing = key_tokens(fact_text, ignore) - _said(user_text)
+    return bool(missing) and missing <= _said(context)
+
+
+def _said(text: str) -> set[str]:
+    out = {w.lower().removesuffix("'s") for w in _WORD.findall(text)}
+    out.update(m.group(0).replace(",", "") for m in re.finditer(r"\d+(?:[.:,]\d+)*", text))
+    return out
+
+
 def decision_user_message(
-    candidates: Sequence[ExtractedFact], existing: Sequence[Sequence[Fact]]
+    candidates: Sequence[ExtractedFact],
+    existing: Sequence[Sequence[Fact]],
+    indexes: Sequence[int] | None = None,
 ) -> str:
+    """``indexes``: only these candidates (the others were already decided)."""
     parts: list[str] = []
     for i, (cand, olds) in enumerate(zip(candidates, existing, strict=True)):
+        if indexes is not None and i not in indexes:
+            continue
         parts.append(f"NEW FACT {i}: {cand.text}")
         if olds:
             parts.extend(f"  EXISTING [id={f.id}]: {f.text}" for f in olds)
@@ -483,6 +587,8 @@ class ExtractionOutcome:
     retracted: list[int] = field(default_factory=list)
     unchanged: list[int] = field(default_factory=list)  # candidate indexes with NONE / duplicates
     dropped: int = 0  # candidates discarded after extraction (device actions recorded as facts)
+    ungrounded: int = 0  # candidates whose names/numbers came from the assistant, not the user
+    known: int = 0  # candidates that only restated a known fact (NONE without an LLM call)
     llm_calls: int = 0
 
 
@@ -581,32 +687,36 @@ class Extractor:
 
     def _process(self, episode_id: int) -> ExtractionOutcome:
         store = self.engine.store
-        # Invariant: the paired assistant turn is always episode_id + 1, because store.add_turn
-        # inserts both in one transaction under the write lock (pinned by a store test).
-        eps = store.get_episodes([episode_id, episode_id + 1])
+        # Invariant: add_turn stores each exchange as (user, assistant) with consecutive ids in
+        # one transaction, so the assistant message *before* this turn is episode_id - 1.
+        eps = store.get_episodes([episode_id - 1, episode_id])
         user = next((e for e in eps if e.id == episode_id and e.role == "user"), None)
         if user is None:
             return ExtractionOutcome(episode_id, "missing", "no such user episode")
         if user.extracted != 0:
             # already handled: backlog sweeps may queue an episode twice (D-034)
             return ExtractionOutcome(episode_id, "already", "not pending")
-        assistant = next(
+        # Context is what the assistant said before the user spoke (a question the user may be
+        # answering), never its reply to this turn: that reply is where recalled memory gets
+        # recited back, and facts may only come from the user's own words (v0.3.1, D-055).
+        before = next(
             (
                 e
                 for e in eps
-                if e.id == episode_id + 1
+                if e.id == episode_id - 1
                 and e.role == "assistant"
                 and e.session_id == user.session_id
+                and not e.text.startswith(("[forgotten]", "[summary]"))
             ),
             None,
         )
         out = ExtractionOutcome(episode_id, "done")
 
-        # 1. scrub
-        u = scrub(self.wake.normalize(user.text))
+        # 1. scrub (and drop any recalled-memory block a host pasted into the turn)
+        u = scrub(self.wake.normalize(strip_injected_memory(user.text)))
         if u.mostly_secret:
             return self._skip(episode_id, "mostly secret material")
-        a_text = scrub(assistant.text).text if assistant else ""
+        context = scrub(strip_injected_memory(before.text)).text if before else ""
 
         # 2. gate
         g = self.gate(u.text)
@@ -623,11 +733,14 @@ class Extractor:
         said_at = parse_ts(user.ts) or self.clock()
         resp = self.llm.complete_json(
             extraction_system(self._local(said_at)),
-            extraction_user_message(u.text, a_text),
+            extraction_user_message(u.text, context),
             ExtractionResponse,
             timeout_s=timeout,
         )
         out.llm_calls += 1
+        ignore = subject_names(self.engine, [self.engine.self_entity_id()]).get(
+            self.engine.self_entity_id(), frozenset()
+        )
         candidates = []
         for c in resp.facts:
             if scrub(c.text).redactions:
@@ -636,6 +749,10 @@ class Extractor:
                 log.debug("episode %d: dropped a device action extracted as a fact", episode_id)
                 out.dropped += 1
                 continue
+            if is_ungrounded(c.text, u.text, context, ignore):
+                log.debug("episode %d: dropped a fact taken from the assistant's words", episode_id)
+                out.ungrounded += 1
+                continue
             candidates.append(c)
         if not candidates:
             store.mark_episode(episode_id, 1)
@@ -643,7 +760,11 @@ class Extractor:
             return out
 
         return self.commit_candidates(
-            candidates, source_episode=episode_id, outcome=out, said_at=said_at
+            candidates,
+            source_episode=episode_id,
+            outcome=out,
+            said_at=said_at,
+            recalled=self.engine.recalled_for(user.text),
         )
 
     def _skip(self, episode_id: int, reason: str) -> ExtractionOutcome:
@@ -663,43 +784,89 @@ class Extractor:
         source_episode: int | None = None,
         outcome: ExtractionOutcome | None = None,
         said_at: datetime | None = None,
+        recalled: Sequence[int] = (),
     ) -> ExtractionOutcome:
         """Steps 4–8: compare, decide (one LLM call per batch), commit, rebuild the profile.
 
-        Also used by ``HearthEngine.remember`` for direct writes when an LLM is configured.
+        ``recalled``: ids of the facts recalled for this turn; a candidate is also checked
+        against them (v0.3.1). Also used by ``HearthEngine.remember`` for direct writes when an
+        LLM is configured.
         """
         store = self.engine.store
         out = outcome or ExtractionOutcome(source_episode or 0, "done")
-        timeout = self.engine.config.llm_timeout_s
+        cfg = self.engine.config
+        timeout = cfg.llm_timeout_s
         when = said_at or self.clock()
+        self_id = self.engine.self_entity_id()
+        names = self.engine.self_names()
 
         # 4. compare
         # Resolve subjects WITHOUT creating them: a candidate that ends up NONE, gets dropped, or
         # whose batch fails mid-way must not leave a junk entity behind (v0.2 review). Entities
-        # are created only when a fact is actually written (ADD/UPDATE below).
+        # are created only when a fact is actually written (ADD/UPDATE below). Any name for the
+        # user resolves to the user, and such a fact is worded "The user ..." (v0.3.1, D-055).
         subjects = [self.engine.resolve_subject(c.subject, _stype(c)) for c in candidates]
+        candidates = [
+            c.model_copy(update={"text": to_user_subject(c.text, names)}) if sid == self_id else c
+            for c, sid in zip(candidates, subjects, strict=True)
+        ]
         vectors = self.engine.embedder.embed_passages([c.text for c in candidates])
         existing = [
             self._similar(c.text, vec, sid) if sid is not None else []
             for c, vec, sid in zip(candidates, vectors, subjects, strict=True)
         ]
 
+        # 4b. known facts (v0.3.1 layer 3): a candidate that only restates a current fact, about
+        # any subject or recalled for this turn, is NONE without asking the model.
+        recalled_facts = [f for f in store.get_facts(list(recalled)) if f.is_current]
+        ignores = subject_names(self.engine, [sid for sid in subjects if sid is not None])
+        decisions: dict[int, Decision] = {}
+        for i, (cand, vec, sid) in enumerate(zip(candidates, vectors, subjects, strict=True)):
+            pool = self._known_pool(cand.text, vec, existing[i], recalled_facts)
+            vecs = store.get_embeddings([f.id for f in pool if f.id is not None])
+            known = restated_by(
+                cand.text,
+                vec,
+                pool,
+                vecs,
+                threshold=cfg.dedupe_threshold,
+                ignore=ignores.get(sid, frozenset()) | ignores.get(self_id, frozenset()),
+                names=names,
+            )
+            if known is not None:
+                decisions[i] = Decision(new_index=i, action="NONE", reason="already known")
+                out.known += 1
+                continue
+            # recalled facts close to the candidate go to the decision step too, so a change to
+            # one of them can become an UPDATE
+            extra = [
+                f
+                for f in recalled_facts
+                if f.id in vecs
+                and f not in existing[i]
+                and _cos(vec, vecs[f.id or 0]) >= cfg.min_cos
+            ]
+            existing[i] = [*existing[i], *extra][:6]
+
         # 5. decide (skip the call when nothing similar exists: everything is an ADD)
-        if any(existing):
+        undecided = [i for i in range(len(candidates)) if i not in decisions]
+        if any(existing[i] for i in undecided):
             dresp = self.llm.complete_json(
                 DECISION_SYSTEM,
-                decision_user_message(candidates, existing),
+                decision_user_message(candidates, existing, undecided),
                 DecisionResponse,
                 timeout_s=timeout,
             )
             out.llm_calls += 1
-            decisions = self._validate(dresp.decisions, candidates, existing)
+            for i, decided in self._validate(dresp.decisions, candidates, existing).items():
+                if i in undecided:
+                    decisions[i] = decided
         else:
-            decisions = {i: Decision(new_index=i, action="ADD") for i in range(len(candidates))}
+            decisions.update({i: Decision(new_index=i, action="ADD") for i in undecided})
 
         # 6. commit, each decision in its own transaction
         profile_dirty = False
-        self_id = self.engine.self_entity_id()
+        about_self: list[str] = []
         for i, cand in enumerate(candidates):
             d = decisions.get(i)
             if d is None or d.action == "NONE":
@@ -742,15 +909,34 @@ class Extractor:
             for r in cand.relations:
                 obj = self.engine.subject_id_for(r.object, r.object_type)[0]
                 store.upsert_relation(sid, r.rel, obj, fact_id=fact.id)
-            if sid == self_id and cand.kind in _PROFILE_KINDS:
-                profile_dirty = True
+            if sid == self_id:
+                about_self.append(fact.text)
+                profile_dirty = profile_dirty or cand.kind in _PROFILE_KINDS
 
         # 7. profile  8. mark done
         if profile_dirty:
             self.engine.rebuild_profile()
+        if about_self:
+            self.engine.note_self_facts(about_self)  # "The user's name is ..." -> an alias
         if source_episode is not None:
             store.mark_episode(source_episode, 1)
         return out
+
+    def _known_pool(
+        self, text: str, vec: Vector, same_subject: Sequence[Fact], recalled: Sequence[Fact]
+    ) -> list[Fact]:
+        """Current facts a candidate might restate: similar facts about its subject, the most
+        similar facts about anything (the model doesn't always pick the same subject), and the
+        facts recalled for this turn."""
+        store = self.engine.store
+        k = self.engine.config.candidate_k
+        ids = [fid for fid, _ in store.search_vector(vec, k=k)]
+        ids += [fid for fid, _ in store.search_text(text, k=k) if fid not in ids]
+        pool = {f.id: f for f in [*same_subject, *recalled] if f.id is not None}
+        for f in store.get_facts(ids):
+            if f.id is not None and f.is_current:
+                pool.setdefault(f.id, f)
+        return list(pool.values())
 
     def _similar(self, text: str, vec: Vector, subject_id: int) -> list[Fact]:
         """Current facts most like ``text``, about the same subject: top 5 (§10.1 step 4)."""
@@ -791,6 +977,11 @@ class Extractor:
 
 
 _PROFILE_KINDS = frozenset({"attribute", "preference", "instruction"})
+
+
+def _cos(a: Vector, b: Vector) -> float:
+    x, y = np.asarray(a, dtype=np.float32), np.asarray(b, dtype=np.float32)
+    return float(x @ y / max(float(np.linalg.norm(x) * np.linalg.norm(y)), 1e-9))
 
 
 def _stype(c: ExtractedFact) -> str | None:

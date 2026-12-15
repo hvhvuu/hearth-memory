@@ -9,8 +9,10 @@ One pass, in this order:
    ``dedupe_threshold`` are merged, the older superseded by the newer. Two guards keep
    near-identical *contradictions* apart (bge-small puts "parked on level 3" and "level 5" at
    0.93): the older fact may not carry a name or number the newer one lacks, both must name the
-   same people or pets ("brother" vs "sister"), and they must agree on negation. A durable fact is never merged into a temporary one, which would make it
-   expire.
+   same people or pets ("brother" vs "sister"), and they must agree on negation. A durable fact
+   is never merged into a temporary one, which would make it expire. The subject's own names
+   and aliases don't count as names here: "Ishaan is from Seattle" and "The user is from
+   Seattle" are one fact when the user is Ishaan (v0.3.1, D-055).
 3. **Episode retention**: finished episodes older than ``episode_retention_days`` are replaced
    by a one-line summary of the facts they produced, or deleted when they produced none.
    Pending episodes are never touched; redacted (``[forgotten]``) ones stay redacted.
@@ -88,14 +90,17 @@ class ConsolidationReport:
 
 
 # ---------------------------------------------------------------------------- dedupe guards
-def key_tokens(text: str) -> set[str]:
-    """Numbers and capitalized words (names, places) in a fact, lowercased."""
+def key_tokens(text: str, ignore: frozenset[str] = frozenset()) -> set[str]:
+    """Numbers and capitalized words (names, places) in a fact, lowercased. ``ignore``: names of
+    the fact's own subject ("Ishaan" in a fact about the user who is Ishaan, D-055)."""
     tokens = {m.group(0).replace(",", "") for m in _NUMBER.finditer(text)}
     for i, m in enumerate(_WORD.finditer(text)):
         word = m.group(0)
         if i == 0 or not word[0].isupper() or word.lower() in _NOT_NAMES:
             continue
-        tokens.add(word.lower().removesuffix("'s"))
+        token = word.lower().removesuffix("'s")
+        if token not in ignore:
+            tokens.add(token)
     return tokens
 
 
@@ -103,15 +108,30 @@ def is_negated(text: str) -> bool:
     return _NEGATION.search(text) is not None
 
 
-def merge_blocker(older: Fact, newer: Fact) -> str | None:
-    """Why ``older`` must not be merged into ``newer`` despite being similar, or None."""
+def merge_blocker(older: Fact, newer: Fact, ignore: frozenset[str] = frozenset()) -> str | None:
+    """Why ``older`` must not be merged into ``newer`` despite being similar, or None.
+    ``ignore``: the subject's own names and aliases, which don't make two facts differ."""
     if older.durability == "durable" and newer.durability == "temporary":
         return "durable into temporary"
     if is_negated(older.text) != is_negated(newer.text):
         return "negation differs"
-    if not key_tokens(older.text) <= key_tokens(newer.text):
+    if not key_tokens(older.text, ignore) <= key_tokens(newer.text, ignore):
         return "names or numbers differ"
     if role_words(older.text) != role_words(newer.text):
+        return "people or pets differ"
+    return None
+
+
+def restatement_blocker(
+    new_text: str, known: Fact, ignore: frozenset[str] = frozenset()
+) -> str | None:
+    """Why a new, similar fact is more than a restatement of ``known``, or None (v0.3.1): it adds
+    a name or number, names other people or pets, or flips negation."""
+    if is_negated(new_text) != is_negated(known.text):
+        return "negation differs"
+    if not key_tokens(new_text, ignore) <= key_tokens(known.text, ignore):
+        return "adds a name or number"
+    if role_words(new_text) != role_words(known.text):
         return "people or pets differ"
     return None
 
@@ -129,7 +149,10 @@ _BLOCK = 512
 
 
 def plan_merges(
-    facts: list[Fact], vectors: dict[int, Any], threshold: float
+    facts: list[Fact],
+    vectors: dict[int, Any],
+    threshold: float,
+    ignore: frozenset[str] = frozenset(),
 ) -> tuple[list[tuple[int, int]], int]:
     """(old id, kept id) pairs for one subject's current facts, plus how many were blocked.
 
@@ -165,7 +188,7 @@ def plan_merges(
         for j, _sim in sorted(above[i], key=lambda js: -js[1]):
             if j not in kept:
                 continue
-            if merge_blocker(fact, ordered[j]) is not None:
+            if merge_blocker(fact, ordered[j], ignore) is not None:
                 saw_blocked = True
                 continue
             best = j
@@ -222,8 +245,10 @@ def consolidate(
     groups = [g for g in by_subject.values() if len(g) > 1]
     if groups:
         vectors = store.get_embeddings([f.id for g in groups for f in g if f.id is not None])
+        names = subject_names(engine, [g[0].subject_id for g in groups])
         for group in groups:
-            merges, blocked = plan_merges(group, vectors, cfg.dedupe_threshold)
+            ignore = names.get(group[0].subject_id, frozenset())
+            merges, blocked = plan_merges(group, vectors, cfg.dedupe_threshold, ignore)
             report.blocked_merges += blocked
             for old_id, into_id in merges:
                 if dry_run or store.merge_fact(old_id, into_id, "consolidation: near-duplicate"):
@@ -279,6 +304,25 @@ def consolidate(
         report.duration_ms,
     )
     return report
+
+
+def subject_names(
+    engine: HearthEngine, subject_ids: list[int | None]
+) -> dict[int | None, frozenset[str]]:
+    """Per subject, the words of its own names and aliases: two facts that differ only in which
+    name they use for their subject are the same fact (v0.3.1, D-055). The user's entity also
+    counts "user" and every name the user goes by."""
+    from .identity import name_tokens
+
+    ids = [i for i in subject_ids if i is not None]
+    out: dict[int | None, frozenset[str]] = {}
+    self_id = engine.self_entity_id()
+    for ent in engine.store.get_entities(ids):
+        if ent.id == self_id:
+            out[ent.id] = name_tokens(engine.self_names())
+        elif ent.id is not None:
+            out[ent.id] = name_tokens([ent.name, *ent.aliases])
+    return out
 
 
 def record_run(engine: HearthEngine, report: ConsolidationReport) -> None:

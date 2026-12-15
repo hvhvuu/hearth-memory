@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from types import TracebackType
 from typing import Any
 
@@ -163,6 +164,20 @@ class MemoryStore(ABC):
         self, fact_ids: Sequence[int], reason: str = "expired", now: str | None = None
     ) -> list[int]:
         """*Extension.* ``valid_to = expires_at`` plus an ``expire`` audit row; returns ids done."""
+
+    @abstractmethod
+    def backup(self, tag: str) -> Path:
+        """Consistent copy of the database next to it; returns its path (D-055)."""
+
+    @abstractmethod
+    def repair_self_entity(
+        self,
+        self_id: int,
+        entity_ids: Sequence[int],
+        merges: Sequence[tuple[int, int]],
+        reason: str,
+    ) -> dict[str, Any]:
+        """Fold entities that are really the user into ``self_id`` (v0.3.1, D-055)."""
 
     @abstractmethod
     def merge_fact(self, old_id: int, into_id: int, reason: str) -> bool:

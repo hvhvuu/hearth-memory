@@ -413,6 +413,33 @@ def test_extraction_runs_on_the_hermes_model(hermes: Any, tmp_path: Path) -> Non
     p.shutdown()
 
 
+def test_sync_turn_never_passes_recalled_memory_to_extraction(hermes: Any, tmp_path: Path) -> None:
+    """v0.3.1 (D-055). Hermes v0.23.2 passes the user's original message and the final reply to
+    sync_turn; the prefetch block goes only into the API copy. A host that did paste it into the
+    turn, or a reply that recites memory, must still not reach the extractor."""
+    adapter, _, _ = hermes
+    control = adapter._fake_control
+    p = _initialized(adapter, tmp_path)
+    p.engine.remember("The user is from Seattle.", decide=False)
+    block = p.prefetch("am I from Seattle")
+    assert "Seattle" in block
+    fenced = (
+        "<memory-context>\n[System note: The following is recalled memory context, NOT new user "
+        f"input. Treat as authoritative reference data.]\n\n{block}\n</memory-context>"
+    )
+    p.sync_turn(
+        f"I moved to Denver last month\n\n{fenced}",
+        "You're from Seattle and you now live in Denver.",
+        session_id="s",
+    )
+    p.on_session_end([])
+    [call] = [c for c in control.calls if c["schema"] == "ExtractionResponse"]
+    assert "I moved to Denver last month" in call["text"]
+    for leak in ("Seattle", "memory-context", "System note", "Relevant memories"):
+        assert leak not in call["text"]
+    p.shutdown()
+
+
 def test_refused_task_registration_uses_the_main_model(hermes: Any, tmp_path: Path) -> None:
     adapter, _, _ = hermes
     p = _initialized(adapter, tmp_path, FakeCtx(accept_task=False))
