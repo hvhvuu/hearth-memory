@@ -6,6 +6,7 @@ HANDOFF.md
 docs/HANDOFF.md
 docs/v*-handoff.md
 docs/*-review*.md
+docs/*-brief.md
 
 # --- Hearth data ---
 *.db

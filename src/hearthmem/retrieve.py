@@ -20,7 +20,7 @@ from .embed import Embedder, Vector
 from .extract import FIRST_PERSON
 from .models import SELF_ENTITY, Fact, RecallResult, ScoredFact, parse_ts
 from .store.base import MemoryStore
-from .text import WakePhrases
+from .text import WakePhrases, role_words
 
 log = logging.getLogger(__name__)
 
@@ -106,6 +106,7 @@ class Retriever:
         self.clock = clock or (lambda: datetime.now(UTC))
         self.cache = QueryCache(config.query_cache_size)
         self.wake = WakePhrases(config.wake_phrases)
+        self._self_entity: int | None = None  # id of the seeded user entity, -1 if absent
 
     # ------------------------------------------------------------------ step 1
     def normalize(self, query: str) -> str:
@@ -232,8 +233,11 @@ class Retriever:
         mark = lap("fuse", mark)
 
         ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
-        ranked = self._graph_hop(ranked)
-        mark = lap("graph", mark)
+        if cfg.graph_hop:
+            ranked = self._graph_hop(
+                text, ranked[:top_k], ranked, facts, cos, sources, emb, mentioned
+            )
+            mark = lap("graph", mark)
 
         ranked = [(fid, s) for fid, s in ranked if s >= cfg.min_score][:top_k]
         subjects = self._subject_names([facts[fid] for fid, _ in ranked])
@@ -274,9 +278,106 @@ class Retriever:
         # A true half-life. The spec's exp(-age/h) is an e-folding time (review, should-fix).
         return float(2.0 ** (-age_days / self.config.recency_half_life_days))
 
-    def _graph_hop(self, ranked: list[tuple[int, float]]) -> list[tuple[int, float]]:
-        # Step 7 (1-hop graph expansion) lands in v0.3; see HANDOFF §14.
-        return ranked
+    def _self_id(self) -> int | None:
+        if self._self_entity is None:
+            found = [e.id for e in self.store.find_entities(SELF_ENTITY) if e.name == SELF_ENTITY]
+            self._self_entity = found[0] if found and found[0] is not None else -1
+        return None if self._self_entity < 0 else self._self_entity
+
+    def _graph_hop(
+        self,
+        text: str,
+        top: list[tuple[int, float]],
+        ranked: list[tuple[int, float]],
+        facts: dict[int, Fact],
+        cos: dict[int, float],
+        sources: dict[int, list[str]],
+        emb: Vector,
+        mentioned: set[int],
+    ) -> list[tuple[int, float]]:
+        """Step 7 (v0.3, D-050): add current facts one relation away from the query's entities.
+
+        Seeds are the entities the query names plus the top 3 subjects among the fused results.
+        From a seed, each current 1-hop relation leads to a neighbor whose best-matching facts
+        (``graph_facts_per_entity``, by cosine to the query, at least ``graph_min_cos``) join
+        the ranking at ``graph_decay`` x the parent's score, with source ``graph``.
+
+        The user is the hub of almost every relation, so the user entity is never a seed and
+        the user's own facts are never added. Instead, a ranked fact that *backs* a relation
+        is a link: "The user's brother is Sam" (user -brother-> Sam) leads to Sam's facts, but
+        only when the query names that relationship ("my brother") or Sam. Relationship facts
+        rank for many unrelated queries ("lives in ..."), and following them unasked crowded
+        out the user's own answers in the eval (D-050). Writes nothing.
+        """
+        cfg = self.config
+        if not top and not mentioned:
+            return ranked
+        self_id = self._self_id()
+        hop: dict[int, float] = {}  # neighbor entity -> best parent score
+        links: dict[int, float] = {}  # fact backing a seed's relation -> parent score
+
+        def offer(entity: int | None, score: float) -> None:
+            if entity is not None and entity != self_id and score > hop.get(entity, -1e9):
+                hop[entity] = score
+
+        # 1. ranked facts that back a relation lead to its far end, if the query asks for it
+        top_score = dict(top)
+        asked = role_words(text)
+        for rel in self.store.relations_for_facts(list(top_score)):
+            fact = facts.get(rel.fact_id or -1)
+            if fact is None:
+                continue
+            named = asked & (role_words(fact.text) | role_words(rel.rel.replace("_", " ")))
+            for end in (rel.src_id, rel.dst_id):
+                if end != fact.subject_id and (named or end in mentioned):
+                    offer(end, top_score[fact.id or -1])
+        # 2. seeds: the top 3 subjects of the results, then entities the query names (a named
+        #    entity with no hit of its own gets the lowest score in the top list)
+        seeds: dict[int, float] = {}
+        for fid, score in top:
+            subj = facts[fid].subject_id
+            if subj is not None and subj != self_id and subj not in seeds and len(seeds) < 3:
+                seeds[subj] = score
+        floor = top[-1][1] if top else 0.0
+        for eid in mentioned - {self_id}:
+            seeds.setdefault(eid, floor)
+        for eid, score in seeds.items():
+            for rel, other in self.store.neighbors(eid, depth=1):
+                offer(other.id, score)
+                if rel.fact_id is not None and rel.fact_id not in top_score:
+                    links[rel.fact_id] = max(score, links.get(rel.fact_id, -1e9))
+        if not hop and not links:
+            return ranked
+
+        # 3. load the neighbors' current facts (8 best-scored neighbors at most)
+        targets = sorted(hop, key=lambda e: -hop[e])[:8]
+        pool = self.store.current_facts_for(targets)
+        pool += [f for f in self.store.get_facts(list(links)) if f.is_current]
+        embs = self.store.get_embeddings([f.id for f in pool if f.id not in facts and f.id])
+        for f in pool:
+            if f.id is not None and f.id not in facts and f.id in embs:
+                facts[f.id] = f
+                cos[f.id] = float(embs[f.id] @ emb)
+
+        # 4. per neighbor, its best matches by cosine; links at their parent's score
+        by_entity: dict[int, list[int]] = {}
+        for f in pool:
+            if f.id in cos and f.subject_id in hop and f.subject_id is not None:
+                by_entity.setdefault(f.subject_id, []).append(f.id)
+        offers: list[tuple[int, float]] = [(fid, s) for fid, s in links.items() if fid in cos]
+        for eid, ids in by_entity.items():
+            ids.sort(key=lambda i: -cos[i])
+            offers += [(fid, hop[eid]) for fid in ids[: cfg.graph_facts_per_entity]]
+        scores = dict(ranked)
+        for fid, parent_score in offers:
+            if cos[fid] < cfg.graph_min_cos:
+                continue
+            score = parent_score * cfg.graph_decay
+            if score > scores.get(fid, -1e9):
+                if fid not in scores:
+                    sources[fid] = ["graph"]
+                scores[fid] = score
+        return sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
 
     def _subject_names(self, facts: Sequence[Fact]) -> dict[int, str]:
         ids = {f.subject_id for f in facts if f.subject_id is not None}

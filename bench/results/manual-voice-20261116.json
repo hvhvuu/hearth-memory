@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "manual",
+  "manual": true,
+  "measurement": "voice turn with memory: speech-to-text time and processing time",
+  "timestamp": "2026-11-16",
+  "release": "0.2.2",
+  "method": "Two spoken queries through the Home Assistant voice pipeline, with Hermes Agent as the conversation agent and Hearth v0.2.2 as its memory provider. Stage times read by hand from the pipeline's debug view.",
+  "source": "Home Assistant voice pipeline debug view",
+  "model": "GPT via Hermes",
+  "queries": 2,
+  "stt_s": {
+    "min": 0.38,
+    "max": 0.49
+  },
+  "processing_s": {
+    "min": 2.34,
+    "max": 2.74
+  },
+  "notes": "Ranges over the two queries; which value belongs to which query was not recorded. Processing is the pipeline's conversation-agent stage (Hermes, including Hearth's prefetch and the model's reply); Hearth's own share is not separated. Not produced by a script in bench/, so there is no command, commit or raw data."
+}

@@ -107,18 +107,25 @@ jobs:
         run: |
           hermes/.venv/bin/python -c "import tomllib; print('\n'.join(tomllib.load(open('hearth/pyproject.toml','rb'))['project']['dependencies']))" > deps.txt
           uv pip install -q -p hermes/.venv/bin/python -r deps.txt
+      - name: hermes plugins validate
+        # Hermes's own catalog checks: manifest, capability probe (register() in isolation),
+        # declared tools/hooks, security scan, private core imports. Exits 1 on failure.
+        run: |
+          export HERMES_HOME="$RUNNER_TEMP/hermes-home-validate"
+          mkdir -p "$HERMES_HOME"
+          hermes/.venv/bin/hermes plugins validate hearth
       - name: "Plugin directory: repo copied to $HERMES_HOME/plugins/hearth"
         run: |
           export HERMES_HOME="$RUNNER_TEMP/hermes-home-plugin"
           mkdir -p "$HERMES_HOME/plugins/hearth"
           (cd hearth && git ls-files -z | xargs -0 cp --parents -t "$HERMES_HOME/plugins/hearth")
-          cd hermes && .venv/bin/python ../hearth/ci/hermes_load_check.py plugin-dir
+          cd hermes && .venv/bin/python ../hearth/.github/scripts/hermes_load_check.py plugin-dir
       - name: "Entry point: hearthmem pip-installed, no plugin directory"
         run: |
           uv pip install -q -p hermes/.venv/bin/python --no-deps ./hearth
           export HERMES_HOME="$RUNNER_TEMP/hermes-home-entry-point"
           mkdir -p "$HERMES_HOME"
-          cd hermes && .venv/bin/python ../hearth/ci/hermes_load_check.py entry-point
+          cd hermes && .venv/bin/python ../hearth/.github/scripts/hermes_load_check.py entry-point
 
   slow:
     name: real-model tests (optional)

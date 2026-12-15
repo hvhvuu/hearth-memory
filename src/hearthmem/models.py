@@ -9,9 +9,13 @@ from typing import Any, Literal, get_args
 
 FactKind = Literal["attribute", "preference", "event", "plan", "relationship", "instruction"]
 EntityType = Literal["person", "place", "org", "device", "project", "pet", "thing", "self"]
+#: ``durable``: identity, preferences, relationships, long-term facts. ``temporary``: true for a
+#: while (where something is right now, short-term plans, passing states); carries ``expires_at``.
+Durability = Literal["durable", "temporary"]
 
 FACT_KINDS: tuple[str, ...] = get_args(FactKind)
 ENTITY_TYPES: tuple[str, ...] = get_args(EntityType)
+DURABILITIES: tuple[str, ...] = get_args(Durability)
 
 #: Name of the seeded entity that represents the primary user.
 SELF_ENTITY = "user"
@@ -28,6 +32,13 @@ def norm_name(text: str) -> str:
 def utc_now() -> str:
     """Current time as an ISO-8601 UTC string (``2026-11-14T22:30:00Z``)."""
     return datetime.now(UTC).strftime(_TS_FORMAT)
+
+
+def format_ts(dt: datetime) -> str:
+    """A datetime as a stored timestamp (UTC, second precision). Naive values are taken as UTC."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC).strftime(_TS_FORMAT)
 
 
 def parse_ts(value: str | None) -> datetime | None:
@@ -54,7 +65,11 @@ def parse_ts(value: str | None) -> datetime | None:
 
 @dataclass(slots=True)
 class Fact:
-    """One atomic, self-contained statement. Current iff ``valid_to`` and ``superseded_by`` are None."""
+    """One atomic, self-contained statement.
+
+    Current iff ``valid_to`` and ``superseded_by`` are None and it hasn't expired: a temporary
+    fact stops being current at ``expires_at`` even before consolidation closes it (schema v2).
+    """
 
     id: int | None
     text: str
@@ -68,10 +83,16 @@ class Fact:
     created_at: str = ""
     last_recalled: str | None = None
     recall_count: int = 0
+    durability: Durability = "durable"
+    expires_at: str | None = None  # UTC timestamp; set only for temporary facts
+
+    def is_expired(self, now: str | None = None) -> bool:
+        """True once ``expires_at`` has passed (``now``: a stored-format timestamp)."""
+        return self.expires_at is not None and self.expires_at <= (now or utc_now())
 
     @property
     def is_current(self) -> bool:
-        return self.valid_to is None and self.superseded_by is None
+        return self.valid_to is None and self.superseded_by is None and not self.is_expired()
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -127,6 +148,8 @@ class ScoredFact:
             "kind": self.fact.kind,
             "subject": self.subject_name,
             "valid_from": self.fact.valid_from,
+            "durability": self.fact.durability,
+            "expires_at": self.fact.expires_at,
             "score": round(self.score, 6),
             "similarity": None if self.similarity is None else round(self.similarity, 4),
             "sources": list(self.sources),

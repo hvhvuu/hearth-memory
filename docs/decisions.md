@@ -373,3 +373,218 @@ Source: the live mini PC install (Hermes v0.23.2). Hermes logged "Memory provide
 - A security scan (the kind the Hermes plugin catalog review runs) flagged an invisible literal U+FEFF in `importers.py` and `tests/test_cli.py`, and key-shaped literals in the scrub tests.
 - U+FEFF is now written as `"\ufeff"`. The fake OpenAI, GitHub, Slack, AWS and JWT values are assembled at runtime in `tests/fakes.py`; each still matches the shape `hearthmem.scrub` redacts, and parametrize ids keep them out of test node ids.
 - Still open (tracked privately): running Hermes's own scanner in CI before submitting to the catalog.
+
+---
+
+## v0.3: extraction quality, consolidation, graph recall, Obsidian export
+
+Source: the owner's brief after a month of live data on the mini PC (252 episodes, 7 facts, 0 pending). Hermes's main model is now a local **Qwen3.5-9B** (llama.cpp), so Qwen is the extractor. Of the 7 facts, 3 were bad: a volume command stored as an `instruction`, "parked the car at …" stored as a permanent `attribute`, and a sentence from TV audio stored as an `event`.
+
+### D-044: Schema v2: back up first, then migrate idempotently · v0.3 · accepted
+- **Schema v2:** `facts.expires_at TEXT NULL`, `facts.durability TEXT NOT NULL DEFAULT 'durable'` (CHECK `durable|temporary`), an index on `expires_at`, `episodes.gate_reason TEXT NULL`, and `expire` added to `audit.op`. SQLite can't alter a CHECK constraint, so `audit` is rebuilt (copy, drop, rename). It's small and nothing references it.
+- **Backup first:** before upgrading a database that already holds data, the store copies it to `memory.db.bak-v<from>-<UTC timestamp>` in the same folder, using SQLite's online backup API, so the copy is consistent even with a WAL and live readers. If the backup fails, nothing is migrated and the open fails.
+- **Idempotent and safe with two processes:** each step re-reads `user_version` inside its own `BEGIN IMMEDIATE`. If Hermes and the CLI open a v1 file at the same moment, the second waits, sees v2, and skips the step; there's no "duplicate column" error. Steps now run statement by statement inside that transaction (`split_statements`, built on `sqlite3.complete_statement`), because `executescript` would commit early. A failing step rolls back completely; the backup stays.
+- **Visible:** the store records `{from, to, backup, at}`; the Hermes adapter writes it into the `hermes_status` record and logs one INFO line on `hermes_plugins.hearth`.
+- **Tested** on a v1 fixture built from the shipped v1 schema with v0.2.2-shaped rows (both vector backends), and on databases written by the actual v0.2.2 code (both backends): data, history, relations, audit rows, the status record and search all carry over, and a second open does nothing.
+
+### D-045: Device actions never reach the extractor · v0.3 · accepted
+- `is_device_action(text)` runs in the gate after the configurable patterns. It strips polite and filler openers ("can you please", "I want you to", "go ahead and"), then treats a turn as a device action if:
+  - it starts with a device verb (dim, mute, pause, skip, lock, turn on/off, ...);
+  - it starts with "play" (except idioms like "play it cool");
+  - it starts with an ambiguous verb (set, change, raise, start, cancel, ...) and mentions a device word (volume, lights, thermostat, timer, speaker, %, degrees, ...);
+  - it states a wanted device state ("I want the volume at 20");
+  - or it's a question about a device ("is my garage door open").
+- A habit or rule word (always, never, every, usually, whenever, from now on) makes it a statement, so "I always keep the thermostat at 68 at night" and "Always set the volume to 20 when I say good night" still extract.
+- The reason is stored on the episode (`episodes.gate_reason`, a label such as `device action`, never text), logged at DEBUG, and counted in `hearth stats` (`episodes_skipped`).
+- **After the model:** `is_device_action_fact` drops an extracted "fact" that only records a device action ("The user set the media player volume to 15%"): a device word plus a past-tense action verb, unless the turn was a standing rule.
+- `gate_eval.jsonl`: 58 → 79 turns, with 17 device actions phrased with "my"/"I" and 4 device-word statements that must still extract. Result: 0 misses, 0 false extracts.
+
+### D-046: Extraction prompt v2, written for a 9B model; an eval set that measures it · v0.3 · accepted
+- **Prompt v2** (`EXTRACTION_PROMPT_VERSION = 2`):
+  - Save only what the user tells the assistant about themselves or their life.
+  - Save nothing for requests to act now, speech not addressed to the assistant (TV, radio, quotes, narration, lyrics), small talk and secrets.
+  - `instruction` is only a standing rule.
+  - Short-lived facts count, marked `temporary`.
+  - A flat schema with one example per field, adding `durability` and `expires_at`.
+  - "Today" includes the weekday and local time.
+- **Eval set** `tests/data/extract_eval.jsonl`: 43 turns covering durable facts, temporary facts, device actions with "my", standing instructions, TV/radio/narration, questions, retractions and small talk. Each row has the expected outcome (no fact, or a text pattern plus accepted kinds plus durability). `bench/extract_eval.py` runs it against any OpenAI-compatible endpoint and scores two views: the prompt alone, and the full pipeline (gate, then model, then device filter).
+- **Qwen3.5-9B on the AI box** (llama.cpp, Q4_K_M, JSON mode, temperature 0). Rerun from a clean checkout of `051d4ce` with result schema 2 (D-053), same numbers: `bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json` and `-v1-20261214-192356.json`. The first runs are the `-1500*` files.
+
+  | Prompt | store precision | store recall | kind acc. | durability acc. | temporary turns right |
+  | --- | --- | --- | --- | --- | --- |
+  | v1 (v0.2) | 1.00 | 0.79 | 1.00 | 0.79 | 4/8 |
+  | **v2** | **1.00** | **0.96** | **1.00** | **1.00** | **8/8** |
+
+  The one miss in v2 is "never read lists out loud, just give me the top item" (an instruction). Median model time per turn is 0.86 s with v2, against 0.21 s with v1: the prompt is longer and the replies are richer. For the 43 turns, v2 used 29,267 prompt and 2,017 completion tokens.
+- **Caveats:** I wrote both the set and the prompt, so the owner's real turns are the real test. And v1 also scores perfectly here on device and TV turns: this synthetic set **doesn't reproduce** the two live failures of that kind. The gate (D-045) and the post-model filter are what close those regardless of the model; the prompt change shows up in the temporary facts and durability.
+- **Floors:** a `slow` test runs the set when `EXTRACT_EVAL_BASE_URL` is set (it never runs in CI): precision ≥ 0.9, recall ≥ 0.85, kind and durability accuracy ≥ 0.85, and every device turn right.
+
+### D-047: Temporary facts expire, immediately on the read path · v0.3 · accepted
+- "Current" is now `valid_to IS NULL AND superseded_by IS NULL AND (expires_at IS NULL OR expires_at > now)`.
+  - In SQL, "now" is SQLite's own clock in the stored format, and `expires_at` is always stored normalized (`YYYY-MM-DDTHH:MM:SSZ`), so text comparison is exact.
+  - The NumPy index keeps a per-row expiry and masks expired rows at search time, because no write happens when a fact expires.
+  - `Fact.is_current` checks expiry too.
+  - Recall, tools, the decision step's candidates and `stats` all exclude expired facts with no consolidation run. Consolidation later closes them (`valid_to`), and they stay in the timeline.
+- **Expiry defaults** (`resolve_expiry`), in local time:
+  - The model's `expires_at`, when it's after the turn. A bare date means "through that day".
+  - Otherwise a plan ends the day after its date, or after **7 days** if it has none (the brief said "the date plus 1 day"; an undated "dinner on Friday" would otherwise expire before Friday).
+  - Something located "right now" (parked, currently, is at the …) after 12 h.
+  - Any other passing state after 3 days.
+  - Durable facts never expire.
+- **Reference time = when the turn was said** (the episode's timestamp), not when extraction ran. A turn extracted from the backlog days later still resolves "tomorrow" correctly, and a 12-hour fact from a stale turn is born expired.
+- **Reply parsing** now tolerates a leading `<think>` block and prose around the JSON object, in case Hermes routes extraction to a reasoning model.
+
+### D-048: The Hermes provider fails closed · v0.3 · accepted
+- Read from Hermes v0.23.2 (`agent/memory_manager.py`): `add_provider` reads `get_tool_schemas()` **before** `initialize()`, and `initialize_all` swallows a provider's exception with a generic warning.
+- `initialize()` now catches everything itself: a bad `hearth.json`, a database it can't open, or a failed migration. It logs **one** WARNING on `hermes_plugins.hearth` that says Hearth is off for this process, that Hermes's built-in memory keeps working, and points to the rollback docs. Every hook is then a quiet no-op, and the tools stay advertised but return an "unavailable" error.
+- The engine registry remembers a failed database path for the life of the process and doesn't retry. Hermes makes many provider instances per process (15 on the mini PC), and each retry of a failing migration would otherwise write another backup file. Restarting the gateway tries again.
+
+### D-049: Nightly consolidation, with guards on dedupe · v0.3 · accepted
+- **What runs, in order** (`hearthmem/consolidate.py`):
+  1. Expire: temporary facts past `expires_at` get `valid_to = expires_at`, their relations close, and each gets an `expire` audit row.
+  2. Dedupe near-duplicates.
+  3. Episode retention.
+  4. Rebuild the core profile.
+  - A second run changes nothing (tested on every table it touches). `--dry-run` writes nothing.
+- **When:** long-lived engines only (the Hermes provider and `hearth mcp`, switched by `consolidate_auto`, default on).
+  - The first activity (recall, search, remember, observe_turn) after `consolidate_hour` (03:00 local) queues one job on the writer thread. The check on the call path is a clock read and a comparison; it never writes there.
+  - The job re-reads the run record, so a run by another process (`hearth consolidate`, a second Hermes profile on the same DB) counts.
+  - "At most once per 24 h" is implemented as one run per consolidation day starting at 03:00. A strict 24-hour gap would drift later each day, towards daytime use.
+  - A failed run logs one WARNING and is retried the next day, never on every call.
+  - `hearth consolidate [--dry-run] [--json]` runs it on demand.
+- **Dedupe** follows the brief: same subject, cosine > `dedupe_threshold` (0.92); the older fact is superseded by the newer one (`merge` audit row) and its current relations move to the survivor. Chains collapse onto the newest fact.
+  - **Deviation, three guards.** With bge-small these pairs measured above or near 0.92: "parked on level 3" vs "level 5" (0.926), "brother lives in Boulder" vs "Denver" (0.929), "vegetarian" vs "no longer vegetarian" (0.911). A merge would silently keep the wrong one. So a pair is not merged when:
+    - the older fact has a name or number the newer one lacks;
+    - they name different people or pets (brother/sister 0.885, mom/dad 0.870, dog/cat 0.863: below the threshold today, but one config change away);
+    - only one of them is negated.
+  - A durable fact is never merged into a temporary one, which would make it expire.
+  - Pairs kept apart are counted (`blocked_merges`). Contradictions are the decision step's job, not dedupe's.
+- **Episode retention:**
+  - Finished episodes older than `episode_retention_days` (30) become `[summary] <the facts they produced>` (≤ 300 chars), or are deleted when they produced none. That includes gate-skipped turns and the assistant replies.
+  - Pending episodes are never touched, and neither is the assistant reply paired with a pending turn (it's the extraction context).
+  - `[forgotten]` episodes stay `[forgotten]`. A summary holds only texts of facts from that episode, so forgetting one of them redacts the summary too (D-009 still holds).
+  - On the v1 test fixture the first run deleted 243 old gate-skipped episodes. The pre-migration backup (D-044) still has them.
+- **Record:** meta key `consolidation`: last run, trigger, counts, duration. Ids and counts only, never fact text. Shown by `hearth stats`.
+- The profile is now written only when its text changes, so an idle run touches nothing.
+- **Cost at scale** (`python bench/consolidate_bench.py --facts 10000`, laptop, NumPy, random vectors; `bench/results/consolidate-windows-20261214-192252.json`):
+  - The synthetic DB has 11,700 facts once the planted cases are added. Every planted case went the right way:
+    - 200/200 duplicate pairs merged;
+    - 100/100 contradiction pairs kept apart;
+    - 100/100 expired facts closed;
+    - 50/50 old pending episodes untouched.
+  - The first run took 6.1 s and peaked at 79 MB of traced Python memory. The second run changed nothing and took 1.8 s.
+  - Nearly all the time is dedupe: comparing every same-subject pair.
+  - In live use it runs once a day on the writer thread, triggered by the first activity after 03:00. A recall arriving during it waits on no lock, because reads never go through the writer, but it shares the CPU (and Python's GIL) with the job. Extractions queue behind it.
+- **Dedupe in blocks:** similarities are computed 512 rows at a time and only pairs above the threshold are kept. The first version built the full n × n matrix: about 300 MB for one subject with 10k facts. The result is the same across block boundaries (tested).
+
+### D-050: Graph hop in recall: follow a relationship only when asked, at the parent's score · v0.3 · accepted
+- **Store:** `neighbors(entity, depth)` is one recursive CTE.
+  - Depth is capped at 2 (the brief; HANDOFF said 3). It never walks back through the start entity.
+  - "Current" also requires the relation's backing fact to be current, so a relation to "Lisbon" from an expired "is in Lisbon right now" stops linking before consolidation closes it.
+  - New: `relations_for_facts` and `current_facts_for`.
+- **The hop** (retrieve step 7; `graph_hop`, on by default):
+  - Seeds: the entities the query names, plus the top 3 subjects of the fused results. Each seed's 1-hop neighbors contribute their `graph_facts_per_entity` (2) best facts by cosine. Those facts join at `graph_decay` × the parent's score, with source `graph`, deduped (a fact keeps its higher score), then cut to `top_k` and `max_tokens` as usual.
+  - **The user entity is never a seed**: it's the hub of nearly every relation. Instead, a ranked fact that backs a relation ("The user's brother is named Sam", user -brother-> Sam) leads to Sam's facts.
+  - **That link is followed only when the query names the relationship** ("my brother", using shared people and pet words with mom = mother, etc.) or names the entity. Without this gate, relationship facts that rank for unrelated queries pulled family facts in: "what city do I live in" lost its answer.
+  - The user's own facts are never added through a neighbor. Nothing is written.
+- **Deviation: `graph_decay` 1.0 (not 0.8) and `graph_min_cos` 0.35.**
+  - 0.8 × parent was written for RRF scores, which sit close together. Under score fusion (D-016) it lands below the generic user facts that fill the top 5. At 0.8, 0.9 and 0.95 the hop changed **no** result on the eval set, whatever the other settings.
+  - The relevance floor matters as much: the answer to "what does my partner do for work" ("Jordan teaches high school chemistry") is only 0.40 from the query, below `min_cos` 0.45.
+  - `python bench/recall_eval.py --defaults-only --committed-only --graph-sweep` (real bge-small, `bench/results/recall-eval-windows-20261214-185351.json`; rerun from a clean checkout of `051d4ce` with the same numbers: `recall-eval-windows-20261214-192235.json`):
+
+    | Setting | hit@1 | hit@5 | miss | false inject | facts/query | multi-hop hit@5 |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | graph off | 0.714 | 0.886 | 0.057 | 0.10 | 3.04 | 0.75 (3/4) |
+    | brief: decay 0.8, floor 0.45 | 0.714 | 0.886 | 0.057 | 0.10 | 3.04 | 0.75 |
+    | **default: decay 1.0, floor 0.35** | 0.714 | **0.914** | 0.057 | 0.10 | 3.07 | **1.00 (4/4)** |
+
+  - The gain is **one query** ("what does my partner do for work"), on a 4-item multi-hop set I wrote. Dense retrieval already answers most of them, because "Sam's birthday" mentions Sam. Treat it as "works and costs nothing on the existing queries", not as a measured improvement in general.
+  - Multi-hop hit@1 stays 0.25: the relationship fact ranks first and the answer second, by design.
+- **Eval set:** relations were added to the existing relationship facts the way extraction makes them, plus a sister/Priya pair and 4 multi-hop queries (`"multi_hop": true`, scored separately). The 31 v0.2 queries score as before. The slow test's floors were moved to the 35-query set, with the same one-query slack.
+- **Latency** (`hearth bench latency --facts 10000`, laptop, real model, NumPy backend; the synthetic DB now has relations). Two rounds, alternating v0.2.2 and v0.3.0, from clean checkouts (`bench/results/latency-windows-v0.*-20261214-1921*.json`):
+
+  | | warm p50 | warm p95 | after-write p50 | after-write p95 | graph step p50 / p95 |
+  | --- | --- | --- | --- | --- | --- |
+  | v0.2.2 | 19.6, 20.8 ms | 29.3, 35.4 ms | 20.4, 20.7 ms | 25.9, 41.0 ms | n/a |
+  | v0.3.0 | 21.1, 21.4 ms | 29.1, 31.2 ms | 24.0, 21.0 ms | 53.0, 29.2 ms | 0.37 / 3.4–3.5 ms |
+
+  - The graph step adds about 0.4 ms at the median and up to 3.5 ms at p95. Most of it is loading up to 8 neighbors' current facts to rank them by cosine.
+  - Total p95 on this laptop swings by 10–25 ms between identical runs, more than the difference between releases. The one 53 ms after-write p95 isn't repeated in the second round. The mini PC is the machine that counts: rerun there before quoting a v0.3 number.
+  - An earlier note here said "27–29 ms against 25 ms for v0.2.2". That quoted the better of two v0.2.2 runs; the other run's warm p95 was 34.1 ms (`-185436.json`). Corrected above.
+
+### D-051: Obsidian export is one-way and only touches its own notes · v0.3 · accepted
+- **What** (`hearth export-obsidian <vault_dir>`, `hearthmem/obsidian.py`): one note per entity in `<vault>/Hearth/`, plus `Index.md` (entities by type, with current-fact counts). Each note has:
+  - front-matter (`hearth: managed`, id, type, aliases);
+  - current facts as bullets (kind, since, "temporary until", noted date, id);
+  - relations as `[[links]]`;
+  - a History section with replaced, expired and ended facts.
+  - The user's note is `Me.md` (alias `user`). Episode text is never exported.
+- **Safety:**
+  - The vault folder must already exist (a typo doesn't create a vault), and nothing outside `Hearth/` is written.
+  - A file is overwritten or removed only if its front-matter has `hearth: managed`. If one of the owner's own notes already has an entity's name, Hearth writes `Sam (person 2).md` instead and links to that.
+  - File names are safe on Windows: reserved names, `<>:"/\|?*`, and Obsidian's `[]#^` are handled; names are unique case-insensitively.
+  - Writes are atomic (temp file, then rename) and skipped when nothing changed, so Obsidian Sync and git see no churn.
+- **Forget reaches the vault:** with `obsidian_vault` set, `forget` queues a re-export on the writer thread. Managed notes for entities left with no facts and no current relations are **removed**, so forgotten text doesn't live on in a copy. They are Hearth's files by the marker rule; the owner's files are never deleted.
+- **Automatic export:** after each consolidation run when `obsidian_vault` is set; the run record counts the notes written. A failed export logs one WARNING and never breaks consolidation or forget.
+- **`hearth facts [--all] [--entity NAME] [--json]`** lists ids, kind, durability, expiry (UTC), since, noted date and state (current, replaced by #n, ended, expired), replacing the owner's raw-SQL one-liner.
+- One-way for v0.3: edits made in Obsidian are overwritten. Reading them back would make the vault a second write path with its own forget semantics; deferred.
+
+### D-052: `hermes plugins validate` in CI; the load check moves under `.github/` · v0.3 · accepted
+- The `hermes` CI job now runs `hermes plugins validate hearth` (Hermes v0.23.2) after installing Hearth's dependencies into Hermes's environment, so the capability probe can import it. It exits 1 on any failed check. Run locally against v0.23.2: every check passes.
+- The validator's private-import rule (catalog rule 9) flagged `ci/hermes_load_check.py`, which has to use `plugins.memory.load_memory_provider` to do its job. Read from `hermes_cli/plugin_validate_private_imports.py`: hidden folders are skipped ("`.github/` CI helpers"). The script is now `.github/scripts/hermes_load_check.py`, and the warning is gone. Nothing that runs inside Hermes imports private Hermes modules.
+- Read from `hermes_cli/plugins_cmd_update.py`: a `--ref` install is pinned, and `hermes plugins update` refuses to move it. Upgrade and rollback are both `hermes plugins install hvhvuu/hearth-memory --force --ref <full SHA>`. docs/hermes.md has the steps, including the database restore, tested on a v1 fixture: v0.2.2 refuses a v2 database ("schema version 2 is newer than this Hearth") and opens the restored backup.
+
+### D-053: Evidence for every number: result schema 2, a README check, local metrics and `hearth report` · v0.3 · accepted
+- **Result files** (`hearthmem/results.py`). Every bench and eval writes one envelope:
+  - run id and command line;
+  - git SHA and dirty flag;
+  - host;
+  - the effective config, with paths, hosts and keys shown as `<set>`;
+  - the dataset's name and SHA-256;
+  - raw per-item results.
+  - The extract eval adds the model metadata the endpoint reports (quantization, parameter count, context), the requested temperature and seed, the prompt hash, and per-turn latency and token counts.
+- **Recorded commands are scrubbed.** The home folder is shown as `~` and any URL as `<url>`. A private LLM host must not land in a committed file.
+- **Dirty trees are refused.** Writing into `bench/results/` from a checkout with uncommitted changes to tracked files fails unless `--allow-dirty` is passed, and the file records that it was. Untracked files don't count, so a new result file doesn't make the next run dirty.
+  - The owner's working tree usually has README edits in progress, so committed runs come from a clean `git worktree` of the commit being measured (docs/benchmarks.md).
+- **Index:** `bench/results/README.md` is generated from the files by `bench/index_results.py`, and a test fails when it's stale. Older files keep their schema. A small table in the script supplies their release, and their command when it is known.
+- **README check:** `bench/check_readme.py` runs in the test suite. In the "Results by release" section, a citation is written `` `file.json#json.path` = number `` (`%` means the file holds a fraction). The check fails when:
+  - a cited file is missing;
+  - a path doesn't resolve;
+  - a value doesn't round to the number shown (half-up on the decimal value, so 22.95 shows as 23.0);
+  - a table row with numbers has no citation line for its release;
+  - a cited number is no longer in its row.
+  - A README without the section passes. That keeps CI green while the owner's draft is uncommitted.
+- **Local metrics, no telemetry:** schema v2 gains `metrics (ts, kind, ms, n, status)`, still before v0.3 ships, so there is no v3.
+  - Each prefetch recall records its total time, facts injected and status: `injected`, `gated`, `short` or `empty`.
+  - Each extraction job records its time, facts written and outcome.
+  - Rows are queued to the writer thread (never a write on the read path) and timestamped by the engine clock.
+  - Consolidation prunes rows older than `episode_retention_days`, and keeps at most 50,000.
+  - Nothing is sent anywhere.
+- **`hearth report [--out FILE] [--days N]`:** counts and timings only.
+  - Memory: facts by kind and durability; expired, superseded and retracted facts; episodes extracted, gated or pending.
+  - Prefetch: gate skip rate, facts injected per turn, latency p50/p95.
+  - Extraction: latency and failures.
+  - The last consolidation run, and the provider status fields that hold no host.
+  - A test checks that no fact text, entity name or path appears. `--out` writes a result file (kind `field`), which is where README field notes come from (`bench/results/field-*.json`).
+- **CHANGELOG.md** has one entry per release from v0.1.0.
+- **Manual measurements and field notes** (added after review): some README numbers aren't produced by a script, such as the voice-pipeline timings read from Home Assistant's debug view.
+  - They live in `bench/results/manual-*.json` with `"manual": true`, the method, source, date, model and values, and are cited with a "(manual)" label.
+  - The check fails on a manual file cited without the label, and on the label used for a scripted file.
+  - A "Field notes" paragraph must cite a `field-*.json` file (`hearth report`) or say "snapshot pending". That's an explicit marker instead of a silent skip.
+
+### D-054: Recall hit@1 0.77 → 0.71 is the eval set growing, not a regression · v0.3 · accepted
+- **Question:** v0.2.2 reported hit@1 0.77 and v0.3 reports 0.71, with the graph hop on or off. Is the drop code or data?
+- **Measured:** `bench/recall_compare.py` checks out each version into its own worktree and scores it with that release's defaults on both datasets: the 41-query set at `d4a9ddd` and the 45-query set at v0.3. Real bge-small, `bench/results/recall-compare-windows-20261214-201737.json`:
+
+  | Code | v0.2.2 set: 30 facts, 31 answerable + 10 small talk | v0.3 set: 33 facts, 35 answerable + 10 small talk |
+  | --- | --- | --- |
+  | v0.2.2 (`d4a9ddd`) | hit@1 0.774 · hit@5 0.903 · small talk 10% | hit@1 0.714 · hit@5 0.886 · small talk 10% |
+  | v0.3.0 | hit@1 0.774 · hit@5 0.903 · small talk 10% | hit@1 0.714 · **hit@5 0.914** · small talk 10% |
+
+- **Where the drop comes from:**
+  - On the old set, v0.3 changes **no** query's outcome.
+  - On the new set, the 41 old queries also score exactly as before, despite the 3 added facts.
+  - The whole drop is the 4 new multi-hop queries (D-050), where only 1 of 4 is right at hit@1 (24/31 → 25/35).
+  - In 3 of those 4, the relationship fact ("The user's sister is Priya") ranks first and the answer second. Both are injected, and the model needs both. Ranking the answer above the link would mean scoring graph facts above their parent, which D-050 chose not to do: it pulled family facts into unrelated queries.
+  - The only per-query difference between the versions is "what does my partner do for work", missed by v0.2.2 and found at rank 5 by v0.3.
+- **Consequence for reporting:** hit@k is only comparable on the same set. The README's v0.3 row gives the 45-query numbers, and the v0.2.2-set numbers next to them, both cited.

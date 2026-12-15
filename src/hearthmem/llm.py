@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 M = TypeVar("M", bound=BaseModel)
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$", re.IGNORECASE)
+#: Reasoning models (e.g. Qwen3 with thinking on) may put a <think> block before the JSON.
+_THINK = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 
 
 class LLMClient(Protocol):
@@ -29,9 +31,16 @@ class LLMClient(Protocol):
 
 
 def parse_json_reply(text: str, schema: type[M]) -> M:
-    """Validate a model reply against ``schema``, tolerating ```json fences around it."""
-    cleaned = _FENCE.sub("", text.strip())
-    return schema.model_validate_json(cleaned)
+    """Validate a model reply against ``schema``, tolerating ```json fences, a leading
+    ``<think>`` block, and prose around a single JSON object."""
+    cleaned = _FENCE.sub("", _THINK.sub("", text).strip())
+    try:
+        return schema.model_validate_json(cleaned)
+    except ValidationError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start <= 0 and end in (-1, len(cleaned) - 1):
+            raise  # nothing around the object to strip
+        return schema.model_validate_json(cleaned[start : end + 1])
 
 
 class OpenAICompatClient:
@@ -58,6 +67,9 @@ class OpenAICompatClient:
         self.json_mode = json_mode
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._http = httpx.Client(headers=headers, transport=transport)
+        #: Opt-in token accounting (evals): set to a list and each request appends the server's
+        #: ``usage`` block. None (the default) records nothing, so engines don't accumulate.
+        self.usage_log: list[dict[str, Any]] | None = None
 
     def close(self) -> None:
         self._http.close()
@@ -79,9 +91,13 @@ class OpenAICompatClient:
         if resp.status_code >= 400:
             raise LLMError(f"LLM HTTP {resp.status_code}: {resp.text[:200]}")
         try:
-            content = resp.json()["choices"][0]["message"]["content"]
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError(f"unexpected LLM response shape: {exc}") from exc
+        if self.usage_log is not None:
+            usage = data.get("usage") if isinstance(data, dict) else None
+            self.usage_log.append(dict(usage) if isinstance(usage, dict) else {})
         if not isinstance(content, str):
             raise LLMError("LLM returned no text content")
         return content

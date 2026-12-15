@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import functools
 import logging
+import time
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any
 
+from . import consolidate as _consolidate
 from .config import Config
 from .embed import Embedder, FastEmbedEmbedder, shared_embedder
 from .errors import HearthError
@@ -25,6 +27,7 @@ from .models import (
     RecallResult,
     RememberResult,
     ScoredFact,
+    format_ts,
 )
 from .models import norm_name as _norm_name
 from .retrieve import Retriever
@@ -57,9 +60,15 @@ class HearthEngine:
         thread_factory: ThreadFactory | None = None,
         clock: Callable[[], datetime] | None = None,
         llm: LLMClient | object | None = ...,
+        auto_consolidate: bool = False,
     ) -> None:
         """``llm``: omit to build one from config (``llm_base_url`` + ``llm_model``), pass
-        ``None`` to disable extraction, or pass any ``LLMClient`` (e.g. ``FakeLLM`` in tests)."""
+        ``None`` to disable extraction, or pass any ``LLMClient`` (e.g. ``FakeLLM`` in tests).
+
+        ``auto_consolidate``: run nightly consolidation on the writer thread, on the first
+        activity after ``consolidate_hour`` (long-lived engines only: the Hermes provider and
+        the MCP server pass ``config.consolidate_auto``). Off for one-shot CLI and library use.
+        """
         self.config = config or Config.load()
         cfg = self.config
         # One ONNX model per process per (model, dim, threads): the model is stateless, and each
@@ -99,6 +108,9 @@ class HearthEngine:
         self._self_id: int | None = None
         self._profile: str | None = None
         self._closed = False
+        self._auto_consolidate = auto_consolidate
+        self._consolidated_window: datetime | None = None  # window known to be done
+        self._consolidate_queued = False
 
     # ------------------------------------------------------------------ lifecycle
     def close(self, timeout: float = 5.0) -> None:
@@ -126,6 +138,10 @@ class HearthEngine:
     def flush(self, timeout: float = 5.0) -> bool:
         """Wait for queued background writes."""
         return self.writer.flush(timeout)
+
+    def now(self) -> datetime:
+        """The engine's clock (timezone-aware; injectable for tests)."""
+        return self._clock() if self._clock is not None else datetime.now(UTC)
 
     # ------------------------------------------------------------------ entities
     def resolve_entity(self, name: str) -> Entity | None:
@@ -199,6 +215,7 @@ class HearthEngine:
             raise HearthError("cannot remember an empty fact")
         if kind not in FACT_KINDS:
             raise HearthError(f"unknown fact kind {kind!r}; use one of {FACT_KINDS}")
+        self.maybe_consolidate()
         if self.extractor is not None and decide is not False:
             return self._remember_with_decision(clean, subject, kind, subject_type, valid_from)
         subject_id, subject_name = self.subject_id_for(subject, subject_type)
@@ -261,6 +278,7 @@ class HearthEngine:
         Never blocks on extraction: one short insert transaction, then a queue put (§10.1).
         """
         uid, _ = self.store.add_turn(session_id, user_text, assistant_text)
+        self.maybe_consolidate()
         extractor = self.extractor
         if extractor is not None:
             self.writer.submit(functools.partial(self._extract_job, uid))
@@ -286,8 +304,16 @@ class HearthEngine:
         extractor = self.extractor
         if extractor is None:
             return  # no LLM right now: the episode stays pending
-        if extractor.process(episode_id).status == "deferred":
+        t0 = time.perf_counter()
+        out = extractor.process(episode_id)
+        if out.status == "deferred":
             self._backlog = True
+        written = len(out.added) + len(out.updated) + len(out.retracted)
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        try:  # already on the writer thread
+            self.store.add_metric("extract", ms, written, out.status, format_ts(self.now()))
+        except Exception:
+            log.debug("could not record an extraction metric", exc_info=True)
 
     def set_llm(self, llm: LLMClient | None) -> None:
         """Swap the extraction LLM (or disable extraction with None). The engine owns it now."""
@@ -307,8 +333,16 @@ class HearthEngine:
 
     # ------------------------------------------------------------------ core profile (§10.4)
     def rebuild_profile(self, max_tokens: int = 300) -> str:
+        """Recompute the core profile and store it if its text changed. Returns the text."""
+        text = self.profile_text(max_tokens)
+        if text != (self.store.get_profile() or ""):
+            self.store.set_profile(text)
+        self._profile = text
+        return text
+
+    def profile_text(self, max_tokens: int = 300) -> str:
         """Deterministic profile of current user facts: instructions, then preferences, then
-        attributes, each by recall count. No LLM call (v0.2)."""
+        attributes, each by recall count. No LLM call (v0.2). Writes nothing."""
         facts = [
             f
             for f in self.store.facts_about(self.self_entity_id(), current_only=True)
@@ -325,10 +359,7 @@ class HearthEngine:
                 break
             lines.append(line)
             used += cost
-        text = ("What you know about the user:\n" + "\n".join(lines)) if lines else ""
-        self.store.set_profile(text)
-        self._profile = text
-        return text
+        return ("What you know about the user:\n" + "\n".join(lines)) if lines else ""
 
     def system_prompt_block(self) -> str:
         """The core profile, for the system prompt. Cached; refreshed by ``rebuild_profile``."""
@@ -341,10 +372,14 @@ class HearthEngine:
         self, query: str, *, top_k: int | None = None, max_tokens: int | None = None
     ) -> RecallResult:
         """Prefetch-style recall: ranked facts plus a prompt block, with per-step timings."""
-        return self.retriever.recall(query, top_k=top_k, max_tokens=max_tokens)
+        self.maybe_consolidate()
+        res = self.retriever.recall(query, top_k=top_k, max_tokens=max_tokens)
+        self._queue_recall_metric(res)
+        return res
 
     def search(self, query: str, limit: int = 8) -> list[ScoredFact]:
         """Ranked current facts for tool calls (no token budget; one-word queries allowed)."""
+        self.maybe_consolidate()
         return self.retriever.search(query, limit=limit)
 
     def warm(self, query: str) -> None:
@@ -392,7 +427,54 @@ class HearthEngine:
         if ids:
             self.store.forget(ids, reason)
             self.rebuild_profile()
+            if self.config.obsidian_vault is not None:
+                # the vault is a copy: re-export so the forgotten text leaves it too (D-051)
+                from .obsidian import export_if_configured
+
+                self.writer.submit(lambda: export_if_configured(self))
         return targets
+
+    # ------------------------------------------------------------------ consolidation
+    def consolidate(
+        self, *, dry_run: bool = False, trigger: str = "manual"
+    ) -> _consolidate.ConsolidationReport:
+        """Run consolidation now, on the calling thread (CLI, tests). See :mod:`.consolidate`."""
+        report = _consolidate.consolidate(self, trigger=trigger, dry_run=dry_run)
+        if not dry_run:
+            self._consolidated_window = self._window()
+        return report
+
+    def maybe_consolidate(self) -> None:
+        """Queue the nightly run if this consolidation day hasn't had one. Never blocks and never
+        writes here: one clock read and a comparison, plus at most one queue put a day."""
+        if not self._auto_consolidate or self._closed or self._consolidate_queued:
+            return
+        if self._consolidated_window == self._window():
+            return
+        self._consolidate_queued = True
+        if not self.writer.submit(self._consolidate_job):
+            self._consolidate_queued = False
+
+    def _window(self) -> datetime:
+        return _consolidate.window_start(self.now().astimezone(), self.config.consolidate_hour)
+
+    def _consolidate_job(self) -> None:
+        window = self._window()
+        try:
+            last = _consolidate.last_run(self)
+            if _consolidate.is_due(last, self.now(), self.config.consolidate_hour):
+                _consolidate.consolidate(self, trigger="auto")
+        except Exception:
+            log.warning(
+                "hearth: nightly consolidation failed; memory still works, next try after "
+                "%02d:00 tomorrow (or run `hearth consolidate`)",
+                self.config.consolidate_hour,
+                exc_info=True,
+            )
+        finally:
+            # also after a failure: one try per day, never a retry loop on every recall
+            self._consolidated_window = window
+            self._consolidate_queued = False
 
     # ------------------------------------------------------------------ maintenance
     def reindex(self, batch_size: int = 64) -> int:
@@ -420,9 +502,34 @@ class HearthEngine:
         status = read_status(self.store)
         if status is not None:
             out["hermes_status"] = status
+        last = _consolidate.last_run(self)
+        if last is not None:
+            out["consolidation"] = last
         return out
 
     # ------------------------------------------------------------------ internals
+    def _queue_recall_metric(self, res: RecallResult) -> None:
+        """Timing and count of one prefetch recall, for ``hearth report``. Queued to the writer:
+        never a write on the read path."""
+        t = res.timings_ms
+        if res.facts:
+            status = "injected"
+        elif "gate" in t:
+            status = "gated"  # not about the user: no search ran (D-029)
+        elif set(t) == {"total"}:
+            status = "short"  # under 2 words
+        else:
+            status = "empty"  # searched, nothing relevant
+        store, ms, n, ts = self.store, t.get("total"), len(res.facts), format_ts(self.now())
+
+        def job() -> None:
+            try:
+                store.add_metric("recall", ms, n, status, ts)
+            except Exception:  # bookkeeping must never be noisy or break anything
+                log.debug("could not record a recall metric", exc_info=True)
+
+        self.writer.submit(job)
+
     def _queue_mark_recalled(self, ids: list[int]) -> None:
         store = self.store
         self.writer.submit(lambda: store.mark_recalled(ids))

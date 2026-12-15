@@ -2,8 +2,8 @@
 
 Run with Hermes's Python, ``HERMES_HOME`` set, and Hermes's source tree importable:
 
-    python ci/hermes_load_check.py plugin-dir    # repo copied to $HERMES_HOME/plugins/hearth
-    python ci/hermes_load_check.py entry-point   # hearthmem pip-installed (no plugin dir)
+    python .github/scripts/hermes_load_check.py plugin-dir    # repo copied to $HERMES_HOME/plugins/hearth
+    python .github/scripts/hermes_load_check.py entry-point   # hearthmem pip-installed (no plugin dir)
 
 The second case is what broke on the live install: Hermes resolved the entry point's package
 directory and exec'd it from disk as an isolated package, so relative imports failed and

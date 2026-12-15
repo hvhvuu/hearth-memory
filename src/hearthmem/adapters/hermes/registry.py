@@ -23,6 +23,15 @@ log = logging.getLogger(__name__)
 SESSION_END_FLUSH_S = 5.0
 
 
+class EngineUnavailableError(Exception):
+    """Opening the engine failed (now, or earlier in this process: ``first`` is False)."""
+
+    def __init__(self, reason: str, *, first: bool) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.first = first
+
+
 class EngineRegistry:
     """Process-wide engines keyed by resolved DB path, reference-counted (D-033).
 
@@ -35,17 +44,30 @@ class EngineRegistry:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._entries: dict[str, list[Any]] = {}  # key -> [engine, refcount]
+        #: DB paths whose engine failed to open in this process, with the error (D-048). Not
+        #: retried until the process restarts: Hermes makes many provider instances per process,
+        #: and each retry of a failing migration would write another backup file.
+        self._failed: dict[str, str] = {}
 
     @staticmethod
     def key(config: Config) -> str:
         return str(config.resolved_db_path.resolve())
 
     def acquire(self, config: Config, factory: Callable[[Config], HearthEngine]) -> HearthEngine:
+        """The open engine for this DB, or a new one. Raises ``EngineUnavailableError`` if opening
+        it already failed in this process, without trying again."""
         k = self.key(config)
         with self._lock:
+            if k in self._failed:
+                raise EngineUnavailableError(self._failed[k], first=False)
             entry = self._entries.get(k)
             if entry is None:
-                entry = [factory(config), 0]
+                try:
+                    engine_new = factory(config)
+                except Exception as exc:
+                    self._failed[k] = f"{type(exc).__name__}: {exc}"
+                    raise EngineUnavailableError(self._failed[k], first=True) from exc
+                entry = [engine_new, 0]
                 self._entries[k] = entry
             elif entry[0].config != config:
                 log.info("hearth: reusing the open engine for %s (its config was loaded first)", k)
@@ -66,6 +88,11 @@ class EngineRegistry:
             del self._entries[k]
         engine.close(timeout=SESSION_END_FLUSH_S)
         return True
+
+    def forget_failures(self) -> None:
+        """Allow another attempt (tests)."""
+        with self._lock:
+            self._failed.clear()
 
     def open_count(self) -> int:
         with self._lock:

@@ -57,3 +57,24 @@
 {"type": "turn", "text": "Show me pictures of the Eiffel Tower", "extract": false, "note": "request + proper noun"}
 {"type": "turn", "text": "Do you know any good restaurants in Boulder", "extract": false, "note": "question addressed to the assistant"}
 {"type": "turn", "text": "Can you stop the music", "extract": false, "note": "'stop' in a device request, not a standing rule"}
+{"type": "turn", "text": "set my speaker to 15", "extract": false, "note": "v0.3: device action with 'my'"}
+{"type": "turn", "text": "Jarvis, can you set my media player volume to 15%", "extract": false, "note": "v0.3: the live failure (volume stored as an instruction)"}
+{"type": "turn", "text": "could you please turn my bedroom lamp off", "extract": false, "note": "v0.3: polite prefix + 'my'"}
+{"type": "turn", "text": "play my discover weekly", "extract": false, "note": "v0.3: play + 'my', no media word"}
+{"type": "turn", "text": "pause my podcast", "extract": false, "note": "v0.3"}
+{"type": "turn", "text": "skip this song, I hate it", "extract": false, "note": "v0.3: one-off reaction, 'I'"}
+{"type": "turn", "text": "mute my TV", "extract": false, "note": "v0.3"}
+{"type": "turn", "text": "dim my office lights to 40 percent", "extract": false, "note": "v0.3"}
+{"type": "turn", "text": "I want the volume at 20", "extract": false, "note": "v0.3: wanted device state"}
+{"type": "turn", "text": "I'd like the living room a bit warmer", "extract": false, "note": "v0.3: wanted device state"}
+{"type": "turn", "text": "raise my thermostat by two degrees", "extract": false, "note": "v0.3"}
+{"type": "turn", "text": "can you cancel my timer", "extract": false, "note": "v0.3"}
+{"type": "turn", "text": "snooze my alarm", "extract": false, "note": "v0.3"}
+{"type": "turn", "text": "go ahead and lock my car", "extract": false, "note": "v0.3: lock verb"}
+{"type": "turn", "text": "is my garage door open", "extract": false, "note": "v0.3: device-state question with 'my'"}
+{"type": "turn", "text": "what's my thermostat set to?", "extract": false, "note": "v0.3: device-state question with 'my'"}
+{"type": "turn", "text": "make my music louder", "extract": false, "note": "v0.3"}
+{"type": "turn", "text": "I always keep the thermostat at 68 at night", "extract": true, "note": "v0.3: a habit about a device is a fact"}
+{"type": "turn", "text": "Always set the volume to 20 when I say good night", "extract": true, "note": "v0.3: standing rule that mentions a device"}
+{"type": "turn", "text": "My favorite song is Hey Jude", "extract": true, "note": "v0.3: device word, but a preference"}
+{"type": "turn", "text": "I just bought a new TV for my mom", "extract": true, "note": "v0.3: device word, statement"}

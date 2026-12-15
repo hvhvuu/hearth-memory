@@ -217,3 +217,15 @@ def test_stats_and_doctor_show_hermes_status(
     assert (
         "hermes status" in out and "pid 4242" in out and "self-test FAILED: no credentials" in out
     )
+
+
+def test_report_writes_a_result_file_without_paths(tmp_path: Path) -> None:
+    out = tmp_path / "out" / "field.json"
+    assert run(tmp_path / "data", "remember", "The user's dog is named Biscuit.") == 0
+    assert run(tmp_path / "data", "report", "--out", str(out)) == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["kind"] == "field" and data["schema_version"] == 2
+    assert data["memory"]["facts_current"] == 1
+    text = json.dumps(data)
+    assert "Biscuit" not in text and str(tmp_path) not in text
+    assert str(Path.home()) not in text

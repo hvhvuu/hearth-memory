@@ -2,7 +2,7 @@
 
 Hearth plugs into [Hermes Agent](https://github.com/NousResearch/hermes-agent) as its **external memory provider**. Before each model call, it adds a short block of relevant memories to the turn. After each turn, it extracts durable facts in the background, so the reply never waits. It also gives the model four tools for deeper questions. Hermes's built-in `USER.md` / `MEMORY.md` memory keeps working alongside it.
 
-**Verified against:** Hermes Agent **v0.23.1** (latest stable). The source read was `main` on 2026-11-16: `agent/memory_provider.py`, `agent/memory_manager.py`, `plugins/memory/__init__.py`, `plugins/plugin_loader.py`, `agent/plugin_llm.py` and `hermes_logging.py`, plus the plugin and package-management docs. If you run a different Hermes version, check `hearth doctor` and the status record below.
+**Verified against:** Hermes Agent **v0.23.2**. CI installs that release, runs `hermes plugins validate` on the repository, and loads Hearth both as a plugin folder and as a pip-installed package. The source read was `agent/memory_provider.py`, `agent/memory_manager.py`, `plugins/memory/__init__.py`, `plugins/plugin_loader.py`, `agent/plugin_llm.py`, `hermes_logging.py` and the `hermes plugins` commands, plus the plugin, provider and package-management docs. If you run a different Hermes version, check `hearth doctor` and the status record below.
 
 ## What it does on each turn
 
@@ -85,6 +85,47 @@ Extraction is a background JSON call to an LLM, and it never runs on the reply p
 - **`openai_compat`:** any OpenAI-compatible endpoint, such as OpenAI, Ollama, LM Studio or vLLM. Without an endpoint, Hearth still logs turns and recalls everything you add with `hearth remember` or `import-hermes`. `hearth extract` processes the backlog once an endpoint is configured.
 - **Rate cap:** at most `max_extractions_per_hour` (default 60) extraction calls per rolling hour, so a chatty session can't burn through your plan's limits. Extra turns wait and are extracted later. Device commands and small talk never reach the LLM at all.
 
+### Running Hermes on a local model (Qwen on llama.cpp)
+
+When Hermes's main model is a local OpenAI-compatible server, Hearth's default extraction (`hermes` mode) uses that same model. Point Hermes at it with `hermes model` → "Custom endpoint", or in `config.yaml`:
+
+```yaml
+model:
+  provider: custom
+  base_url: http://<ai-box>:8080/v1
+  default: qwen3.5-9b
+```
+
+- **Give llama-server two slots.** Start it with `-np 2`, and a `-c` big enough that each slot keeps Hermes's 64k minimum (`-c 131072`). Hearth's extraction is a background `json_schema` call that can arrive while the server is still speaking the reply to the next turn. Hermes's own docs warn that a single-slot llama.cpp server receiving a `json_schema` request mid-reply can answer the *reply* with that JSON; Hermes delays its own title calls for this reason. Hearth hasn't reproduced this, but a second slot rules it out and keeps extraction from queueing ahead of a reply.
+- **Or keep extraction off the main slot entirely:** route the `hearth_extraction` auxiliary task elsewhere, or set `llm_base_url` / `llm_model` / `"llm_mode": "openai_compat"` in `hearth.json` to call a second server directly.
+- **`--jinja`** is needed for Hermes's tool calls; Hearth's extraction doesn't need it.
+- **Quality:** the extraction eval was run against Qwen3.5-9B on llama.cpp in JSON mode through the `openai_compat` path (decisions D-046): store precision 1.00 and recall 0.96 on 43 turns, a median 0.86 s of model time per turn sent (`bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json`). Through Hermes the request goes as `json_schema` instead; Hearth tolerates a leading `<think>` block either way.
+
+## Looking at and maintaining memory
+
+```bash
+hearth --data-dir <hermes_home>/hearth facts                  # current facts: id, kind, durability, expiry, dates
+hearth --data-dir <hermes_home>/hearth facts --all            # plus replaced, expired and ended ones
+hearth --data-dir <hermes_home>/hearth facts --entity Sam     # one person, pet, place...
+hearth --data-dir <hermes_home>/hearth consolidate --dry-run  # what the nightly run would change
+hearth --data-dir <hermes_home>/hearth consolidate            # run it now
+hearth --data-dir <hermes_home>/hearth export-obsidian <vault_dir>
+hearth --data-dir <hermes_home>/hearth report               # counts and timings of live use, no text
+```
+
+- **Nightly consolidation** runs inside Hermes, on the first activity after 03:00 local time, at most once a day. It:
+  - closes temporary facts that have expired (they already stopped being recalled when they expired);
+  - merges near-duplicate facts about the same subject, but never two facts that differ in a name, a number, a person ("brother" vs "sister") or a "not";
+  - shortens finished conversation turns older than 30 days to a one-line summary of the facts they produced, and deletes those that produced none;
+  - rebuilds the profile.
+
+  `hearth stats` shows the last run (`consolidation.*`). Settings for `hearth.json`: `consolidate_auto` (default true), `consolidate_hour` (3), `episode_retention_days` (30), `dedupe_threshold` (0.92).
+- **Obsidian:** `export-obsidian` writes one note per person, pet or place into `<vault>/Hearth/`, with current facts, links between them and a History section, plus `Index.md`.
+  - It's one-way: edits made in Obsidian are overwritten. It only ever rewrites or removes notes that carry `hearth: managed` in their front-matter; your own notes are never touched.
+  - Set `"obsidian_vault": "<vault_dir>"` in `hearth.json` to re-export after every nightly run and after every `forget`, so forgotten facts leave the vault too.
+- **`hearth report`** summarizes the last 30 days (`--days N`): how many turns were logged, gated and extracted; facts by kind; the prefetch gate's skip rate; facts injected per turn; recall and extraction latency p50/p95; and extraction failures. It holds counts and timings only, never fact text, names or paths. `--out FILE` writes it as a result file. The timings come from a local table in `memory.db` that is pruned with old turns; nothing is sent anywhere. Read it from the machine running Hermes while Hermes runs: the database is in WAL mode, so reading alongside it is safe.
+- **Graph recall:** "where does my sister live" can now find a fact stored about your sister (Priya) through the relationship fact that links you to her. Turn it off with `"graph_hop": false`.
+
 ## Running the `hearth` command against Hermes's data
 
 The `hearth` CLI's global options, **`--data-dir`, `--config` and `--backend`, go before the subcommand**:
@@ -133,6 +174,40 @@ The same two lines also go to Hermes's logs through the `hermes_plugins.hearth` 
 If `logging.level` in `config.yaml` is above INFO, only the failures appear.
 
 After a few voice turns, `hearth --data-dir <hermes_home>/hearth extract --show` lists turns still pending, and `stats` shows `facts_current` growing.
+
+## Upgrading to v0.3
+
+v0.3 changes the database schema (v1 → v2). On the first start of the new version, before changing anything, Hearth copies the database next to itself as `memory.db.bak-v1-<UTC time>`, for example `memory.db.bak-v1-20261215T090000Z`. Then it upgrades in place. The upgrade is idempotent, and if it fails it's rolled back and nothing changes.
+
+1. Install the release pinned to its commit, then restart the gateway:
+   ```bash
+   hermes plugins install hvhvuu/hearth-memory --force --ref <v0.3.0 full commit SHA> --yes-deps
+   ```
+2. Check: `hearth --data-dir <hermes_home>/hearth doctor` and `stats`. `agent.log` should show `hearth: upgraded <path>\memory.db from schema v1 to v2; the old file is backed up at ...`.
+3. Keep the backup file until you're happy. It's the only way back to v0.2.2, which can't open a v2 database.
+
+**If Hearth can't open its database** (a failed upgrade, a broken `hearth.json`), it doesn't stop Hermes. It logs one WARNING on `hermes_plugins.hearth` (in `errors.log`): "Hearth is OFF for this process and Hermes uses its built-in memory". Every Hearth hook then does nothing, and the memory tools answer "unavailable" until the gateway is restarted. There's no crash loop and no retry storm.
+
+## Rollback
+
+To go back to v0.2.2:
+
+1. **Stop the gateway.**
+2. **Optional: keep a list of what v0.3 learned.** Restoring the backup loses every fact stored since the upgrade. While v0.3 is still installed, run `hearth --data-dir <hermes_home>/hearth facts --all --json > facts-v0.3.json`.
+3. **Put the code back,** pinned to the v0.2.2 commit. `hermes plugins update` refuses to move a pinned install, and `install --force --ref` is the way to move it:
+   ```bash
+   hermes plugins install hvhvuu/hearth-memory --force --ref d4a9ddd2ce4a9cded0a836981e862ccf3460d064 --yes-deps
+   ```
+4. **Restore the database** in `<hermes_home>/hearth/`. Move the v2 files aside, including the `-wal` and `-shm` files, which belong to the v2 database and would corrupt the restored one, then copy the backup in. On Windows:
+   ```powershell
+   cd "$env:LOCALAPPDATA\hermes\hearth"
+   mkdir v0.3-db
+   Move-Item memory.db, memory.db-wal, memory.db-shm v0.3-db -ErrorAction SilentlyContinue
+   Copy-Item memory.db.bak-v1-<UTC time> memory.db
+   ```
+5. **Start the gateway** and check `hermes memory status` and `hearth doctor`.
+
+To turn Hearth off without any of that, set `memory.provider` back to its previous value (or remove it) and restart the gateway. Hermes uses its built-in memory, and Hearth's data stays on disk.
 
 ## Switching over from Honcho
 
@@ -189,6 +264,7 @@ $env:PYTHONPATH = "$env:LOCALAPPDATA\hermes\plugins\hearth\src"   # the plugin f
 
 ## Troubleshooting
 
+- **"Hearth is OFF for this process" in `errors.log`:** Hearth couldn't open its database or read `hearth.json`, so Hermes is running on its built-in memory. The warning names the file and the error. Fix it (or roll back, above) and restart the gateway.
 - **"Memory provider 'hearth' loaded but no provider instance found":** Hearth v0.2.1 and earlier couldn't be loaded by Hermes's memory loader (D-042). Install v0.2.2 or later. To see why any provider fails to load, run Hermes with `logging.level: DEBUG`; the `plugins.memory` logger prints the import error.
 - **`hermes memory status` doesn't list hearth:** the plugin isn't installed or enabled. Check with `hermes plugins list`, then rerun `hermes plugins install hvhvuu/hearth-memory --enable`.
 - **Check the plugin's folder name:** Hermes finds directory providers by **folder name**, and `memory.provider` has to match it. After installing, run `Get-ChildItem "$env:LOCALAPPDATA\hermes\plugins"` (or `ls <hermes_home>/plugins`). If the folder is `hearth`, `memory.provider: hearth` is right. If it's `hearth-memory`, that's the provider name Hermes will look up; please report it, because the docs here assume `hearth`. Your memories carry over either way: the data always lives in `<hermes_home>/hearth/memory.db`, whatever the plugin folder is called.

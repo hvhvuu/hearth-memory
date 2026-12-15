@@ -28,6 +28,7 @@ from .config import Config
 from .embed import Embedder
 from .engine import HearthEngine
 from .models import Fact
+from .results import public_config, write_result
 from .store.sqlite import SQLiteStore
 
 STEPS = ("embed", "fts", "vec", "entities", "load", "fuse", "graph", "format", "total")
@@ -70,6 +71,8 @@ _QUERIES = [
     "remind me what {person} recommended",
     "what are my hobbies besides {thing}",
     "who do I know in {place}",
+    "what is my sibling into",
+    "where does my friend {person} live",
 ]
 
 
@@ -116,16 +119,29 @@ class LatencyReport:
     scenarios: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)
     #: Full NumPy-index reloads per scenario (0 = the incremental index absorbed every write).
     np_reloads: dict[str, int] = field(default_factory=dict)
+    #: Effective config (paths and hosts removed) and the seed of the synthetic data.
+    config: dict[str, Any] = field(default_factory=dict)
+    seed: int = 7
+    #: scenario -> one record per timed query: its per-step timings and facts returned.
+    raw: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "facts": self.facts,
             "queries": self.queries,
+            "dataset": {
+                "name": "synthetic (hearthmem.bench.populate)",
+                "seed": self.seed,
+                "facts": self.facts,
+                "relations": "one per (user, kind, person) and visited place",
+            },
+            "config": self.config,
             "env": self.env,
             "populate_s": round(self.populate_s, 2),
             "model_load_ms": None if self.model_load_ms is None else round(self.model_load_ms, 1),
             "scenarios": self.scenarios,
             "np_reloads": self.np_reloads,
+            "raw": self.raw,
         }
 
     def table(self) -> str:
@@ -168,6 +184,7 @@ def populate(
     nrng = np.random.default_rng(seed)
     user = store.upsert_entity("user", "self")
     ents = {p: store.upsert_entity(p, "person") for p in _PEOPLE}
+    places = {p: store.upsert_entity(p, "place") for p in _PLACES}
     batch = 256
     for start in range(0, n, batch):
         texts = [_fill(rng.choice(_TEMPLATES), rng, i) for i in range(start, min(n, start + batch))]
@@ -178,7 +195,17 @@ def populate(
             vecs = raw / np.linalg.norm(raw, axis=1, keepdims=True)
         for text, vec in zip(texts, vecs, strict=True):
             subject = next((ents[p] for p in _PEOPLE if text.startswith(p)), user)
-            store.add_fact(Fact(id=None, text=text, subject_id=subject), vec)
+            fact = Fact(id=None, text=text, subject_id=subject)
+            store.add_fact(fact, vec)
+            # Relations the way extraction links them (v0.3 graph hop): from the subject, backed
+            # by the fact, one open relation per (src, rel, dst) however many facts repeat it.
+            person = next((p for p in _PEOPLE if p in text), None)
+            if subject == user and person is not None:
+                rel = "sibling" if "sibling" in text else "friend" if "friend" in text else "knows"
+                store.upsert_relation(user, rel, ents[person], fact_id=fact.id)
+            place = next((p for p in _PLACES if p in text), None)
+            if place is not None and "visited" in text:
+                store.upsert_relation(subject, "visited", places[place], fact_id=fact.id)
 
 
 def run_latency(
@@ -230,10 +257,12 @@ def run_latency(
             store.add_fact(Fact(id=None, text=text, subject_id=None), raw / np.linalg.norm(raw))
 
         samples: dict[str, dict[str, list[float]]] = {}
+        raw: dict[str, list[dict[str, Any]]] = {}
         reloads: dict[str, int] = {}
         plan = (("warm", qs[10 : 10 + queries], False), ("after_write", qs[10 + queries :], True))
         for name, batch, write_first in plan:
             samples[name] = {step: [] for step in STEPS}
+            raw[name] = []
             before = store.np_reloads
             for q in batch:
                 if write_first:
@@ -242,6 +271,9 @@ def run_latency(
                 for step in STEPS:
                     if step in res.timings_ms:
                         samples[name][step].append(res.timings_ms[step])
+                raw[name].append(
+                    {"query": q, "timings_ms": res.timings_ms, "facts": len(res.facts)}
+                )
             reloads[name] = store.np_reloads - before
         env = {
             "hearth": __version__,
@@ -264,6 +296,9 @@ def run_latency(
             env=env,
             populate_s=populate_s,
             model_load_ms=model_load_ms,
+            config=public_config(cfg),
+            seed=seed,
+            raw=raw,
         )
         for name, steps in samples.items():
             report.scenarios[name] = {
@@ -285,9 +320,9 @@ def run_latency(
             tmp.cleanup()
 
 
-def write_report(report: LatencyReport, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
+def write_report(report: LatencyReport, path: Path, *, allow_dirty: bool = False) -> None:
+    """Write the report as a schema-v2 result file (see :mod:`hearthmem.results`)."""
+    write_result(path, "latency", report.to_dict(), allow_dirty=allow_dirty)
 
 
 # ---------------------------------------------------------------- recall quality (labeled set)
@@ -326,7 +361,10 @@ def load_eval(path: Path, *, include_local: bool = False) -> EvalSet:
 def build_eval_engine(
     evalset: EvalSet, embedder: Embedder, config: Config
 ) -> tuple[HearthEngine, dict[int, str]]:
-    """Load the labeled facts into a fresh engine. Returns (engine, fact_id -> label)."""
+    """Load the labeled facts into a fresh engine. Returns (engine, fact_id -> label).
+
+    A fact's optional ``relations`` (``[{"rel", "object", "object_type"}]``) are linked from
+    its subject the way extraction links them, backed by that fact (v0.3 graph hop)."""
     engine = HearthEngine(config, embedder=embedder)
     labels: dict[int, str] = {}
     for f in evalset.facts:
@@ -337,8 +375,11 @@ def build_eval_engine(
             subject_type=f.get("subject_type"),
             valid_from=f.get("valid_from"),
         )
-        assert res.fact.id is not None
+        assert res.fact.id is not None and res.fact.subject_id is not None
         labels[res.fact.id] = f["id"]
+        for r in f.get("relations", []):
+            obj = engine.subject_id_for(r["object"], r.get("object_type"))[0]
+            engine.store.upsert_relation(res.fact.subject_id, r["rel"], obj, fact_id=res.fact.id)
     return engine, labels
 
 
@@ -347,6 +388,7 @@ def score_recall(
 ) -> dict[str, Any]:
     """hit@1 / hit@k over answerable queries, false-inject rate over the should-be-empty ones."""
     answerable = hit1 = hitk = missed = 0
+    mh_total = mh_hit1 = mh_hitk = 0
     empty_q = false_inject = injected = 0
     details: list[dict[str, Any]] = []
     for q in evalset.queries:
@@ -359,10 +401,27 @@ def score_recall(
             hit1 += bool(got) and got[0] in expected
             hitk += bool(expected & set(got))
             missed += not got
+            if q.get("multi_hop"):
+                mh_total += 1
+                mh_hit1 += bool(got) and got[0] in expected
+                mh_hitk += bool(expected & set(got))
         else:
             empty_q += 1
             false_inject += bool(got)
-        details.append({"query": q["query"], "expected": sorted(expected), "got": got})
+        details.append(
+            {
+                "query": q["query"],
+                "expected": sorted(expected),
+                "got": got,
+                "scores": [round(sf.score, 4) for sf in res.facts],
+                "cosine": [
+                    None if sf.similarity is None else round(sf.similarity, 4) for sf in res.facts
+                ],
+                "sources": [sf.sources for sf in res.facts],
+                "injected": bool(got),
+                "multi_hop": bool(q.get("multi_hop")),
+            }
+        )
     return {
         "hit@1": round(hit1 / answerable, 4) if answerable else 0.0,
         f"hit@{top_k}": round(hitk / answerable, 4) if answerable else 0.0,
@@ -371,5 +430,10 @@ def score_recall(
         "avg_injected": round(injected / max(1, len(evalset.queries)), 2),
         "answerable": answerable,
         "should_be_empty": empty_q,
+        "multi_hop": {
+            "queries": mh_total,
+            "hit@1": round(mh_hit1 / mh_total, 4) if mh_total else 0.0,
+            f"hit@{top_k}": round(mh_hitk / mh_total, 4) if mh_total else 0.0,
+        },
         "details": details,
     }

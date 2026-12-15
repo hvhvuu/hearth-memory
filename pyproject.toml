@@ -85,7 +85,7 @@ known-first-party = ["hearthmem", "tests"]
 "tests/__init__.py" = ["N999"]
 "src/hearthmem/cli.py" = ["T20"]   # print is allowed only in the CLI
 "bench/*.py" = ["T20"]
-"ci/*.py" = ["T20"]     # CI scripts report with print
+".github/scripts/*.py" = ["T20"]  # CI scripts report with print
 "tests/*" = ["T20", "PTH"]
 
 # ---------------------------------------------------------------- mypy

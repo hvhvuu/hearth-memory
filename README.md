@@ -11,6 +11,35 @@ Hearth gives an assistant long-term memory about its user. Everything lives in o
 - **Forget means forget.** A hard delete removes the fact row, its keyword-index terms, its vector, its relations, its text in the audit log, and the conversation turn it came from, and the freed pages on disk are zeroed. Deleting always takes explicit fact ids; a query can only preview.
 - **Windows and Linux**, Python 3.11+.
 
+## Why Hearth
+
+There are good memory layers already. Hearth is narrower on purpose: it's built for a **voice assistant running on modest home hardware with a local model**, and every claim below is measured on that setup.
+
+- **Built for voice latency.** Recall runs inline before the model call within a spoken-reply budget: 23 / 31 ms p50 / p95 at 10,000 facts on a 2-core mini PC. A personal-query gate skips memory entirely for questions that don't need it, so small talk doesn't drag old facts into the prompt.
+- **Works with a small local model.** Fact extraction is tuned and evaluated against a 9B model (Qwen3.5-9B on a consumer GPU), not only large cloud models. *(Extraction eval lands in v0.3.)*
+- **Memory you can trust and inspect.** Updates supersede old facts instead of piling up, forgetting is a real delete by id, and (from v0.3) temporary facts expire and the whole memory exports to an Obsidian vault you can browse.
+- **Fails closed.** If Hearth can't load or its database can't open, Hermes falls back to its built-in memory and the assistant keeps answering.
+- **Tested in daily use.** Hearth runs as the memory of the author's own home voice assistant (Home Assistant → Hermes Agent), and real-use findings drive each release (see [Results by release](#results-by-release)).
+
+## Results by release
+
+Each release adds a row. Numbers come from `bench/` and the eval scripts, except those labeled (manual), which were read by hand and recorded with their method and source. Every number cites a JSON file committed under [`bench/results/`](bench/results/) (sources below the table; how to reproduce them: [docs/benchmarks.md](docs/benchmarks.md)).
+
+| Release | Recall hit@1 / hit@5 | Small talk that injected memory | Recall p50 / p95, mini PC, 10k facts | Extraction precision / recall (Qwen3.5-9B) | Voice turn with memory (STT + processing) |
+| --- | --- | --- | --- | --- | --- |
+| v0.2.2 | 0.77 / 0.90 (41-query set) | 10% | 23.0 / 31.0 ms | not measured (eval added in v0.3) | 0.4–0.5 s + 2.3–2.7 s (GPT model) |
+| v0.3 | 0.71 / 0.91 (45-query set; 0.77 / 0.90 on the 41-query set) | 10% | pending (mini PC) | 1.00 / 0.96 (43-turn test set) | pending |
+
+The recall set grew in v0.3 (4 multi-hop questions such as "where does my sister live"). On the same 41-query set, v0.2.2 and v0.3 score the same. See [decision D-054](docs/decisions.md).
+
+Sources (file under `bench/results/` → JSON path = number shown; checked by `bench/check_readme.py`):
+- v0.2.2: `recall-eval-windows-20261116-025443.json#defaults.hit@1` = 0.77, `recall-eval-windows-20261116-025443.json#defaults.hit@5` = 0.90, `recall-eval-windows-20261116-025443.json#defaults.false_inject_rate` = 10%, `minipc-numpy.json#scenarios.warm.total.p50` = 23.0, `minipc-numpy.json#scenarios.warm.total.p95` = 31.0
+- v0.2.2: `manual-voice-20261116.json#stt_s.min` = 0.4 (manual), `manual-voice-20261116.json#stt_s.max` = 0.5 (manual), `manual-voice-20261116.json#processing_s.min` = 2.3 (manual), `manual-voice-20261116.json#processing_s.max` = 2.7 (manual)
+- v0.3: `recall-eval-windows-20261214-192235.json#defaults.hit@1` = 0.71, `recall-eval-windows-20261214-192235.json#defaults.hit@5` = 0.91, `recall-eval-windows-20261214-192235.json#defaults.false_inject_rate` = 10%, `recall-compare-windows-20261214-201737.json#cells.2.metrics.hit@1` = 0.77, `recall-compare-windows-20261214-201737.json#cells.2.metrics.hit@5` = 0.90
+- v0.3: `extract-eval-qwen3.5-9b-v2-20261214-192325.json#score.pipeline.store_precision` = 1.00, `extract-eval-qwen3.5-9b-v2-20261214-192325.json#score.pipeline.store_recall` = 0.96, `extract-eval-qwen3.5-9b-v2-20261214-192325.json#turns` = 43
+
+**Field notes, first month live (v0.2.2; snapshot pending: these counts will cite a `hearth report` file from the mini PC):** 252 conversation turns were logged and 7 facts stored; the write gate correctly ignored most assistant-style requests. 3 of the 7 facts were wrong: a device command stored as a standing instruction, a temporary location stored as permanent, and a sentence overheard from a TV. v0.3's extraction work (device-action gate, prompt v2, fact expiry) targets exactly these.
+
 ## Quick start
 
 ```bash
@@ -102,7 +131,7 @@ These times include embedding the query with bge-small on 2 ONNX threads, which 
 
 ## Recall quality
 
-[`tests/data/recall_eval.jsonl`](tests/data/recall_eval.jsonl) is a small labeled set: 30 facts and 41 spoken-style queries, 10 of which should inject nothing. `python bench/recall_eval.py` scores it with the real model and sweeps the fusion settings.
+[`tests/data/recall_eval.jsonl`](tests/data/recall_eval.jsonl) is a small labeled set of spoken-style queries, 10 of which should inject nothing. `python bench/recall_eval.py` scores it with the real model and sweeps the fusion settings. The table is from v0.2.2's version of the set (30 facts, 41 queries); v0.3 added 3 facts and 4 multi-hop queries and scores the same on the old set (D-054).
 
 | Fusion | hit@1 | hit@5 | answerable queries with nothing injected | should-be-empty queries that injected something | facts injected per query |
 | --- | --- | --- | --- | --- | --- |
@@ -131,7 +160,7 @@ ruff check . && ruff format --check . && mypy src
 ## Roadmap
 
 - **v0.2:** Hermes Agent memory provider, async LLM fact extraction (ADD / UPDATE / DELETE / NONE) through your Hermes model or any OpenAI-compatible endpoint, secret scrubbing, core profile, personal-query prefetch gate.
-- **v0.3:** entity graph hops in recall, nightly consolidation, local web inspector.
+- **v0.3 (in progress):** extraction quality on local models (device-action gate, temporary facts that expire, extraction eval), nightly consolidation, entity graph hops in recall, Obsidian vault export and `hearth facts`.
 - **v0.4:** LongMemEval and LoCoMo benchmarks against baselines, optional Neo4j backend.
 
 ## License

@@ -62,6 +62,7 @@ from hearthmem.adapters.hermes.registry import (  # noqa: E402
 )
 from hearthmem.adapters.hermes.registry import (  # noqa: E402
     SESSION_END_FLUSH_S,
+    EngineUnavailableError,
 )
 from hearthmem.config import ENV_PREFIX, Config  # noqa: E402
 from hearthmem.engine import HearthEngine  # noqa: E402
@@ -212,7 +213,10 @@ def _record(engine: HearthEngine, **changes: Any) -> None:
 
 def _new_engine(config: Config, *, aux_task: str | None = None) -> HearthEngine:
     engine = HearthEngine(
-        config, thread_factory=hermes_thread_factory, llm=_build_llm(config, aux_task)
+        config,
+        thread_factory=hermes_thread_factory,
+        llm=_build_llm(config, aux_task),
+        auto_consolidate=config.consolidate_auto,
     )
     # Engine-level status first, so the self-test can't race ahead of it.
     if isinstance(engine.llm, HermesPluginLLM):
@@ -277,19 +281,59 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
 
     # ------------------------------------------------------------------ lifecycle
     def initialize(self, session_id: str, **kwargs: Any) -> None:
+        """Open (or share) the engine for this profile. **Fails closed** (D-048): if the config,
+        the database or a schema migration fails, Hearth logs one WARNING on
+        ``hermes_plugins.hearth`` and stays off for this process. Every hook then does nothing,
+        so Hermes runs on its built-in memory; it never raises into Hermes or retries in a loop."""
         home = kwargs.get("hermes_home")
         if not home:
-            raise HearthError("Hermes did not pass hermes_home to initialize()")
+            status_log.warning("hearth: Hermes passed no hermes_home; Hearth is off")
+            return
         new_home = Path(home)
-        config = load_config(new_home)
+        try:
+            config = load_config(new_home)
+        except Exception as exc:
+            status_log.warning(
+                "hearth: cannot read its config in %s (%s). Hearth is OFF for this process; "
+                "Hermes's built-in memory keeps working. Fix hearth.json and restart the gateway.",
+                new_home,
+                exc,
+            )
+            return
         if self._engine is not None:
             if _ENGINES.key(self._engine.config) == _ENGINES.key(config):
                 log.debug("hearth: initialize() again for the same home; keeping the engine")
                 return
             self.shutdown()  # re-initialized for another profile: release the old engine first
         self._hermes_home = new_home
-        engine = _ENGINES.acquire(config, functools.partial(_new_engine, aux_task=self._aux_task))
+        try:
+            engine = _ENGINES.acquire(
+                config, functools.partial(_new_engine, aux_task=self._aux_task)
+            )
+        except EngineUnavailableError as exc:
+            if exc.first:
+                status_log.warning(
+                    "hearth: could not open %s (%s). Hearth is OFF for this process and Hermes "
+                    "uses its built-in memory. A failed schema upgrade changes nothing (the "
+                    "database is left as it was, with a backup next to it); see Rollback in "
+                    "docs/hermes.md. Restart the gateway to try again.",
+                    config.resolved_db_path,
+                    exc.reason,
+                )
+            else:
+                log.debug("hearth: still off in this process: %s", exc.reason)
+            return
         self._engine = engine
+        migration = getattr(engine.store, "migration", None)
+        if migration:
+            status_log.info(
+                "hearth: upgraded %s from schema v%s to v%s; the old file is backed up at %s",
+                config.resolved_db_path,
+                migration.get("from"),
+                migration.get("to"),
+                migration.get("backup"),
+            )
+            _record(engine, migration=migration)
         queued = engine.extract_pending()
         _record(
             engine,
@@ -325,7 +369,10 @@ class HearthProvider(_MemoryProviderBase):  # type: ignore[misc]
     @property
     def engine(self) -> HearthEngine:
         if self._engine is None:
-            raise HearthError("hearth provider used before initialize()")
+            raise HearthError(
+                "Hearth memory is unavailable in this process (not initialized, or its database "
+                "failed to open; see the hermes_plugins.hearth warning)"
+            )
         return self._engine
 
     # ------------------------------------------------------------------ config

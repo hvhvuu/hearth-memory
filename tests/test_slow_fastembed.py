@@ -69,11 +69,12 @@ EVAL = Path(__file__).parent / "data" / "recall_eval.jsonl"
 
 
 def test_labeled_recall_set(tmp_path: Path, real_embedder: FastEmbedEmbedder) -> None:
-    """Quality floor on tests/data/recall_eval.jsonl with the default config (D-022).
+    """Quality floor on tests/data/recall_eval.jsonl with the default config (D-022, D-050).
 
-    Measured on Windows/py3.12 with the personal-query gate (D-029, default): hit@1 0.774,
-    hit@5 0.903, miss 0.065, false-inject 0.1, 2.78 facts per query. Without the gate:
-    0.806 / 0.935 / 0.032 / 0.9 / 3.59. Spec RRF: 0.742 / 0.968 / 0 / 1.0 / 5.0.
+    v0.3 set (35 answerable, 4 of them multi-hop; Windows/py3.12, personal-query gate on):
+    hit@1 0.714, hit@5 0.914, miss 0.057, false-inject 0.1, 3.07 facts per query; multi-hop
+    hit@5 1.0 (0.75 with graph_hop off). The 31 v0.2 queries score as before (hit@1 24/31): the
+    multi-hop ones rank the relationship fact first and the answer second, by design.
     The floors leave about one query of slack for ONNX numeric drift. Only the committed set
     is used, never recall_eval.local.jsonl, so the floors are reproducible.
     """
@@ -86,8 +87,9 @@ def test_labeled_recall_set(tmp_path: Path, real_embedder: FastEmbedEmbedder) ->
     with engine:
         m = score_recall(engine, evalset, labels)
     print({k: v for k, v in m.items() if k != "details"})
-    assert m["hit@1"] >= 0.74
-    assert m["hit@5"] >= 0.87
+    assert m["hit@1"] >= 0.68
+    assert m["hit@5"] >= 0.88
+    assert m["multi_hop"]["hit@5"] >= 0.75
     assert m["miss_rate"] <= 0.10
     assert m["false_inject_rate"] <= 0.2  # the personal-query gate's job
     assert m["avg_injected"] <= 4.0

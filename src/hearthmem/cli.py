@@ -40,8 +40,11 @@ def _config(args: argparse.Namespace) -> Config:
     )
 
 
-def _engine(args: argparse.Namespace, cfg: Config | None = None) -> HearthEngine:
-    return HearthEngine(cfg or _config(args))
+def _engine(
+    args: argparse.Namespace, cfg: Config | None = None, *, auto_consolidate: bool = False
+) -> HearthEngine:
+    cfg = cfg or _config(args)
+    return HearthEngine(cfg, auto_consolidate=auto_consolidate and cfg.consolidate_auto)
 
 
 def _print_json(data: Any) -> None:
@@ -313,13 +316,107 @@ def cmd_stats(args: argparse.Namespace) -> int:
 def cmd_mcp(args: argparse.Namespace) -> int:
     from .adapters.mcp_server import run
 
-    with _engine(args) as eng:
+    with _engine(args, auto_consolidate=True) as eng:
         warm = getattr(eng.embedder, "warmup", None)
         if callable(warm):
             import threading
 
             threading.Thread(target=warm, name="hearth-warmup", daemon=True).start()
         run(eng, http_port=args.http, host=args.host)
+    return 0
+
+
+def cmd_consolidate(args: argparse.Namespace) -> int:
+    """Run consolidation now (the nightly job runs it inside Hermes / the MCP server)."""
+    with _engine(args) as eng:
+        report = eng.consolidate(dry_run=args.dry_run)
+    if args.json:
+        _print_json(report.to_dict())
+        return 0
+    head = "dry run, nothing written: would" if args.dry_run else "done:"
+    print(
+        f"{head} expire {report.expired} facts, merge {report.merged} near-duplicates "
+        f"({report.blocked_merges} kept apart by the guards), summarize "
+        f"{report.episodes_summarized} and delete {report.episodes_deleted} old episodes; "
+        f"profile {'changed' if report.profile_changed else 'unchanged'} "
+        f"({report.duration_ms:.0f} ms)"
+    )
+    for old, kept in report.merges:
+        print(f"  merged #{old} into #{kept}")
+    return 0
+
+
+def _fact_row(f: Fact, subject: str) -> str:
+    if f.superseded_by is not None:
+        state = f"replaced by #{f.superseded_by} {(f.valid_to or '')[:10]}"
+    elif f.is_expired() and f.valid_to is None:
+        state = "expired (open until consolidation)"
+    elif f.valid_to is not None:
+        state = f"ended {f.valid_to[:10]}" + (" (expired)" if f.expires_at else "")
+    else:
+        state = "current"
+    expires = (f.expires_at or "")[:16].replace("T", " ")
+    return (
+        f"#{f.id:<5} {f.kind:<12} {f.durability:<9} {expires:<16} {(f.valid_from or '')[:10]:<10} "
+        f"{f.created_at[:10]:<10} {state:<24} {subject}: {f.text}"
+    )
+
+
+def cmd_facts(args: argparse.Namespace) -> int:
+    """List facts with ids, kind, durability, expiry and dates (current only by default)."""
+    with _engine(args) as eng:
+        if args.entity:
+            ent = eng.resolve_entity(args.entity)
+            if ent is None or ent.id is None:
+                print(f"no entity named {args.entity!r}", file=sys.stderr)
+                return 1
+            facts = eng.store.facts_about(ent.id, current_only=not args.all)
+        else:
+            facts = eng.store.all_facts(current_only=not args.all)
+        ids = {f.subject_id for f in facts if f.subject_id is not None}
+        names = {e.id: e.name for e in eng.store.get_entities(list(ids))}
+    if args.json:
+        _print_json([{**f.to_dict(), "subject": names.get(f.subject_id or -1)} for f in facts])
+        return 0
+    print(
+        f"{'id':<6} {'kind':<12} {'durable?':<9} {'expires (UTC)':<16} {'since':<10} "
+        f"{'noted':<10} {'state':<24} subject: text"
+    )
+    for f in facts:
+        print(_fact_row(f, names.get(f.subject_id or -1, "?")))
+    print(f"{len(facts)} {'facts' if args.all else 'current facts'}")
+    return 0
+
+
+def cmd_export_obsidian(args: argparse.Namespace) -> int:
+    from .obsidian import MARKER, export_obsidian
+
+    with _engine(args) as eng:
+        report = export_obsidian(eng, Path(args.vault_dir))
+    if args.json:
+        _print_json(report.to_dict())
+        return 0
+    print(
+        f"{report.folder}: {report.notes} notes, {report.written} written, "
+        f"{report.unchanged} unchanged, {report.removed} stale notes removed"
+    )
+    for name in report.skipped:
+        print(f"  left alone (no '{MARKER}' marker): {name}")
+    return 0
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    """Privacy-safe snapshot of live use: counts and timings only (D-053)."""
+    from .report import field_report
+    from .results import write_result
+
+    with _engine(args) as eng:
+        data = field_report(eng, args.days)
+    if args.out:
+        write_result(Path(args.out), "field", data, allow_dirty=args.allow_dirty)
+        print(f"wrote {args.out}")
+    else:
+        _print_json(data)
     return 0
 
 
@@ -424,7 +521,7 @@ def cmd_bench_latency(args: argparse.Namespace) -> int:
     print(f"populated in {report.populate_s:.1f} s\n")
     print(report.table())
     if args.out:
-        write_report(report, Path(args.out))
+        write_report(report, Path(args.out), allow_dirty=args.allow_dirty)
         print(f"\nwrote {args.out}")
     return 0
 
@@ -489,6 +586,40 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--host", default="127.0.0.1")
     s.set_defaults(func=cmd_mcp)
 
+    s = sub.add_parser(
+        "consolidate",
+        help="expire old temporary facts, merge near-duplicates, trim old episodes",
+    )
+    s.add_argument("--dry-run", action="store_true", help="report what would change; write nothing")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_consolidate)
+
+    s = sub.add_parser("facts", help="list facts with ids, kind, durability, expiry and dates")
+    s.add_argument("--all", action="store_true", help="include replaced and expired facts")
+    s.add_argument("--entity", metavar="NAME", help="only facts about this entity")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_facts)
+
+    s = sub.add_parser(
+        "export-obsidian",
+        help="write one note per entity into <vault_dir>/Hearth/ (one-way)",
+    )
+    s.add_argument("vault_dir", help="the Obsidian vault folder (must exist)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_export_obsidian)
+
+    s = sub.add_parser(
+        "report", help="privacy-safe snapshot of live use (counts and timings, no text)"
+    )
+    s.add_argument("--out", help="write it as a result file (JSON) here")
+    s.add_argument("--days", type=int, help="metrics window (default: episode_retention_days)")
+    s.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="allow --out into a bench/results/ folder when this code isn't a clean git checkout",
+    )
+    s.set_defaults(func=cmd_report)
+
     s = sub.add_parser("import-hermes", help="seed from Hermes USER.md / MEMORY.md")
     s.add_argument("--hermes-home", required=True, help="Hermes home (contains memories/)")
     s.add_argument("--dry-run", action="store_true")
@@ -523,6 +654,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="vector backend to benchmark",
     )
     b.add_argument("--out", help="write the JSON report here")
+    b.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="allow writing into bench/results/ from a checkout with uncommitted changes",
+    )
     b.set_defaults(func=cmd_bench_latency)
     return p
 

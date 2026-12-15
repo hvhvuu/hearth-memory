@@ -11,6 +11,7 @@ import pytest
 from hearthmem.errors import ModelMismatchError, StoreError
 from hearthmem.models import Episode, Fact
 from hearthmem.store import SQLiteStore, sanitize_fts_query
+from hearthmem.store.migrations import LATEST_VERSION
 from tests.conftest import SQLITE_VEC
 from tests.fakes import FakeEmbedder
 
@@ -33,7 +34,7 @@ def raw_bytes(path: Path) -> bytes:
 # ---------------------------------------------------------------- schema / meta
 def test_new_db_is_migrated_and_seeded(store: SQLiteStore) -> None:
     conn = sqlite3.connect(store.path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST_VERSION == 2
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("SELECT name, type FROM entities").fetchall() == [("user", "self")]
     meta = dict(conn.execute("SELECT key, value FROM meta"))

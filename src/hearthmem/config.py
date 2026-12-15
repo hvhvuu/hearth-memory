@@ -78,7 +78,29 @@ class Config:
     #: numpy (default; D-026: about 2x faster recall than sqlite-vec at 10k facts on the target
     #: mini PC) | sqlite-vec | auto (sqlite-vec when it loads, else numpy).
     vector_backend: str = "numpy"
+    #: Consolidation (v0.3, D-049): finished episodes older than this are summarized (or
+    #: deleted when they produced no facts). Pending ones are never touched.
     episode_retention_days: int = 30
+    #: Run consolidation inside long-lived engines (Hermes provider, MCP server): at most once
+    #: per day, on the first activity after ``consolidate_hour`` local time. The CLI and the
+    #: Python API never run it on their own; ``hearth consolidate`` runs it on demand.
+    consolidate_auto: bool = True
+    consolidate_hour: int = 3
+    #: Dedupe merges current facts about the same subject above this cosine, unless the older
+    #: one has a name or number the newer one lacks, or only one of them is negated (D-049).
+    dedupe_threshold: float = 0.92
+    #: Graph hop in recall (v0.3, step 7, D-050): current facts one relation away from the
+    #: query's entities, at ``graph_decay`` x the parent's score. The brief's 0.8 was written for
+    #: RRF scores; under score fusion it never changed a result on the eval set, 1.0 did.
+    graph_hop: bool = True
+    graph_decay: float = 1.0
+    graph_facts_per_entity: int = 2
+    #: A graph-added fact must still be this close to the query. Lower than ``min_cos``: the
+    #: answer to "what does my partner do" sat at 0.40 from the query.
+    graph_min_cos: float = 0.35
+    #: Obsidian vault to export into (``<vault>/Hearth/``) after each consolidation and forget;
+    #: unset = never exported automatically (D-051).
+    obsidian_vault: Path | None = None
     #: Write gate (§10.1 step 2): turns shorter than this, or matching a pattern, skip the LLM.
     gate_min_words: int = 3  # contractions count as two words, so "I'm vegetarian" passes (D-032)
     gate_patterns: list[str] = field(default_factory=lambda: list(DEFAULT_GATE_PATTERNS))
@@ -118,6 +140,14 @@ class Config:
             raise ConfigError("fusion_alpha must be between 0 and 1")
         if self.recency_half_life_days <= 0:
             raise ConfigError("recency_half_life_days must be > 0")
+        if not 0 <= self.consolidate_hour <= 23:
+            raise ConfigError("consolidate_hour must be between 0 and 23")
+        if not 0.0 < self.dedupe_threshold <= 1.0:
+            raise ConfigError("dedupe_threshold must be in (0, 1]")
+        if self.episode_retention_days < 1:
+            raise ConfigError("episode_retention_days must be >= 1")
+        if not 0.0 < self.graph_decay <= 1.0:
+            raise ConfigError("graph_decay must be in (0, 1]")
         return self
 
     # ------------------------------------------------------------------ loading
@@ -235,6 +265,15 @@ def _coerce(key: str, type_name: str, raw: Any, source: str) -> Any:
             else:
                 items = list(raw)
             return [str(i).strip() for i in items if str(i).strip()]
+        if type_name.startswith("bool"):
+            if isinstance(raw, bool):
+                return raw
+            text = str(raw).strip().lower()
+            if text in ("1", "true", "yes", "on"):
+                return True
+            if text in ("0", "false", "no", "off"):
+                return False
+            raise ValueError("not a boolean")
         if type_name.startswith("int"):
             if isinstance(raw, bool):
                 raise ValueError("bool is not an int")

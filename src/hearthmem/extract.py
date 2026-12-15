@@ -12,7 +12,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 from .embed import Vector
 from .errors import HearthError, LLMError
 from .llm import LLMClient
-from .models import ENTITY_TYPES, FACT_KINDS, SELF_ENTITY, Fact
+from .models import ENTITY_TYPES, FACT_KINDS, SELF_ENTITY, Fact, format_ts, parse_ts
 from .scrub import scrub
 from .text import WakePhrases
 
@@ -109,6 +109,93 @@ def is_instruction(text: str) -> bool:
     return False
 
 
+# ---------------------------------------------------------------- device actions (v0.3, D-045)
+#: Polite or filler openers before a command: "can you please", "I want you to", "go ahead and".
+_REQUEST_PREFIX = re.compile(
+    r"^(?:(?:ok(?:ay)?|so|um+|uh+|and|also|now|alright|hey)[\s,]+)*"
+    r"(?:(?:(?:can|could|would|will)\s+you|please|kindly|i\s+(?:want|need)\s+you\s+to|"
+    r"i'?d\s+like\s+you\s+to|go\s+ahead\s+and|let'?s|just|quickly)[\s,]+)*",
+    re.IGNORECASE,
+)
+#: Verbs that, at the start of a request, are a device or media action whatever follows.
+_DEVICE_VERB = re.compile(
+    r"^(?:dim|brighten|mute|unmute|pause|resume|unpause|skip|shuffle|snooze|lock|unlock|"
+    r"switch\s+(?:on|off)|turn\s+(?:on|off|up|down))\b",
+    re.IGNORECASE,
+)
+#: "play ..." is a media request, except a few idioms ("play it cool, my partner is ...").
+_PLAY = re.compile(r"^play\b(?!\s+(?:it\s+(?:cool|safe|by\s+ear)|along|fair|nice|dumb|hard))", re.I)
+#: Verbs that are a device action only with a device word somewhere in the turn.
+_AMBIGUOUS_VERB = re.compile(
+    r"^(?:turn|switch|set|change|adjust|put|start|stop|cancel|open|close|raise|lower|increase|"
+    r"decrease|reduce|bump|crank|make|run|activate|deactivate|arm|disarm|boost|dial|cool|heat|"
+    r"warm|silence|restart|reset)\b",
+    re.IGNORECASE,
+)
+DEVICE_WORDS = re.compile(
+    r"\b(?:volume|sound|music|songs?|tracks?|album|playlist|podcast|radio|station|audiobook|"
+    r"media(?:\s+player)?|speakers?|tv|television|lights?|lamps?|bulbs?|switch(?:es)?|plugs?|"
+    r"outlets?|fans?|thermostat|temperature|heat(?:er|ing)?|ac|a/c|air\s*con(?:ditioning|ditioner)?|"
+    r"furnace|timers?|alarms?|blinds|shades|curtains|garage|door|vacuum|roomba|brightness|scene|"
+    r"sprinklers?|kettle|cameras?|doorbell|louder|quieter|softer|brighter|dimmer|warmer|cooler|"
+    r"percent|degrees)\b|\d+\s*%",
+    re.IGNORECASE,
+)
+#: "I want the volume at 15", "I'd like the lights dimmer": a device state wanted right now.
+_WANT_STATE = re.compile(
+    r"^i\s+(?:want|need)\s+|^i'?d\s+like\s+|^i\s+would\s+like\s+", re.IGNORECASE
+)
+_STATE_TARGET = re.compile(
+    r"\b(?:on|off|up|down|at\s+\d+|to\s+\d+|louder|quieter|softer|brighter|dimmer|warmer|cooler)\b",
+    re.IGNORECASE,
+)
+#: A standing rule ("always ...", "every night ...") is never a one-off device action.
+_HABIT = re.compile(
+    r"\b(?:always|never|every|usually|whenever|from\s+now\s+on|by\s+default|going\s+forward)\b",
+    re.IGNORECASE,
+)
+
+
+def strip_request_prefix(text: str) -> str:
+    """Drop polite/filler openers: "can you please turn ..." -> "turn ..."."""
+    return _REQUEST_PREFIX.sub("", text.strip(), count=1).strip()
+
+
+def is_device_action(text: str) -> bool:
+    """A request to operate a device or media right now, even when phrased with "my"/"I":
+    "set my speaker to 15", "turn off my lights", "play my playlist", "can you dim the lamp",
+    "I want the volume at 15", "is my garage door open". Never a fact (v0.3 brief, stage 1)."""
+    clean = " ".join(text.split())
+    if not clean or _HABIT.search(clean):
+        return False
+    core = strip_request_prefix(clean)
+    if _DEVICE_VERB.match(core) or _PLAY.match(core):
+        return True
+    has_device = DEVICE_WORDS.search(core) is not None
+    if _AMBIGUOUS_VERB.match(core) and has_device:
+        return True
+    if _WANT_STATE.match(core) and has_device and _STATE_TARGET.search(core):
+        return True
+    # questions about a device's state ("is my garage door open", "what's my thermostat at")
+    return is_question(clean) and has_device
+
+
+#: Past-tense device verbs in an extracted fact ("The user set the volume to 15%"): an action
+#: the extractor mislabeled as a fact. Dropped unless the turn was a standing rule.
+_DEVICE_FACT = re.compile(
+    r"\b(?:set|turned|switched|played|paused|dimmed|muted|unmuted|skipped|adjusted|changed|"
+    r"asked\s+(?:the\s+assistant|jarvis)\s+to)\b",
+    re.IGNORECASE,
+)
+
+
+def is_device_action_fact(fact_text: str, turn_text: str) -> bool:
+    """An extracted "fact" that only records a device action from this turn."""
+    if is_instruction(turn_text) or _HABIT.search(turn_text):
+        return False
+    return bool(DEVICE_WORDS.search(fact_text) and _DEVICE_FACT.search(fact_text))
+
+
 @dataclass(frozen=True, slots=True)
 class GateDecision:
     extract: bool
@@ -145,6 +232,8 @@ def gate(
     for pat in patterns:
         if pat.search(lower):
             return GateDecision(False, "device command or chit-chat")
+    if is_device_action(clean):
+        return GateDecision(False, "device action")
     if is_instruction(clean):
         return GateDecision(True, "instruction to the assistant")
     personal = _REQUEST_ME.sub("", clean, count=1)
@@ -193,8 +282,21 @@ class ExtractedFact(BaseModel):
     subject: str = SELF_ENTITY
     subject_type: str = "thing"
     kind: str = "attribute"
+    durability: str = "durable"
+    expires_at: str | None = None
     valid_from: str | None = None
     relations: list[ExtractedRelation] = Field(default_factory=list)
+
+    @field_validator("durability", mode="before")
+    @classmethod
+    def _durability(cls, v: object) -> str:
+        return "temporary" if str(v or "").strip().lower().startswith("temp") else "durable"
+
+    @field_validator("expires_at", "valid_from", mode="before")
+    @classmethod
+    def _optional_text(cls, v: object) -> str | None:
+        text = str(v).strip() if v is not None else ""
+        return None if text.lower() in ("", "null", "none", "n/a", "unknown") else text
 
     @field_validator("kind")
     @classmethod
@@ -230,23 +332,45 @@ class DecisionResponse(BaseModel):
 
 
 # ---------------------------------------------------------------- prompts (§10.2, §10.3)
-EXTRACTION_SYSTEM = """You extract durable facts about the user from one conversation turn with their voice assistant.
-Return JSON: {{"facts": [ {{"text": str, "subject": str, "subject_type": str, "kind": str,
-  "valid_from": str|null, "relations": [{{"rel": str, "object": str, "object_type": str}}] }} ]}}
+#: Prompt v2 (v0.3, D-046), written for a 9B local model (Qwen3.5-9B through Hermes): short rules,
+#: one example per field, a flat schema. v1 was the spec's §10.2 starting point.
+EXTRACTION_PROMPT_VERSION = 2
+EXTRACTION_SYSTEM = """You save facts about the user from what the user tells their voice assistant.
+Today is {weekday} {today}, {time} local time.
 
-Rules:
-- Only facts the USER stated or clearly confirmed. Never facts from the assistant's suggestions.
-- Each "text" is one short, self-contained sentence in third person ("The user's brother lives in Seattle.").
-- "subject" is "user" for facts about the user; otherwise the person/place/thing's name as the user calls it.
-- subject_type / object_type is one of: person, place, org, device, project, pet, thing.
-- kind is one of: attribute, preference, event, plan, relationship, instruction.
-  instruction = how the user wants the assistant to behave ("keep answers short").
-- If the user says something stopped being true ("I don't play cello anymore"), still extract it as a fact
-  ("The user no longer plays the cello.") so it can be compared with what is already known.
-- Skip small talk, device commands, questions, one-off moods, and anything temporary.
-- Never extract passwords, codes, account numbers, or other secrets.
-- Resolve relative dates against today's date: {today}.
-- If nothing qualifies, return {{"facts": []}}."""
+Save a fact only when the user tells the assistant something about themselves or their life:
+who they are, what they like, the people, pets and places in their life, their plans, and
+standing rules for how the assistant should behave. Short-lived facts count too: where the user
+parked, where they are right now, that they are sick this week. Save those as temporary.
+
+Save nothing for:
+- requests for the assistant to do something now: play music, volume, lights, thermostat,
+  timers, alarms, questions, searches. An action is never a fact.
+- speech not addressed to the assistant: TV or radio, quotes, narration, song lyrics, other
+  people talking.
+- small talk, one-off moods, and secrets (passwords, codes, account numbers).
+
+Reply with JSON only: {{"facts": [...]}}, or {{"facts": []}} when there is nothing to save.
+Each fact has these fields (example values in quotes):
+- "text": one short third-person sentence. "The user's brother Sam lives in Denver."
+- "subject": "user", or the name the user uses for the person, pet, place or thing. "Sam"
+- "subject_type": person, place, org, device, project, pet or thing. "person"
+- "kind": attribute, preference, relationship, event, plan or instruction. "relationship"
+  instruction means a standing rule for how the assistant should behave from now on, often with
+  "always", "never" or "from now on": "The user wants short answers." A one-time request is
+  never an instruction.
+- "durability": "temporary" only if it will stop being true on its own within days or weeks:
+  where something or someone is right now, a short-term plan, a passing state such as a cold.
+  Everything else is "durable": identity, preferences, relationships, birthdays, jobs, and
+  things that stopped being true. "durable"
+- "expires_at": when a temporary fact stops being true, if the user says or implies it, as
+  YYYY-MM-DD or YYYY-MM-DDTHH:MM; otherwise null. "2026-03-14"
+- "valid_from": the date it became or becomes true, YYYY-MM-DD, or null. "2026-03-12"
+- "relations": links to other named things, or [].
+  [{{"rel": "lives_in", "object": "Denver", "object_type": "place"}}]
+
+If the user says something stopped being true ("I don't play cello anymore"), save
+"The user no longer plays the cello." so it can replace what is already known."""
 
 DECISION_SYSTEM = """You maintain a memory of facts about a user. For each NEW fact, compare it with the EXISTING facts
 listed under it and choose one action:
@@ -255,6 +379,77 @@ listed under it and choose one action:
 - DELETE: the user retracted or contradicted an existing fact without a replacement (give its id).
 - NONE: already known; nothing to change.
 Return JSON: {"decisions": [{"new_index": int, "action": "ADD|UPDATE|DELETE|NONE", "target_id": int|null, "reason": str}]}"""
+
+
+def extraction_system(when: datetime) -> str:
+    """The extraction prompt for a turn spoken at ``when`` (an aware local datetime)."""
+    return EXTRACTION_SYSTEM.format(
+        weekday=when.strftime("%A"), today=when.strftime("%Y-%m-%d"), time=when.strftime("%H:%M")
+    )
+
+
+# ---------------------------------------------------------------- expiry (v0.3, D-047)
+#: Defaults when a temporary fact has no usable ``expires_at`` (v0.3 brief, stage 1).
+EXPIRY_LOCATION_NOW = timedelta(hours=12)  # where something is right now
+EXPIRY_TRANSIENT = timedelta(days=3)  # any other passing state
+EXPIRY_UNDATED_PLAN = timedelta(days=7)  # "dinner with Priya on Friday" that the model didn't date
+_LOCATION_NOW = re.compile(
+    r"\b(?:parked|right\s+now|currently|at\s+the\s+moment|for\s+now|today|tonight|this\s+"
+    r"(?:morning|afternoon|evening))\b|\b(?:is|are|am)\s+(?:at|in|on)\s+(?:the|a|an|my|his|her|"
+    r"their|our)\b|\bleft\b.*\b(?:at|in|on)\b",
+    re.IGNORECASE,
+)
+
+
+def _local_midnight_after(day: datetime, tz: tzinfo) -> datetime:
+    """00:00 local time on the day after ``day``'s local date."""
+    local = day.astimezone(tz) if day.tzinfo else day.replace(tzinfo=tz)
+    nxt = local.date() + timedelta(days=1)
+    return datetime(nxt.year, nxt.month, nxt.day, tzinfo=tz)
+
+
+def _parse_local(value: str | None, tz: tzinfo) -> tuple[datetime, bool] | None:
+    """A model-written date or date-time, read as local time. Returns (when, date_only)."""
+    if not value:
+        return None
+    text = value.strip()
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    date_only = len(text) <= 10
+    return (dt if dt.tzinfo else dt.replace(tzinfo=tz)), date_only
+
+
+def resolve_expiry(
+    cand: ExtractedFact, said_at: datetime, tz: tzinfo | None = None
+) -> tuple[str, str | None]:
+    """(durability, expires_at as a stored UTC timestamp) for an extracted fact.
+
+    Durable facts never expire. A temporary fact uses the model's ``expires_at`` when it is a
+    date or time after the turn (a bare date means "through that day"); otherwise a plan ends the
+    day after its date (7 days if it has none), something located "right now" after 12 hours,
+    and any other passing state after 3 days. Times are local (``tz``, default the machine's zone).
+    """
+    if cand.durability != "temporary":
+        return "durable", None
+    zone = tz or said_at.astimezone().tzinfo or UTC
+    parsed = _parse_local(cand.expires_at, zone)
+    if parsed is not None:
+        when, date_only = parsed
+        end = _local_midnight_after(when, zone) if date_only else when
+        if end > said_at:
+            return "temporary", format_ts(end)
+    if cand.kind == "plan":
+        start = _parse_local(cand.valid_from, zone)
+        if start is not None:
+            end = _local_midnight_after(start[0], zone)
+            if end > said_at:
+                return "temporary", format_ts(end)
+        return "temporary", format_ts(said_at + EXPIRY_UNDATED_PLAN)
+    if _LOCATION_NOW.search(cand.text):
+        return "temporary", format_ts(said_at + EXPIRY_LOCATION_NOW)
+    return "temporary", format_ts(said_at + EXPIRY_TRANSIENT)
 
 
 def extraction_user_message(user_text: str, assistant_text: str) -> str:
@@ -287,6 +482,7 @@ class ExtractionOutcome:
     updated: list[tuple[int, int]] = field(default_factory=list)  # (old_id, new_id)
     retracted: list[int] = field(default_factory=list)
     unchanged: list[int] = field(default_factory=list)  # candidate indexes with NONE / duplicates
+    dropped: int = 0  # candidates discarded after extraction (device actions recorded as facts)
     llm_calls: int = 0
 
 
@@ -344,10 +540,13 @@ class Extractor:
         llm: LLMClient,
         *,
         clock: Callable[[], datetime] | None = None,
+        tz: tzinfo | None = None,
     ) -> None:
         self.engine = engine
         self.llm = llm
         self.clock = clock or (lambda: datetime.now(UTC))
+        #: Local time zone for "today" in the prompt and for expiry defaults (None: the machine's).
+        self.tz = tz
         cfg = engine.config
         self.patterns = compile_patterns(cfg.gate_patterns)
         self.wake = WakePhrases(cfg.wake_phrases)
@@ -406,15 +605,13 @@ class Extractor:
         # 1. scrub
         u = scrub(self.wake.normalize(user.text))
         if u.mostly_secret:
-            store.mark_episode(episode_id, 2)
-            return ExtractionOutcome(episode_id, "skipped", "mostly secret material")
+            return self._skip(episode_id, "mostly secret material")
         a_text = scrub(assistant.text).text if assistant else ""
 
         # 2. gate
         g = self.gate(u.text)
         if not g.extract:
-            store.mark_episode(episode_id, 2)
-            return ExtractionOutcome(episode_id, "skipped", g.reason)
+            return self._skip(episode_id, g.reason)
 
         # rate cap (D-034): over budget, the turn stays pending and drains later
         if not self.limiter.allow():
@@ -422,18 +619,42 @@ class Extractor:
 
         # 3. extract
         timeout = self.engine.config.llm_timeout_s
-        system = EXTRACTION_SYSTEM.format(today=self.clock().strftime("%Y-%m-%d"))
+        # "Today" is when the turn was said, not when the backlog got to it (D-047).
+        said_at = parse_ts(user.ts) or self.clock()
         resp = self.llm.complete_json(
-            system, extraction_user_message(u.text, a_text), ExtractionResponse, timeout_s=timeout
+            extraction_system(self._local(said_at)),
+            extraction_user_message(u.text, a_text),
+            ExtractionResponse,
+            timeout_s=timeout,
         )
         out.llm_calls += 1
-        candidates = [c for c in resp.facts if scrub(c.text).redactions == 0]
+        candidates = []
+        for c in resp.facts:
+            if scrub(c.text).redactions:
+                continue
+            if is_device_action_fact(c.text, u.text):
+                log.debug("episode %d: dropped a device action extracted as a fact", episode_id)
+                out.dropped += 1
+                continue
+            candidates.append(c)
         if not candidates:
             store.mark_episode(episode_id, 1)
             out.reason = "nothing to extract"
             return out
 
-        return self.commit_candidates(candidates, source_episode=episode_id, outcome=out)
+        return self.commit_candidates(
+            candidates, source_episode=episode_id, outcome=out, said_at=said_at
+        )
+
+    def _skip(self, episode_id: int, reason: str) -> ExtractionOutcome:
+        """Gate skip: ``extracted = 2`` with the reason on the episode (a label, never text)."""
+        log.debug("episode %d skipped by the gate: %s", episode_id, reason)
+        self.engine.store.mark_episode(episode_id, 2, reason=reason)
+        return ExtractionOutcome(episode_id, "skipped", reason)
+
+    def _local(self, when: datetime) -> datetime:
+        aware = when if when.tzinfo else when.replace(tzinfo=UTC)
+        return aware.astimezone(self.tz) if self.tz is not None else aware.astimezone()
 
     def commit_candidates(
         self,
@@ -441,6 +662,7 @@ class Extractor:
         *,
         source_episode: int | None = None,
         outcome: ExtractionOutcome | None = None,
+        said_at: datetime | None = None,
     ) -> ExtractionOutcome:
         """Steps 4–8: compare, decide (one LLM call per batch), commit, rebuild the profile.
 
@@ -449,6 +671,7 @@ class Extractor:
         store = self.engine.store
         out = outcome or ExtractionOutcome(source_episode or 0, "done")
         timeout = self.engine.config.llm_timeout_s
+        when = said_at or self.clock()
 
         # 4. compare
         # Resolve subjects WITHOUT creating them: a candidate that ends up NONE, gets dropped, or
@@ -495,6 +718,7 @@ class Extractor:
                 if resolved is not None
                 else self.engine.subject_id_for(cand.subject, _stype(cand))[0]
             )
+            durability, expires_at = resolve_expiry(cand, when, self.tz)
             fact = Fact(
                 id=None,
                 text=" ".join(cand.text.split()),
@@ -502,6 +726,8 @@ class Extractor:
                 kind=cand.kind,  # type: ignore[arg-type]  # validated against FACT_KINDS
                 valid_from=cand.valid_from,
                 source_episode=source_episode,
+                durability=durability,  # type: ignore[arg-type]  # validated in ExtractedFact
+                expires_at=expires_at,
             )
             if d.action == "ADD":
                 if store.find_fact(fact.text, sid) is not None:

@@ -8,8 +8,10 @@ import logging
 import re
 import sqlite3
 import threading
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,12 +20,15 @@ import numpy as np
 from .._version import __version__
 from ..errors import ModelMismatchError, StoreError
 from ..models import (
+    DURABILITIES,
     ENTITY_TYPES,
     FACT_KINDS,
     Entity,
     Episode,
     Fact,
     Relation,
+    format_ts,
+    parse_ts,
     utc_now,
 )
 from ..models import norm_name as _norm_name
@@ -32,10 +37,23 @@ from .migrations import current_version, migrate
 
 log = logging.getLogger(__name__)
 
-_CURRENT = "f.valid_to IS NULL AND f.superseded_by IS NULL"
+#: SQL for "now" in the stored timestamp format (evaluated by SQLite, so every process agrees).
+_NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
+#: A fact is current iff not closed, not superseded and not expired (schema v2). Expired facts
+#: drop out of recall immediately; consolidation later closes them for good (valid_to).
+_CURRENT = (
+    "f.valid_to IS NULL AND f.superseded_by IS NULL "
+    f"AND (f.expires_at IS NULL OR f.expires_at > {_NOW_SQL})"
+)
+#: An open relation whose backing fact, if it has one, is current.
+_CURRENT_REL = (
+    "r.valid_to IS NULL AND (r.fact_id IS NULL OR EXISTS "
+    f"(SELECT 1 FROM facts f WHERE f.id = r.fact_id AND {_CURRENT}))"
+)
 _FACT_COLS = (
     "f.id, f.text, f.subject_id, f.kind, f.confidence, f.valid_from, f.valid_to, "
-    "f.superseded_by, f.source_episode, f.created_at, f.last_recalled, f.recall_count"
+    "f.superseded_by, f.source_episode, f.created_at, f.last_recalled, f.recall_count, "
+    "f.durability, f.expires_at"
 )
 _CHUNK = 500  # max ids per IN (...) clause
 _VEC_MAX_K = 4096  # sqlite-vec's KNN limit
@@ -103,6 +121,8 @@ def _row_to_fact(row: Sequence[Any]) -> Fact:
         created_at=row[9],
         last_recalled=row[10],
         recall_count=row[11],
+        durability=row[12],
+        expires_at=row[13],
     )
 
 
@@ -121,8 +141,22 @@ def _qmarks(n: int) -> str:
 
 #: One in-memory index change, applied after this process commits a write (D-021).
 _NpOp = tuple[
-    str, int, "Vector | None"
-]  # ("add", id, vec) | ("retire", id, None) | ("remove", id, None)
+    str, int, "Vector | None", float
+]  # ("add", id, vec, expires) | ("retire", id, None, _NEVER) | ("remove", id, None, _NEVER)
+
+#: An assistant reply is the context for extracting the user turn before it (``id - 1``), so
+#: retention leaves it alone while that turn is still pending.
+_PAIRED_WITH_PENDING = (
+    "(e.role = 'assistant' AND EXISTS (SELECT 1 FROM episodes u WHERE u.id = e.id - 1 "
+    "AND u.session_id = e.session_id AND u.extracted = 0))"
+)
+_NEVER = float("inf")
+
+
+def _epoch(ts: str | None) -> float:
+    """Stored timestamp -> POSIX seconds; ``inf`` for "never" (no expiry)."""
+    dt = parse_ts(ts)
+    return dt.timestamp() if dt is not None else _NEVER
 
 
 class _NumpyIndex:
@@ -133,10 +167,16 @@ class _NumpyIndex:
     Search masks the similarity vector rather than copying a current-only matrix.
     """
 
-    __slots__ = ("alive", "current", "dim", "gen", "ids", "matrix", "n", "rows")
+    __slots__ = ("alive", "current", "dim", "expires", "gen", "ids", "matrix", "n", "rows")
 
     def __init__(
-        self, gen: int, dim: int, ids: np.ndarray, matrix: np.ndarray, current: np.ndarray
+        self,
+        gen: int,
+        dim: int,
+        ids: np.ndarray,
+        matrix: np.ndarray,
+        current: np.ndarray,
+        expires: np.ndarray,
     ) -> None:
         n = int(ids.shape[0])
         cap = max(1024, n + n // 4 + 1)
@@ -147,29 +187,34 @@ class _NumpyIndex:
         self.matrix = np.zeros((cap, dim), dtype=np.float32)
         self.current = np.zeros(cap, dtype=bool)
         self.alive = np.zeros(cap, dtype=bool)
+        #: POSIX expiry per row (inf = never): expired facts are masked at search time, since
+        #: "current" depends on the clock and no write happens when a fact expires.
+        self.expires = np.full(cap, _NEVER, dtype=np.float64)
         self.ids[:n] = ids
         self.matrix[:n] = matrix
         self.current[:n] = current
+        self.expires[:n] = expires
         self.alive[:n] = True
         self.rows: dict[int, int] = {int(fid): i for i, fid in enumerate(ids)}
 
     def _grow(self) -> None:
         cap = self.ids.shape[0] * 3 // 2 + 1
-        for name in ("ids", "current", "alive"):
+        for name in ("ids", "current", "alive", "expires"):
             old = getattr(self, name)
-            new = np.zeros(cap, dtype=old.dtype)
+            new = np.full(cap, _NEVER if name == "expires" else 0, dtype=old.dtype)
             new[: self.n] = old[: self.n]
             setattr(self, name, new)
         matrix = np.zeros((cap, self.dim), dtype=np.float32)
         matrix[: self.n] = self.matrix[: self.n]
         self.matrix = matrix
 
-    def apply(self, op: str, fid: int, vec: Vector | None) -> None:
+    def apply(self, op: str, fid: int, vec: Vector | None, expires: float = _NEVER) -> None:
         if op == "add" and vec is not None:
             if self.n == self.ids.shape[0]:
                 self._grow()
             i = self.n
             self.ids[i], self.matrix[i] = fid, vec
+            self.expires[i] = expires
             self.current[i] = self.alive[i] = True
             self.rows[fid] = i
             self.n += 1
@@ -185,7 +230,10 @@ class _NumpyIndex:
 
     def search(self, vec: Vector, k: int, current_only: bool) -> list[tuple[int, float]]:
         n = self.n
-        mask = (self.current if current_only else self.alive)[:n]
+        if current_only:
+            mask = self.current[:n] & (self.expires[:n] > time.time())
+        else:
+            mask = self.alive[:n]
         m = int(mask.sum())
         if m == 0:
             return []
@@ -239,9 +287,11 @@ class SQLiteStore(MemoryStore):
         self.vector_backend = "sqlite-vec" if self._use_vec else "numpy"
         self.sqlite_vec_version: str | None = None
 
+        #: Set when this open upgraded the schema: {"from", "to", "backup", "at"} (D-044).
+        self.migration: dict[str, Any] | None = None
         self._w = self._connect()
         try:
-            migrate(self._w)
+            migrate(self._w, before_upgrade=self._backup_before_migrate)
             self._init_meta(allow_model_mismatch)
             if self._use_vec:
                 self.sqlite_vec_version = self._w.execute("SELECT vec_version()").fetchone()[0]
@@ -335,6 +385,43 @@ class SQLiteStore(MemoryStore):
                     log.debug("error closing connection", exc_info=True)
 
     # ================================================================== meta / setup
+    def _backup_before_migrate(self, from_version: int, to_version: int) -> None:
+        """Copy the DB next to itself before changing its schema (D-044).
+
+        ``memory.db.bak-v<from>-<UTC timestamp>``, made with SQLite's online backup API, so the
+        copy is consistent even with a WAL and other readers. If it fails, nothing is migrated.
+        """
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        dest = self.path.with_name(f"{self.path.name}.bak-v{from_version}-{stamp}")
+        n = 1
+        while dest.exists():
+            n += 1
+            dest = self.path.with_name(f"{self.path.name}.bak-v{from_version}-{stamp}-{n}")
+        try:
+            target = sqlite3.connect(str(dest))
+            try:
+                self._w.backup(target)
+            finally:
+                target.close()
+        except (sqlite3.Error, OSError) as exc:
+            raise StoreError(
+                f"could not back up {self.path} before migrating schema v{from_version} -> "
+                f"v{to_version} ({exc}); nothing was changed"
+            ) from exc
+        log.info(
+            "upgrading %s from schema v%d to v%d; backup written to %s",
+            self.path,
+            from_version,
+            to_version,
+            dest,
+        )
+        self.migration = {
+            "from": from_version,
+            "to": to_version,
+            "backup": str(dest),
+            "at": utc_now(),
+        }
+
     def _init_meta(self, allow_mismatch: bool) -> None:
         with self._tx() as conn:
             meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
@@ -421,8 +508,8 @@ class SQLiteStore(MemoryStore):
                 return  # nothing cached, or a reader already reloaded past this write
             if idx.gen != gen - 1:
                 return  # another process wrote too; full reload on next search
-            for op, fid, vec in ops:
-                idx.apply(op, fid, vec)
+            for op, fid, vec, expires in ops:
+                idx.apply(op, fid, vec, expires)
             idx.gen = gen
 
     def _vector(self, embedding: Vector) -> Vector:
@@ -497,11 +584,15 @@ class SQLiteStore(MemoryStore):
         )
         return [Episode(*row) for row in rows]
 
-    def mark_episode(self, episode_id: int, extracted: int) -> None:
+    def mark_episode(self, episode_id: int, extracted: int, reason: str | None = None) -> None:
+        """``reason``: why the gate skipped it (``extracted = 2``); a short label, never text."""
         if extracted not in (0, 1, 2):
             raise StoreError("extracted must be 0 (pending), 1 (done) or 2 (skipped)")
         with self._tx() as conn:
-            conn.execute("UPDATE episodes SET extracted = ? WHERE id = ?", (extracted, episode_id))
+            conn.execute(
+                "UPDATE episodes SET extracted = ?, gate_reason = ? WHERE id = ?",
+                (extracted, reason, episode_id),
+            )
 
     # ================================================================== entities + graph
     def upsert_entity(self, name: str, type: str = "thing", aliases: Sequence[str] = ()) -> int:
@@ -569,6 +660,18 @@ class SQLiteStore(MemoryStore):
             out.extend(_row_to_entity(r) for r in rows)
         return out
 
+    def all_entities(self) -> list[Entity]:
+        rows = self._r().execute("SELECT id, name, type, aliases FROM entities ORDER BY id")
+        return [_row_to_entity(r) for r in rows.fetchall()]
+
+    def all_relations(self, current_only: bool = True) -> list[Relation]:
+        cond = f"WHERE {_CURRENT_REL}" if current_only else ""
+        rows = self._r().execute(
+            "SELECT r.id, r.src_id, r.rel, r.dst_id, r.fact_id, r.valid_from, r.valid_to "
+            f"FROM relations r {cond} ORDER BY r.id"
+        )
+        return [Relation(*r) for r in rows.fetchall()]
+
     def upsert_relation(
         self, src_id: int, rel: str, dst_id: int, fact_id: int | None = None
     ) -> int:
@@ -598,53 +701,91 @@ class SQLiteStore(MemoryStore):
     def neighbors(
         self, entity_id: int, depth: int = 1, current_only: bool = True
     ) -> list[tuple[Relation, Entity]]:
-        """Relations reachable within ``depth`` hops (capped at 3), each with its far-end entity."""
-        depth = max(1, min(depth, 3))
-        cond = "AND r.valid_to IS NULL" if current_only else ""
-        conn = self._r()
-        seen_rel: set[int] = set()
-        visited = {entity_id}
-        frontier = [entity_id]
-        out: list[tuple[Relation, Entity]] = []
-        for _ in range(depth):
-            nxt: list[int] = []
-            for chunk in _chunks(frontier):
-                q = _qmarks(len(chunk))
-                rows = conn.execute(
-                    f"SELECT r.id, r.src_id, r.rel, r.dst_id, r.fact_id, r.valid_from, r.valid_to "
-                    f"FROM relations r WHERE (r.src_id IN ({q}) OR r.dst_id IN ({q})) {cond} "
-                    f"ORDER BY r.id",
-                    chunk + chunk,
-                ).fetchall()
-                for row in rows:
-                    rel = Relation(*row)
-                    if rel.id in seen_rel:
-                        continue
-                    seen_rel.add(int(rel.id or 0))
-                    other = rel.dst_id if rel.src_id in chunk else rel.src_id
-                    out.append((rel, Entity(id=other, name="")))  # filled below
-                    if other not in visited:
-                        visited.add(other)
-                        nxt.append(other)
-            frontier = nxt
-            if not frontier:
-                break
-        ents = {e.id: e for e in self.get_entities([e.id for _, e in out if e.id is not None])}
-        return [(rel, ents[e.id]) for rel, e in out if e.id in ents]
+        """Relations reachable within ``depth`` hops (1 or 2), nearest first, each with its
+        far-end entity. One recursive CTE (v0.3). ``current_only``: open relations whose backing
+        fact (if any) is still current, so an expired "is in Lisbon right now" stops linking
+        before consolidation closes it."""
+        depth = max(1, min(depth, 2))
+        cond = f"AND {_CURRENT_REL}" if current_only else ""
+        rows = (
+            self._r()
+            .execute(
+                f"""
+                WITH RECURSIVE walk(rid, node, other, depth) AS (
+                    SELECT r.id, :e, CASE WHEN r.src_id = :e THEN r.dst_id ELSE r.src_id END, 1
+                    FROM relations r WHERE (r.src_id = :e OR r.dst_id = :e) {cond}
+                    UNION
+                    SELECT r.id, w.other,
+                           CASE WHEN r.src_id = w.other THEN r.dst_id ELSE r.src_id END,
+                           w.depth + 1
+                    FROM walk w JOIN relations r ON (r.src_id = w.other OR r.dst_id = w.other)
+                    WHERE w.depth < :depth AND w.other != :e {cond}
+                )
+                SELECT r.id, r.src_id, r.rel, r.dst_id, r.fact_id, r.valid_from, r.valid_to,
+                       w.other, MIN(w.depth) AS d
+                FROM walk w JOIN relations r ON r.id = w.rid
+                GROUP BY r.id ORDER BY d, r.id
+                """,
+                {"e": entity_id, "depth": depth},
+            )
+            .fetchall()
+        )
+        rels = [(Relation(*row[:7]), int(row[7])) for row in rows]
+        ents = {e.id: e for e in self.get_entities([other for _, other in rels])}
+        return [(rel, ents[other]) for rel, other in rels if other in ents]
+
+    def relations_for_facts(self, fact_ids: Sequence[int]) -> list[Relation]:
+        """Current relations backed by any of these facts (the graph hop's links)."""
+        ids = list(dict.fromkeys(int(i) for i in fact_ids))
+        out: list[Relation] = []
+        for chunk in _chunks(ids):
+            out += [
+                Relation(*row)
+                for row in self._r().execute(
+                    "SELECT r.id, r.src_id, r.rel, r.dst_id, r.fact_id, r.valid_from, r.valid_to "
+                    f"FROM relations r WHERE r.fact_id IN ({_qmarks(len(chunk))}) "
+                    f"AND {_CURRENT_REL} ORDER BY r.id",
+                    chunk,
+                )
+            ]
+        return out
+
+    def current_facts_for(self, entity_ids: Sequence[int]) -> list[Fact]:
+        """Current facts about any of these entities, in id order (one query per 500 ids)."""
+        ids = list(dict.fromkeys(int(i) for i in entity_ids))
+        out: list[Fact] = []
+        for chunk in _chunks(ids):
+            out += [
+                _row_to_fact(row)
+                for row in self._r().execute(
+                    f"SELECT {_FACT_COLS} FROM facts f WHERE f.subject_id IN "
+                    f"({_qmarks(len(chunk))}) AND {_CURRENT} ORDER BY f.id",
+                    chunk,
+                )
+            ]
+        return out
 
     # ================================================================== facts: writes
     def _insert_fact(self, conn: sqlite3.Connection, fact: Fact, vec: Vector) -> int:
         if fact.kind not in FACT_KINDS:
             raise StoreError(f"unknown fact kind {fact.kind!r}")
+        if fact.durability not in DURABILITIES:
+            raise StoreError(f"unknown durability {fact.durability!r}")
         text = " ".join(fact.text.split())
         if not text:
             raise StoreError("fact text cannot be empty")
         fact.text = text
         fact.created_at = fact.created_at or utc_now()
+        if fact.expires_at is not None:
+            when = parse_ts(fact.expires_at)
+            if when is None:
+                raise StoreError(f"unparseable expires_at {fact.expires_at!r}")
+            fact.expires_at = format_ts(when)  # one format, so SQL can compare it as text
         try:
             cur = conn.execute(
                 "INSERT INTO facts(text, subject_id, kind, confidence, valid_from, valid_to, "
-                "superseded_by, source_episode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "superseded_by, source_episode, created_at, durability, expires_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     fact.text,
                     fact.subject_id,
@@ -655,6 +796,8 @@ class SQLiteStore(MemoryStore):
                     fact.superseded_by,
                     fact.source_episode,
                     fact.created_at,
+                    fact.durability,
+                    fact.expires_at,
                 ),
             )
         except sqlite3.IntegrityError as exc:
@@ -696,14 +839,17 @@ class SQLiteStore(MemoryStore):
                 fact_id = self._insert_fact(conn, fact, vec)
                 self._audit(conn, "add", fact_id, None, _snapshot(fact), None)
                 gen = self._after_fact_write(conn)
-            self._np_apply(gen, [("add", fact_id, vec)])
+            self._np_apply(gen, [("add", fact_id, vec, _epoch(fact.expires_at))])
             return fact_id
 
     def supersede(self, old_id: int, new: Fact, embedding: Vector, reason: str) -> int:
         vec = self._vector(embedding)
         with self._write_lock:
             new_id, gen = self._supersede_tx(old_id, new, vec, reason)
-            self._np_apply(gen, [("retire", old_id, None), ("add", new_id, vec)])
+            self._np_apply(
+                gen,
+                [("retire", old_id, None, _NEVER), ("add", new_id, vec, _epoch(new.expires_at))],
+            )
             return new_id
 
     def _supersede_tx(self, old_id: int, new: Fact, vec: Vector, reason: str) -> tuple[int, int]:
@@ -732,7 +878,7 @@ class SQLiteStore(MemoryStore):
         with self._write_lock:
             gen = self._retract_tx(fact_id, reason)
             if gen is not None:
-                self._np_apply(gen, [("retire", fact_id, None)])
+                self._np_apply(gen, [("retire", fact_id, None, _NEVER)])
 
     def _retract_tx(self, fact_id: int, reason: str) -> int | None:
         with self._tx() as conn:
@@ -761,7 +907,7 @@ class SQLiteStore(MemoryStore):
         with self._write_lock:
             deleted, gen = self._forget_tx(ids, reason)
             if deleted:
-                self._np_apply(gen, [("remove", fid, None) for fid in deleted])
+                self._np_apply(gen, [("remove", fid, None, _NEVER) for fid in deleted])
         if deleted:
             self._checkpoint()
         return len(deleted)
@@ -853,6 +999,233 @@ class SQLiteStore(MemoryStore):
                 self._w.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         except sqlite3.Error:  # pragma: no cover - readers in other processes can block it
             log.debug("wal checkpoint after forget did not complete", exc_info=True)
+
+    # ================================================================== consolidation (v0.3)
+    def due_expirations(self, now: str | None = None) -> list[Fact]:
+        """Facts not yet closed whose ``expires_at`` has passed (oldest expiry first)."""
+        when = now or utc_now()
+        rows = (
+            self._r()
+            .execute(
+                f"SELECT {_FACT_COLS} FROM facts f WHERE f.valid_to IS NULL "
+                "AND f.superseded_by IS NULL AND f.expires_at IS NOT NULL AND f.expires_at <= ? "
+                "ORDER BY f.expires_at, f.id",
+                (when,),
+            )
+            .fetchall()
+        )
+        return [_row_to_fact(r) for r in rows]
+
+    def expire_facts(
+        self, fact_ids: Sequence[int], reason: str = "expired", now: str | None = None
+    ) -> list[int]:
+        """Close expired facts for good: ``valid_to = expires_at`` (soft; history is kept), close
+        their relations, one ``expire`` audit row each. Skips facts that aren't due."""
+        ids = list(dict.fromkeys(int(i) for i in fact_ids))
+        done: list[int] = []
+        if not ids:
+            return done
+        with self._write_lock:
+            with self._tx() as conn:
+                for fid in ids:
+                    old = self._get_fact_tx(conn, fid)
+                    if (
+                        old is None
+                        or old.valid_to is not None
+                        or old.superseded_by is not None
+                        or not old.is_expired(now)
+                    ):
+                        continue
+                    conn.execute("UPDATE facts SET valid_to = expires_at WHERE id = ?", (fid,))
+                    conn.execute(
+                        "UPDATE relations SET valid_to = ? WHERE fact_id = ? AND valid_to IS NULL",
+                        (old.expires_at, fid),
+                    )
+                    after = self._get_fact_tx(conn, fid)
+                    self._audit(
+                        conn,
+                        "expire",
+                        fid,
+                        _snapshot(old),
+                        _snapshot(after) if after else None,
+                        reason,
+                    )
+                    done.append(fid)
+                gen = self._after_fact_write(conn) if done else -1
+            if done:
+                self._np_apply(gen, [("retire", fid, None, _NEVER) for fid in done])
+        return done
+
+    def merge_fact(self, old_id: int, into_id: int, reason: str) -> bool:
+        """Dedupe: supersede ``old_id`` by the existing fact ``into_id`` (no new row). The old
+        fact's current relations move to ``into_id``. Returns False if either isn't current."""
+        with self._write_lock:
+            with self._tx() as conn:
+                old = self._get_fact_tx(conn, old_id)
+                into = self._get_fact_tx(conn, into_id)
+                if old is None or into is None or old_id == into_id:
+                    return False
+                if not (old.is_current and into.is_current):
+                    return False
+                closed_at = max(into.created_at, old.created_at)
+                conn.execute(
+                    "UPDATE facts SET valid_to = ?, superseded_by = ? WHERE id = ?",
+                    (closed_at, into_id, old_id),
+                )
+                conn.execute(
+                    "UPDATE relations SET fact_id = ? WHERE fact_id = ? AND valid_to IS NULL",
+                    (into_id, old_id),
+                )
+                after = self._get_fact_tx(conn, old_id)
+                self._audit(
+                    conn,
+                    "merge",
+                    old_id,
+                    _snapshot(old),
+                    _snapshot(after) if after else None,
+                    reason,
+                )
+                gen = self._after_fact_write(conn)
+            self._np_apply(gen, [("retire", old_id, None, _NEVER)])
+        return True
+
+    def retention_candidates(self, before: str) -> list[tuple[Episode, list[str]]]:
+        """Episodes older than ``before`` that extraction is finished with (never pending), not
+        yet summarized: (episode, texts of the facts it produced)."""
+        rows = (
+            self._r()
+            .execute(
+                "SELECT e.id, e.session_id, e.role, e.text, e.ts, e.extracted "
+                "FROM episodes e WHERE e.ts < ? AND e.extracted != 0 AND e.summarized = 0 "
+                f"AND NOT {_PAIRED_WITH_PENDING} ORDER BY e.id",
+                (before,),
+            )
+            .fetchall()
+        )
+        out: list[tuple[Episode, list[str]]] = []
+        for chunk_start in range(0, len(rows), _CHUNK):
+            chunk = rows[chunk_start : chunk_start + _CHUNK]
+            ids = [int(r[0]) for r in chunk]
+            produced: dict[int, list[str]] = {}
+            for fid_ep, text in self._r().execute(
+                f"SELECT source_episode, text FROM facts WHERE source_episode IN "
+                f"({_qmarks(len(ids))}) ORDER BY id",
+                ids,
+            ):
+                produced.setdefault(int(fid_ep), []).append(str(text))
+            for r in chunk:
+                ep = Episode(int(r[0]), r[1], r[2], r[3], r[4], int(r[5]))
+                out.append((ep, produced.get(ep.id or 0, [])))
+        return out
+
+    def summarize_episodes(self, summaries: Mapping[int, str]) -> int:
+        """Replace episode text with a summary and mark it summarized (never pending ones)."""
+        if not summaries:
+            return 0
+        n = 0
+        with self._tx() as conn:
+            for eid, text in summaries.items():
+                cur = conn.execute(
+                    "UPDATE episodes SET text = ?, summarized = 1 WHERE id = ? AND extracted != 0",
+                    (text, int(eid)),
+                )
+                n += cur.rowcount
+        return n
+
+    def delete_episodes(self, episode_ids: Sequence[int]) -> int:
+        """Delete finished episodes that no fact points to (never pending ones)."""
+        ids = list(dict.fromkeys(int(i) for i in episode_ids))
+        n = 0
+        if not ids:
+            return 0
+        with self._tx() as conn:
+            for chunk in _chunks(ids):
+                q = _qmarks(len(chunk))
+                cur = conn.execute(
+                    f"DELETE FROM episodes WHERE id IN (SELECT e.id FROM episodes e "
+                    f"WHERE e.id IN ({q}) AND e.extracted != 0 AND NOT {_PAIRED_WITH_PENDING} "
+                    f"AND e.id NOT IN (SELECT source_episode FROM facts "
+                    f"WHERE source_episode IN ({q})))",
+                    chunk + chunk,
+                )
+                n += cur.rowcount
+        return n
+
+    # ================================================================== local metrics (v0.3)
+    def add_metric(
+        self, kind: str, ms: float | None, n: int | None, status: str, ts: str | None = None
+    ) -> None:
+        """One timing row for ``hearth report``. Call from the writer, never inline."""
+        with self._tx() as conn:
+            conn.execute(
+                "INSERT INTO metrics(ts, kind, ms, n, status) VALUES (?, ?, ?, ?, ?)",
+                (ts or utc_now(), kind, ms, n, status),
+            )
+
+    def metrics_since(self, since: str) -> list[tuple[str, str, float | None, int | None, str]]:
+        rows = self._r().execute(
+            "SELECT ts, kind, ms, n, status FROM metrics WHERE ts >= ? ORDER BY id", (since,)
+        )
+        return [(r[0], r[1], r[2], r[3], r[4]) for r in rows.fetchall()]
+
+    def prune_metrics(self, before: str, keep_max: int = 50_000) -> int:
+        """Drop rows older than ``before``, and the oldest beyond ``keep_max``."""
+        with self._tx() as conn:
+            n = conn.execute("DELETE FROM metrics WHERE ts < ?", (before,)).rowcount
+            n += conn.execute(
+                "DELETE FROM metrics WHERE id <= (SELECT max(id) FROM metrics) - ?", (keep_max,)
+            ).rowcount
+        return n
+
+    def field_counts(self) -> dict[str, Any]:
+        """Counts for ``hearth report``: numbers only, never text."""
+        conn = self._r()
+
+        def scalar(sql: str) -> int:
+            return int(conn.execute(sql).fetchone()[0])
+
+        def grouped(sql: str) -> dict[str, int]:
+            return {str(k): int(v) for k, v in conn.execute(sql).fetchall()}
+
+        return {
+            "facts_total": scalar("SELECT count(*) FROM facts"),
+            "facts_current": scalar(f"SELECT count(*) FROM facts f WHERE {_CURRENT}"),
+            "facts_current_by_kind": grouped(
+                f"SELECT f.kind, count(*) FROM facts f WHERE {_CURRENT} GROUP BY 1 ORDER BY 1"
+            ),
+            "facts_current_by_durability": grouped(
+                f"SELECT f.durability, count(*) FROM facts f WHERE {_CURRENT} GROUP BY 1"
+            ),
+            "facts_superseded": scalar(
+                "SELECT count(*) FROM facts WHERE superseded_by IS NOT NULL"
+            ),
+            "facts_expired": scalar(
+                "SELECT count(*) FROM facts WHERE superseded_by IS NULL AND expires_at IS NOT NULL "
+                f"AND (valid_to = expires_at OR (valid_to IS NULL AND expires_at <= {_NOW_SQL}))"
+            ),
+            "facts_retracted": scalar(
+                "SELECT count(*) FROM facts WHERE valid_to IS NOT NULL AND superseded_by IS NULL "
+                "AND (expires_at IS NULL OR valid_to != expires_at)"
+            ),
+            "audit_ops": grouped("SELECT op, count(*) FROM audit GROUP BY 1 ORDER BY 1"),
+            "entities": scalar("SELECT count(*) FROM entities"),
+            "relations_current": scalar(f"SELECT count(*) FROM relations r WHERE {_CURRENT_REL}"),
+            "relations_total": scalar("SELECT count(*) FROM relations"),
+            "episodes_total": scalar("SELECT count(*) FROM episodes"),
+            "episodes_user": scalar("SELECT count(*) FROM episodes WHERE role = 'user'"),
+            "episodes_pending": scalar("SELECT count(*) FROM episodes WHERE extracted = 0"),
+            "episodes_extracted": scalar(
+                "SELECT count(*) FROM episodes WHERE role = 'user' AND extracted = 1"
+            ),
+            "episodes_gated": grouped(
+                "SELECT coalesce(gate_reason, 'unrecorded'), count(*) FROM episodes "
+                "WHERE extracted = 2 GROUP BY 1 ORDER BY 2 DESC"
+            ),
+            "episodes_summarized": scalar("SELECT count(*) FROM episodes WHERE summarized = 1"),
+            "episodes_forgotten": scalar(
+                "SELECT count(*) FROM episodes WHERE text = '[forgotten]'"
+            ),
+        }
 
     def mark_recalled(self, fact_ids: Sequence[int], ts: str | None = None) -> None:
         ids = list(dict.fromkeys(int(i) for i in fact_ids))
@@ -1009,7 +1382,7 @@ class SQLiteStore(MemoryStore):
         """Full reload from fact_embeddings (call with ``_np_lock`` held)."""
         rows = conn.execute(
             "SELECT e.fact_id, e.embedding, "
-            "(f.valid_to IS NULL AND f.superseded_by IS NULL) "
+            "(f.valid_to IS NULL AND f.superseded_by IS NULL), f.expires_at "
             "FROM fact_embeddings e JOIN facts f ON f.id = e.fact_id ORDER BY e.fact_id"
         ).fetchall()
         dim = self.embedding_dim
@@ -1017,12 +1390,14 @@ class SQLiteStore(MemoryStore):
             ids = np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
             matrix = np.frombuffer(b"".join(r[1] for r in rows), dtype="<f4").reshape(-1, dim)
             current = np.fromiter((bool(r[2]) for r in rows), dtype=bool, count=len(rows))
+            expires = np.fromiter((_epoch(r[3]) for r in rows), dtype=np.float64, count=len(rows))
         else:
             ids = np.empty(0, dtype=np.int64)
             matrix = np.empty((0, dim), dtype=np.float32)
             current = np.empty(0, dtype=bool)
+            expires = np.empty(0, dtype=np.float64)
         self.np_reloads += 1
-        return _NumpyIndex(gen, dim, ids, matrix, current)
+        return _NumpyIndex(gen, dim, ids, matrix, current, expires)
 
     def _search_numpy(
         self, conn: sqlite3.Connection, vec: Vector, k: int, current_only: bool, gen: int
@@ -1116,9 +1491,23 @@ class SQLiteStore(MemoryStore):
             "embedding_dim": self.embedding_dim,
             "facts_total": scalar("SELECT count(*) FROM facts"),
             "facts_current": scalar(f"SELECT count(*) FROM facts f WHERE {_CURRENT}"),
+            "facts_temporary": scalar(
+                f"SELECT count(*) FROM facts f WHERE {_CURRENT} AND f.durability = 'temporary'"
+            ),
+            # expired but not yet closed by consolidation (already excluded from recall)
+            "facts_expired_open": scalar(
+                "SELECT count(*) FROM facts f WHERE f.valid_to IS NULL "
+                f"AND f.superseded_by IS NULL AND f.expires_at <= {_NOW_SQL}"
+            ),
             "entities": scalar("SELECT count(*) FROM entities"),
             "relations": scalar("SELECT count(*) FROM relations"),
             "episodes": scalar("SELECT count(*) FROM episodes"),
             "episodes_pending": scalar("SELECT count(*) FROM episodes WHERE extracted = 0"),
+            "episodes_skipped": dict(
+                conn.execute(
+                    "SELECT coalesce(gate_reason, 'unrecorded'), count(*) FROM episodes "
+                    "WHERE extracted = 2 GROUP BY 1 ORDER BY 2 DESC"
+                ).fetchall()
+            ),
             "audit_rows": scalar("SELECT count(*) FROM audit"),
         }

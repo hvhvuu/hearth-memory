@@ -56,7 +56,8 @@ class MemoryStore(ABC):
     @abstractmethod
     def pending_episodes(self, limit: int = 50) -> list[Episode]: ...
     @abstractmethod
-    def mark_episode(self, episode_id: int, extracted: int) -> None: ...
+    def mark_episode(self, episode_id: int, extracted: int, reason: str | None = None) -> None:
+        """Set ``extracted``; ``reason`` records why the gate skipped it (a label, no text)."""
 
     # entities + graph
     @abstractmethod
@@ -77,6 +78,22 @@ class MemoryStore(ABC):
     def neighbors(
         self, entity_id: int, depth: int = 1, current_only: bool = True
     ) -> list[tuple[Relation, Entity]]: ...
+
+    @abstractmethod
+    def all_entities(self) -> list[Entity]:
+        """*Extension (v0.3).* Every entity, in id order (exports)."""
+
+    @abstractmethod
+    def all_relations(self, current_only: bool = True) -> list[Relation]:
+        """*Extension (v0.3).* Every (current) relation, in id order (exports)."""
+
+    @abstractmethod
+    def relations_for_facts(self, fact_ids: Sequence[int]) -> list[Relation]:
+        """*Extension (v0.3).* Current relations backed by any of these facts."""
+
+    @abstractmethod
+    def current_facts_for(self, entity_ids: Sequence[int]) -> list[Fact]:
+        """*Extension (v0.3).* Current facts whose subject is any of these entities."""
 
     # facts
     @abstractmethod
@@ -116,6 +133,53 @@ class MemoryStore(ABC):
     @abstractmethod
     def mark_recalled(self, fact_ids: Sequence[int], ts: str | None = None) -> None:
         """*Extension.* Bump ``recall_count`` / ``last_recalled``. Call from the writer, never inline."""
+
+    # local metrics (v0.3): timings and counts only, never text
+    @abstractmethod
+    def add_metric(
+        self, kind: str, ms: float | None, n: int | None, status: str, ts: str | None = None
+    ) -> None:
+        """*Extension.* Record one timing row. Call from the writer, never inline."""
+
+    @abstractmethod
+    def metrics_since(self, since: str) -> list[tuple[str, str, float | None, int | None, str]]:
+        """*Extension.* (ts, kind, ms, n, status) rows since ``since``."""
+
+    @abstractmethod
+    def prune_metrics(self, before: str, keep_max: int = 50_000) -> int:
+        """*Extension.* Drop old rows; returns how many."""
+
+    @abstractmethod
+    def field_counts(self) -> dict[str, Any]:
+        """*Extension (v0.3).* Counts for ``hearth report``: numbers only, never text."""
+
+    # consolidation (v0.3)
+    @abstractmethod
+    def due_expirations(self, now: str | None = None) -> list[Fact]:
+        """*Extension.* Facts not closed yet whose ``expires_at`` has passed."""
+
+    @abstractmethod
+    def expire_facts(
+        self, fact_ids: Sequence[int], reason: str = "expired", now: str | None = None
+    ) -> list[int]:
+        """*Extension.* ``valid_to = expires_at`` plus an ``expire`` audit row; returns ids done."""
+
+    @abstractmethod
+    def merge_fact(self, old_id: int, into_id: int, reason: str) -> bool:
+        """*Extension.* Supersede ``old_id`` by the existing current fact ``into_id``."""
+
+    @abstractmethod
+    def retention_candidates(self, before: str) -> list[tuple[Episode, list[str]]]:
+        """*Extension.* Finished, unsummarized episodes older than ``before``, with the texts of
+        the facts each produced."""
+
+    @abstractmethod
+    def summarize_episodes(self, summaries: Mapping[int, str]) -> int:
+        """*Extension.* Replace episode text with a short summary (never pending episodes)."""
+
+    @abstractmethod
+    def delete_episodes(self, episode_ids: Sequence[int]) -> int:
+        """*Extension.* Delete finished episodes that produced no facts."""
 
     # search
     @abstractmethod
