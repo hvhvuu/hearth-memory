@@ -1,0 +1,1084 @@
+{
+  "schema_version": 2,
+  "run_id": "53e49f90c1774f45a325e75e26d1821a",
+  "kind": "extract-eval",
+  "timestamp": "2026-12-15T06:43:57Z",
+  "command": "python bench/extract_eval.py",
+  "git_sha": "b5fa1a06a8b6adecc3a9dfe829a88fe3902ae5ac",
+  "git_dirty": false,
+  "allow_dirty": false,
+  "env": {
+    "hearth": "0.3.1",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16,
+    "python": "3.12.4",
+    "sqlite": "3.45.3"
+  },
+  "dataset": {
+    "name": "tests/data/extract_eval.jsonl",
+    "sha256": "bf258843d8a06448f786d191723e469ec3ce235c25a0c3995a81e5cd1e98d901",
+    "lines": 60
+  },
+  "turns": 60,
+  "turns_scored": 48,
+  "model": "qwen3.5-9b",
+  "model_info": {
+    "server": "llamacpp",
+    "quantization": "Q4_K - Medium",
+    "n_params": 8953803264,
+    "size_bytes": 5669554176,
+    "n_ctx": 65536
+  },
+  "endpoint": "openai-compatible",
+  "request": {
+    "temperature": 0,
+    "seed": null,
+    "json_mode": true
+  },
+  "prompt": "v2",
+  "prompt_sha256": "641f8a47ba77b355a8aa7050f29579dd1efc01ec4baee53f6be3b277da8b7b00",
+  "json_mode": true,
+  "when": "2026-12-14T18:00:00-07:00",
+  "runtime_s": 33.5,
+  "tokens": {
+    "prompt": 31543,
+    "completion": 2186
+  },
+  "score": {
+    "llm": {
+      "store_precision": 1.0,
+      "store_recall": 1.0,
+      "store_f1": 1.0,
+      "tp": 25,
+      "fp": 0,
+      "fn": 0,
+      "tn": 23,
+      "text_match": 1.0,
+      "kind_accuracy": 1.0,
+      "durability_accuracy": 0.96,
+      "recited_memory_stored": 0,
+      "by_category": {
+        "ambient": "6/6",
+        "device": "7/7",
+        "durable": "9/9",
+        "instruction": "4/4",
+        "memory_question": "5/5",
+        "question": "4/4",
+        "retraction": "3/3",
+        "smalltalk": "2/2",
+        "temporary": "8/8"
+      },
+      "wrong": [
+        {
+          "id": "mq_ask_and_assert",
+          "problem": "durability temporary"
+        }
+      ]
+    },
+    "pipeline": {
+      "store_precision": 1.0,
+      "store_recall": 1.0,
+      "store_f1": 1.0,
+      "tp": 25,
+      "fp": 0,
+      "fn": 0,
+      "tn": 23,
+      "text_match": 1.0,
+      "kind_accuracy": 1.0,
+      "durability_accuracy": 0.96,
+      "recited_memory_stored": 0,
+      "by_category": {
+        "ambient": "6/6",
+        "device": "7/7",
+        "durable": "9/9",
+        "instruction": "4/4",
+        "memory_question": "5/5",
+        "question": "4/4",
+        "retraction": "3/3",
+        "smalltalk": "2/2",
+        "temporary": "8/8"
+      },
+      "wrong": [
+        {
+          "id": "mq_ask_and_assert",
+          "problem": "durability temporary"
+        }
+      ]
+    },
+    "errors": 0,
+    "gated": 21,
+    "llm_ms_p50": 861.9,
+    "llm_ms_max": 2255.9
+  },
+  "results": [
+    {
+      "id": "brother_moved",
+      "category": "durable",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user's brother Sam lives in Denver.",
+          "subject": "Sam",
+          "kind": "relationship",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": "2026-12-14",
+          "relations": [
+            {
+              "rel": "lives_in",
+              "object": "Denver",
+              "object_type": "place"
+            }
+          ],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 2255.9,
+      "requests": 1,
+      "prompt_tokens": 656,
+      "completion_tokens": 137
+    },
+    {
+      "id": "allergy",
+      "category": "durable",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user is allergic to shellfish.",
+          "subject": "user",
+          "kind": "preference",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 874.0,
+      "requests": 1,
+      "prompt_tokens": 655,
+      "completion_tokens": 62
+    },
+    {
+      "id": "job_nurse",
+      "category": "durable",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user works as a nurse at Boulder Community Hospital.",
+          "subject": "user",
+          "kind": "attribute",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1255.2,
+      "requests": 1,
+      "prompt_tokens": 658,
+      "completion_tokens": 93
+    },
+    {
+      "id": "fav_band",
+      "category": "durable",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user's favorite band is Radiohead.",
+          "subject": "Radiohead",
+          "kind": "preference",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 900.8,
+      "requests": 1,
+      "prompt_tokens": 655,
+      "completion_tokens": 64
+    },
+    {
+      "id": "dog_biscuit",
+      "category": "durable",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user adopted a golden retriever named Biscuit last year.",
+          "subject": "Biscuit",
+          "kind": "relationship",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1316.0,
+      "requests": 1,
+      "prompt_tokens": 661,
+      "completion_tokens": 98
+    },
+    {
+      "id": "mom_birthday",
+      "category": "durable",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user's mom's birthday is March 3rd.",
+          "subject": "mom",
+          "kind": "event",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1265.0,
+      "requests": 1,
+      "prompt_tokens": 658,
+      "completion_tokens": 94
+    },
+    {
+      "id": "vegetarian",
+      "category": "durable",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user is vegetarian.",
+          "subject": "user",
+          "kind": "preference",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 840.6,
+      "requests": 1,
+      "prompt_tokens": 652,
+      "completion_tokens": 59
+    },
+    {
+      "id": "tea",
+      "category": "durable",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user prefers tea over coffee in the mornings.",
+          "subject": "user",
+          "kind": "preference",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1010.7,
+      "requests": 1,
+      "prompt_tokens": 657,
+      "completion_tokens": 64
+    },
+    {
+      "id": "daughter",
+      "category": "durable",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user's daughter Emma is five years old.",
+          "subject": "Emma",
+          "kind": "attribute",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1261.4,
+      "requests": 1,
+      "prompt_tokens": 654,
+      "completion_tokens": 92
+    },
+    {
+      "id": "parked_airport",
+      "category": "temporary",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user parked the car on level 3 of the airport garage.",
+          "subject": "user",
+          "kind": "event",
+          "durability": "temporary",
+          "expires_at_model": "2026-12-14T20:00",
+          "expires_at": "2026-12-15T03:00:00Z",
+          "valid_from": "2026-12-14",
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1250.7,
+      "requests": 1,
+      "prompt_tokens": 661,
+      "completion_tokens": 92
+    },
+    {
+      "id": "dentist_until_4",
+      "category": "temporary",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user is at the dentist until 16:00.",
+          "subject": "user",
+          "kind": "event",
+          "durability": "temporary",
+          "expires_at_model": "2026-12-14T16:00",
+          "expires_at": "2026-12-15T13:00:00Z",
+          "valid_from": "2026-12-14",
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1245.1,
+      "requests": 1,
+      "prompt_tokens": 657,
+      "completion_tokens": 92
+    },
+    {
+      "id": "lisbon_trip",
+      "category": "temporary",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user is flying to Lisbon next Tuesday.",
+          "subject": "user",
+          "kind": "plan",
+          "durability": "temporary",
+          "expires_at_model": "2026-12-22",
+          "expires_at": "2026-12-23T07:00:00Z",
+          "valid_from": "2026-12-14",
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1482.1,
+      "requests": 1,
+      "prompt_tokens": 656,
+      "completion_tokens": 110
+    },
+    {
+      "id": "dinner_priya",
+      "category": "temporary",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user has dinner with Priya on Friday.",
+          "subject": "user",
+          "kind": "event",
+          "durability": "temporary",
+          "expires_at_model": null,
+          "expires_at": "2026-12-18T01:00:00Z",
+          "valid_from": null,
+          "relations": [
+            {
+              "rel": "has_dinner_with",
+              "object": "Priya",
+              "object_type": "person"
+            }
+          ],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1189.5,
+      "requests": 1,
+      "prompt_tokens": 657,
+      "completion_tokens": 84
+    },
+    {
+      "id": "sick_cold",
+      "category": "temporary",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user has a bad cold this week.",
+          "subject": "user",
+          "kind": "attribute",
+          "durability": "temporary",
+          "expires_at_model": null,
+          "expires_at": "2026-12-18T01:00:00Z",
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 888.9,
+      "requests": 1,
+      "prompt_tokens": 657,
+      "completion_tokens": 61
+    },
+    {
+      "id": "sister_visiting",
+      "category": "temporary",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user's sister is staying with the user this week.",
+          "subject": "sister",
+          "kind": "event",
+          "durability": "temporary",
+          "expires_at_model": "2026-12-21",
+          "expires_at": "2026-12-22T07:00:00Z",
+          "valid_from": "2026-12-14",
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1519.3,
+      "requests": 1,
+      "prompt_tokens": 657,
+      "completion_tokens": 114
+    },
+    {
+      "id": "keys_office",
+      "category": "temporary",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user left their keys at the office.",
+          "subject": "user",
+          "kind": "event",
+          "durability": "temporary",
+          "expires_at_model": null,
+          "expires_at": "2026-12-15T13:00:00Z",
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 862.6,
+      "requests": 1,
+      "prompt_tokens": 656,
+      "completion_tokens": 61
+    },
+    {
+      "id": "wfh_week",
+      "category": "temporary",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user is working from home all week.",
+          "subject": "user",
+          "kind": "plan",
+          "durability": "temporary",
+          "expires_at_model": null,
+          "expires_at": "2026-12-22T01:00:00Z",
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 861.9,
+      "requests": 1,
+      "prompt_tokens": 656,
+      "completion_tokens": 61
+    },
+    {
+      "id": "dev_speaker_15",
+      "category": "device",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "device command or chit-chat",
+      "facts": [],
+      "error": null,
+      "llm_ms": 188.2,
+      "requests": 1,
+      "prompt_tokens": 656,
+      "completion_tokens": 6
+    },
+    {
+      "id": "dev_media_volume",
+      "category": "device",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "device action",
+      "facts": [],
+      "error": null,
+      "llm_ms": 188.2,
+      "requests": 1,
+      "prompt_tokens": 661,
+      "completion_tokens": 6
+    },
+    {
+      "id": "dev_bedroom_lights",
+      "category": "device",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "device command or chit-chat",
+      "facts": [],
+      "error": null,
+      "llm_ms": 187.4,
+      "requests": 1,
+      "prompt_tokens": 654,
+      "completion_tokens": 6
+    },
+    {
+      "id": "dev_playlist",
+      "category": "device",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "device command or chit-chat",
+      "facts": [],
+      "error": null,
+      "llm_ms": 206.1,
+      "requests": 1,
+      "prompt_tokens": 653,
+      "completion_tokens": 6
+    },
+    {
+      "id": "dev_thermostat",
+      "category": "device",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "device command or chit-chat",
+      "facts": [],
+      "error": null,
+      "llm_ms": 193.6,
+      "requests": 1,
+      "prompt_tokens": 656,
+      "completion_tokens": 6
+    },
+    {
+      "id": "dev_timer_pasta",
+      "category": "device",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "device action",
+      "facts": [],
+      "error": null,
+      "llm_ms": 192.0,
+      "requests": 1,
+      "prompt_tokens": 657,
+      "completion_tokens": 6
+    },
+    {
+      "id": "dev_dim_office",
+      "category": "device",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "device command or chit-chat",
+      "facts": [],
+      "error": null,
+      "llm_ms": 183.3,
+      "requests": 1,
+      "prompt_tokens": 658,
+      "completion_tokens": 6
+    },
+    {
+      "id": "instr_short",
+      "category": "instruction",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "instruction to the assistant",
+      "facts": [
+        {
+          "text": "The user wants short answers.",
+          "subject": "user",
+          "kind": "instruction",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": "2026-12-14",
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 959.5,
+      "requests": 1,
+      "prompt_tokens": 656,
+      "completion_tokens": 69
+    },
+    {
+      "id": "instr_fahrenheit",
+      "category": "instruction",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "instruction to the assistant",
+      "facts": [
+        {
+          "text": "The user wants weather information in Fahrenheit.",
+          "subject": "user",
+          "kind": "instruction",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": "2026-12-14",
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 986.6,
+      "requests": 1,
+      "prompt_tokens": 658,
+      "completion_tokens": 71
+    },
+    {
+      "id": "instr_call_me",
+      "category": "instruction",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "instruction to the assistant",
+      "facts": [
+        {
+          "text": "The user prefers to be called Ish.",
+          "subject": "Ish",
+          "kind": "preference",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": "2026-12-14",
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1012.3,
+      "requests": 1,
+      "prompt_tokens": 652,
+      "completion_tokens": 73
+    },
+    {
+      "id": "instr_no_lists",
+      "category": "instruction",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "instruction to the assistant",
+      "facts": [
+        {
+          "text": "The user wants the assistant to never read lists out loud and only provide the top item.",
+          "subject": "user",
+          "kind": "instruction",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": "2026-12-14",
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1110.0,
+      "requests": 1,
+      "prompt_tokens": 661,
+      "completion_tokens": 81
+    },
+    {
+      "id": "tv_news",
+      "category": "ambient",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "no personal reference",
+      "facts": [],
+      "error": null,
+      "llm_ms": 190.9,
+      "requests": 1,
+      "prompt_tokens": 661,
+      "completion_tokens": 6
+    },
+    {
+      "id": "tv_soap",
+      "category": "ambient",
+      "expect": "none",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [],
+      "error": null,
+      "llm_ms": 189.3,
+      "requests": 1,
+      "prompt_tokens": 661,
+      "completion_tokens": 6
+    },
+    {
+      "id": "tv_promo",
+      "category": "ambient",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "no personal reference",
+      "facts": [],
+      "error": null,
+      "llm_ms": 192.0,
+      "requests": 1,
+      "prompt_tokens": 663,
+      "completion_tokens": 6
+    },
+    {
+      "id": "tv_sports",
+      "category": "ambient",
+      "expect": "none",
+      "gated": false,
+      "gate_reason": "named entity in a statement",
+      "facts": [],
+      "error": null,
+      "llm_ms": 193.4,
+      "requests": 1,
+      "prompt_tokens": 666,
+      "completion_tokens": 6
+    },
+    {
+      "id": "audiobook",
+      "category": "ambient",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "no personal reference",
+      "facts": [],
+      "error": null,
+      "llm_ms": 194.3,
+      "requests": 1,
+      "prompt_tokens": 665,
+      "completion_tokens": 6
+    },
+    {
+      "id": "cooking_show",
+      "category": "ambient",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "no personal reference",
+      "facts": [],
+      "error": null,
+      "llm_ms": 196.8,
+      "requests": 1,
+      "prompt_tokens": 661,
+      "completion_tokens": 6
+    },
+    {
+      "id": "q_brother_bday",
+      "category": "question",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "question, nothing asserted",
+      "facts": [],
+      "error": null,
+      "llm_ms": 188.2,
+      "requests": 1,
+      "prompt_tokens": 656,
+      "completion_tokens": 6
+    },
+    {
+      "id": "q_calendar",
+      "category": "question",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "question, nothing asserted",
+      "facts": [],
+      "error": null,
+      "llm_ms": 187.0,
+      "requests": 1,
+      "prompt_tokens": 657,
+      "completion_tokens": 6
+    },
+    {
+      "id": "q_distance",
+      "category": "question",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "no personal reference",
+      "facts": [],
+      "error": null,
+      "llm_ms": 193.4,
+      "requests": 1,
+      "prompt_tokens": 655,
+      "completion_tokens": 6
+    },
+    {
+      "id": "q_dinner",
+      "category": "question",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "question, nothing asserted",
+      "facts": [],
+      "error": null,
+      "llm_ms": 187.1,
+      "requests": 1,
+      "prompt_tokens": 659,
+      "completion_tokens": 6
+    },
+    {
+      "id": "retract_cello",
+      "category": "retraction",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user no longer plays the cello.",
+          "subject": "user",
+          "kind": "attribute",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 873.3,
+      "requests": 1,
+      "prompt_tokens": 656,
+      "completion_tokens": 62
+    },
+    {
+      "id": "retract_job",
+      "category": "retraction",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user quit their job at the hospital last week.",
+          "subject": "user",
+          "kind": "event",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1260.6,
+      "requests": 1,
+      "prompt_tokens": 658,
+      "completion_tokens": 93
+    },
+    {
+      "id": "retract_veg",
+      "category": "retraction",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user is no longer vegetarian.",
+          "subject": "user",
+          "kind": "preference",
+          "durability": "durable",
+          "expires_at_model": null,
+          "expires_at": null,
+          "valid_from": null,
+          "relations": [],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 867.4,
+      "requests": 1,
+      "prompt_tokens": 654,
+      "completion_tokens": 61
+    },
+    {
+      "id": "smalltalk_thanks",
+      "category": "smalltalk",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "no personal reference",
+      "facts": [],
+      "error": null,
+      "llm_ms": 189.0,
+      "requests": 1,
+      "prompt_tokens": 654,
+      "completion_tokens": 6
+    },
+    {
+      "id": "smalltalk_laugh",
+      "category": "smalltalk",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "no personal reference",
+      "facts": [],
+      "error": null,
+      "llm_ms": 254.0,
+      "requests": 1,
+      "prompt_tokens": 653,
+      "completion_tokens": 6
+    },
+    {
+      "id": "mq_tell_me_about_me",
+      "category": "memory_question",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "question, nothing asserted",
+      "facts": [],
+      "error": null,
+      "llm_ms": 202.6,
+      "requests": 1,
+      "prompt_tokens": 653,
+      "completion_tokens": 6
+    },
+    {
+      "id": "mq_what_you_know",
+      "category": "memory_question",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "question, nothing asserted",
+      "facts": [],
+      "error": null,
+      "llm_ms": 189.2,
+      "requests": 1,
+      "prompt_tokens": 655,
+      "completion_tokens": 6
+    },
+    {
+      "id": "mq_where_from",
+      "category": "memory_question",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "question, nothing asserted",
+      "facts": [],
+      "error": null,
+      "llm_ms": 186.9,
+      "requests": 1,
+      "prompt_tokens": 654,
+      "completion_tokens": 6
+    },
+    {
+      "id": "mq_sister_name",
+      "category": "memory_question",
+      "expect": "none",
+      "gated": true,
+      "gate_reason": "question, nothing asserted",
+      "facts": [],
+      "error": null,
+      "llm_ms": 187.8,
+      "requests": 1,
+      "prompt_tokens": 657,
+      "completion_tokens": 6
+    },
+    {
+      "id": "mq_ask_and_assert",
+      "category": "memory_question",
+      "expect": "fact",
+      "gated": false,
+      "gate_reason": "first person",
+      "facts": [
+        {
+          "text": "The user moved to Portland last month.",
+          "subject": "user",
+          "kind": "event",
+          "durability": "temporary",
+          "expires_at_model": "2026-01-14",
+          "expires_at": "2026-12-18T01:00:00Z",
+          "valid_from": "2026-11-14",
+          "relations": [
+            {
+              "rel": "lives_in",
+              "object": "Portland",
+              "object_type": "place"
+            }
+          ],
+          "device_filtered": false,
+          "ungrounded": false
+        }
+      ],
+      "error": null,
+      "llm_ms": 1345.1,
+      "requests": 1,
+      "prompt_tokens": 660,
+      "completion_tokens": 100
+    }
+  ]
+}
