@@ -408,14 +408,14 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
   - A flat schema with one example per field, adding `durability` and `expires_at`.
   - "Today" includes the weekday and local time.
 - **Eval set** `tests/data/extract_eval.jsonl`: 43 turns covering durable facts, temporary facts, device actions with "my", standing instructions, TV/radio/narration, questions, retractions and small talk. Each row has the expected outcome (no fact, or a text pattern plus accepted kinds plus durability). `bench/extract_eval.py` runs it against any OpenAI-compatible endpoint and scores two views: the prompt alone, and the full pipeline (gate, then model, then device filter).
-- **Qwen3.5-9B on the AI box** (llama.cpp, JSON mode, temperature 0; results in `bench/results/extract-eval-qwen3.5-9b-*.json`):
+- **Qwen3.5-9B on the AI box** (llama.cpp, Q4_K_M, JSON mode, temperature 0). Rerun from a clean checkout of `051d4ce` with result schema 2 (D-053), same numbers: `bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json` and `-v1-20261214-192356.json`. The first runs are the `-1500*` files.
 
   | Prompt | store precision | store recall | kind acc. | durability acc. | temporary turns right |
   | --- | --- | --- | --- | --- | --- |
   | v1 (v0.2) | 1.00 | 0.79 | 1.00 | 0.79 | 4/8 |
   | **v2** | **1.00** | **0.96** | **1.00** | **1.00** | **8/8** |
 
-  The one miss in v2 is "never read lists out loud, just give me the top item" (an instruction). Median model time per turn is about 0.8 s with v2, against 0.2 s with v1: the prompt is longer and the replies are richer.
+  The one miss in v2 is "never read lists out loud, just give me the top item" (an instruction). Median model time per turn is 0.86 s with v2, against 0.21 s with v1: the prompt is longer and the replies are richer. For the 43 turns, v2 used 29,267 prompt and 2,017 completion tokens.
 - **Caveats:** I wrote both the set and the prompt, so the owner's real turns are the real test. And v1 also scores perfectly here on device and TV turns: this synthetic set **doesn't reproduce** the two live failures of that kind. The gate (D-045) and the post-model filter are what close those regardless of the model; the prompt change shows up in the temporary facts and durability.
 - **Floors:** a `slow` test runs the set when `EXTRACT_EVAL_BASE_URL` is set (it never runs in CI): precision ≥ 0.9, recall ≥ 0.85, kind and durability accuracy ≥ 0.85, and every device turn right.
 
@@ -466,6 +466,16 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
   - On the v1 test fixture the first run deleted 243 old gate-skipped episodes. The pre-migration backup (D-044) still has them.
 - **Record:** meta key `consolidation`: last run, trigger, counts, duration. Ids and counts only, never fact text. Shown by `hearth stats`.
 - The profile is now written only when its text changes, so an idle run touches nothing.
+- **Cost at scale** (`python bench/consolidate_bench.py --facts 10000`, laptop, NumPy, random vectors; `bench/results/consolidate-windows-20261214-192252.json`):
+  - The synthetic DB has 11,700 facts once the planted cases are added. Every planted case went the right way:
+    - 200/200 duplicate pairs merged;
+    - 100/100 contradiction pairs kept apart;
+    - 100/100 expired facts closed;
+    - 50/50 old pending episodes untouched.
+  - The first run took 6.1 s and peaked at 79 MB of traced Python memory. The second run changed nothing and took 1.8 s.
+  - Nearly all the time is dedupe: comparing every same-subject pair.
+  - In live use it runs once a day on the writer thread, triggered by the first activity after 03:00. A recall arriving during it waits on no lock, because reads never go through the writer, but it shares the CPU (and Python's GIL) with the job. Extractions queue behind it.
+- **Dedupe in blocks:** similarities are computed 512 rows at a time and only pairs above the threshold are kept. The first version built the full n × n matrix: about 300 MB for one subject with 10k facts. The result is the same across block boundaries (tested).
 
 ### D-050: Graph hop in recall: follow a relationship only when asked, at the parent's score · v0.3 · accepted
 - **Store:** `neighbors(entity, depth)` is one recursive CTE.
@@ -480,7 +490,7 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
 - **Deviation: `graph_decay` 1.0 (not 0.8) and `graph_min_cos` 0.35.**
   - 0.8 × parent was written for RRF scores, which sit close together. Under score fusion (D-016) it lands below the generic user facts that fill the top 5. At 0.8, 0.9 and 0.95 the hop changed **no** result on the eval set, whatever the other settings.
   - The relevance floor matters as much: the answer to "what does my partner do for work" ("Jordan teaches high school chemistry") is only 0.40 from the query, below `min_cos` 0.45.
-  - `python bench/recall_eval.py --defaults-only --committed-only --graph-sweep` (real bge-small, `bench/results/recall-eval-windows-20261214-185351.json`):
+  - `python bench/recall_eval.py --defaults-only --committed-only --graph-sweep` (real bge-small, `bench/results/recall-eval-windows-20261214-185351.json`; rerun from a clean checkout of `051d4ce` with the same numbers: `recall-eval-windows-20261214-192235.json`):
 
     | Setting | hit@1 | hit@5 | miss | false inject | facts/query | multi-hop hit@5 |
     | --- | --- | --- | --- | --- | --- | --- |
@@ -491,10 +501,16 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
   - The gain is **one query** ("what does my partner do for work"), on a 4-item multi-hop set I wrote. Dense retrieval already answers most of them, because "Sam's birthday" mentions Sam. Treat it as "works and costs nothing on the existing queries", not as a measured improvement in general.
   - Multi-hop hit@1 stays 0.25: the relationship fact ranks first and the answer second, by design.
 - **Eval set:** relations were added to the existing relationship facts the way extraction makes them, plus a sister/Priya pair and 4 multi-hop queries (`"multi_hop": true`, scored separately). The 31 v0.2 queries score as before. The slow test's floors were moved to the 35-query set, with the same one-query slack.
-- **Latency** (`hearth bench latency --facts 10000`, laptop, real model, NumPy backend; the synthetic DB now has relations):
-  - The graph step is p50 0.36 ms and p95 3.1–3.5 ms.
-  - Total p95 is 27–29 ms against 25 ms for v0.2.2, run back-to-back in both orders (`bench/results/latency-windows-v0.*-20261214-185436.json` and `-185521.json`).
-  - Most of the step is loading up to 8 neighbors' current facts to rank them by cosine.
+- **Latency** (`hearth bench latency --facts 10000`, laptop, real model, NumPy backend; the synthetic DB now has relations). Two rounds, alternating v0.2.2 and v0.3.0, from clean checkouts (`bench/results/latency-windows-v0.*-20261214-1921*.json`):
+
+  | | warm p50 | warm p95 | after-write p50 | after-write p95 | graph step p50 / p95 |
+  | --- | --- | --- | --- | --- | --- |
+  | v0.2.2 | 19.6, 20.8 ms | 29.3, 35.4 ms | 20.4, 20.7 ms | 25.9, 41.0 ms | n/a |
+  | v0.3.0 | 21.1, 21.4 ms | 29.1, 31.2 ms | 24.0, 21.0 ms | 53.0, 29.2 ms | 0.37 / 3.4–3.5 ms |
+
+  - The graph step adds about 0.4 ms at the median and up to 3.5 ms at p95. Most of it is loading up to 8 neighbors' current facts to rank them by cosine.
+  - Total p95 on this laptop swings by 10–25 ms between identical runs, more than the difference between releases. The one 53 ms after-write p95 isn't repeated in the second round. The mini PC is the machine that counts: rerun there before quoting a v0.3 number.
+  - An earlier note here said "27–29 ms against 25 ms for v0.2.2". That quoted the better of two v0.2.2 runs; the other run's warm p95 was 34.1 ms (`-185436.json`). Corrected above.
 
 ### D-051: Obsidian export is one-way and only touches its own notes · v0.3 · accepted
 - **What** (`hearth export-obsidian <vault_dir>`, `hearthmem/obsidian.py`): one note per entity in `<vault>/Hearth/`, plus `Index.md` (entities by type, with current-fact counts). Each note has:
@@ -517,3 +533,37 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
 - The `hermes` CI job now runs `hermes plugins validate hearth` (Hermes v0.23.2) after installing Hearth's dependencies into Hermes's environment, so the capability probe can import it. It exits 1 on any failed check. Run locally against v0.23.2: every check passes.
 - The validator's private-import rule (catalog rule 9) flagged `ci/hermes_load_check.py`, which has to use `plugins.memory.load_memory_provider` to do its job. Read from `hermes_cli/plugin_validate_private_imports.py`: hidden folders are skipped ("`.github/` CI helpers"). The script is now `.github/scripts/hermes_load_check.py`, and the warning is gone. Nothing that runs inside Hermes imports private Hermes modules.
 - Read from `hermes_cli/plugins_cmd_update.py`: a `--ref` install is pinned, and `hermes plugins update` refuses to move it. Upgrade and rollback are both `hermes plugins install hvhvuu/hearth-memory --force --ref <full SHA>`. docs/hermes.md has the steps, including the database restore, tested on a v1 fixture: v0.2.2 refuses a v2 database ("schema version 2 is newer than this Hearth") and opens the restored backup.
+
+### D-053: Evidence for every number: result schema 2, a README check, local metrics and `hearth report` · v0.3 · accepted
+- **Result files** (`hearthmem/results.py`). Every bench and eval writes one envelope:
+  - run id and command line;
+  - git SHA and dirty flag;
+  - host;
+  - the effective config, with paths, hosts and keys shown as `<set>`;
+  - the dataset's name and SHA-256;
+  - raw per-item results.
+  - The extract eval adds the model metadata the endpoint reports (quantization, parameter count, context), the requested temperature and seed, the prompt hash, and per-turn latency and token counts.
+- **Recorded commands are scrubbed.** The home folder is shown as `~` and any URL as `<url>`. A private LLM host must not land in a committed file.
+- **Dirty trees are refused.** Writing into `bench/results/` from a checkout with uncommitted changes to tracked files fails unless `--allow-dirty` is passed, and the file records that it was. Untracked files don't count, so a new result file doesn't make the next run dirty.
+  - The owner's working tree usually has README edits in progress, so committed runs come from a clean `git worktree` of the commit being measured (docs/benchmarks.md).
+- **Index:** `bench/results/README.md` is generated from the files by `bench/index_results.py`, and a test fails when it's stale. Older files keep their schema. A small table in the script supplies their release, and their command when it is known.
+- **README check:** `bench/check_readme.py` runs in the test suite. In the "Results by release" section, a citation is written `` `file.json#json.path` = number `` (`%` means the file holds a fraction). The check fails when:
+  - a cited file is missing;
+  - a path doesn't resolve;
+  - a value doesn't round to the number shown (half-up on the decimal value, so 22.95 shows as 23.0);
+  - a table row with numbers has no citation line for its release;
+  - a cited number is no longer in its row.
+  - A README without the section passes. That keeps CI green while the owner's draft is uncommitted.
+- **Local metrics, no telemetry:** schema v2 gains `metrics (ts, kind, ms, n, status)`, still before v0.3 ships, so there is no v3.
+  - Each prefetch recall records its total time, facts injected and status: `injected`, `gated`, `short` or `empty`.
+  - Each extraction job records its time, facts written and outcome.
+  - Rows are queued to the writer thread (never a write on the read path) and timestamped by the engine clock.
+  - Consolidation prunes rows older than `episode_retention_days`, and keeps at most 50,000.
+  - Nothing is sent anywhere.
+- **`hearth report [--out FILE] [--days N]`:** counts and timings only.
+  - Memory: facts by kind and durability; expired, superseded and retracted facts; episodes extracted, gated or pending.
+  - Prefetch: gate skip rate, facts injected per turn, latency p50/p95.
+  - Extraction: latency and failures.
+  - The last consolidation run, and the provider status fields that hold no host.
+  - A test checks that no fact text, entity name or path appears. `--out` writes a result file (kind `field`), which is where README field notes come from (`bench/results/field-*.json`).
+- **CHANGELOG.md** has one entry per release from v0.1.0.

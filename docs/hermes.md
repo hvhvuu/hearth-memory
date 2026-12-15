@@ -99,7 +99,7 @@ model:
 - **Give llama-server two slots.** Start it with `-np 2`, and a `-c` big enough that each slot keeps Hermes's 64k minimum (`-c 131072`). Hearth's extraction is a background `json_schema` call that can arrive while the server is still speaking the reply to the next turn. Hermes's own docs warn that a single-slot llama.cpp server receiving a `json_schema` request mid-reply can answer the *reply* with that JSON; Hermes delays its own title calls for this reason. Hearth hasn't reproduced this, but a second slot rules it out and keeps extraction from queueing ahead of a reply.
 - **Or keep extraction off the main slot entirely:** route the `hearth_extraction` auxiliary task elsewhere, or set `llm_base_url` / `llm_model` / `"llm_mode": "openai_compat"` in `hearth.json` to call a second server directly.
 - **`--jinja`** is needed for Hermes's tool calls; Hearth's extraction doesn't need it.
-- **Quality:** the extraction eval was run against Qwen3.5-9B on llama.cpp in JSON mode through the `openai_compat` path (decisions D-046): store precision 1.00 and recall 0.96 on 43 turns, about 0.8 s per extracted turn. Through Hermes the request goes as `json_schema` instead; Hearth tolerates a leading `<think>` block either way.
+- **Quality:** the extraction eval was run against Qwen3.5-9B on llama.cpp in JSON mode through the `openai_compat` path (decisions D-046): store precision 1.00 and recall 0.96 on 43 turns, a median 0.86 s of model time per turn sent (`bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json`). Through Hermes the request goes as `json_schema` instead; Hearth tolerates a leading `<think>` block either way.
 
 ## Looking at and maintaining memory
 
@@ -110,6 +110,7 @@ hearth --data-dir <hermes_home>/hearth facts --entity Sam     # one person, pet,
 hearth --data-dir <hermes_home>/hearth consolidate --dry-run  # what the nightly run would change
 hearth --data-dir <hermes_home>/hearth consolidate            # run it now
 hearth --data-dir <hermes_home>/hearth export-obsidian <vault_dir>
+hearth --data-dir <hermes_home>/hearth report               # counts and timings of live use, no text
 ```
 
 - **Nightly consolidation** runs inside Hermes, on the first activity after 03:00 local time, at most once a day. It:
@@ -122,6 +123,7 @@ hearth --data-dir <hermes_home>/hearth export-obsidian <vault_dir>
 - **Obsidian:** `export-obsidian` writes one note per person, pet or place into `<vault>/Hearth/`, with current facts, links between them and a History section, plus `Index.md`.
   - It's one-way: edits made in Obsidian are overwritten. It only ever rewrites or removes notes that carry `hearth: managed` in their front-matter; your own notes are never touched.
   - Set `"obsidian_vault": "<vault_dir>"` in `hearth.json` to re-export after every nightly run and after every `forget`, so forgotten facts leave the vault too.
+- **`hearth report`** summarizes the last 30 days (`--days N`): how many turns were logged, gated and extracted; facts by kind; the prefetch gate's skip rate; facts injected per turn; recall and extraction latency p50/p95; and extraction failures. It holds counts and timings only, never fact text, names or paths. `--out FILE` writes it as a result file. The timings come from a local table in `memory.db` that is pruned with old turns; nothing is sent anywhere. Read it from the machine running Hermes while Hermes runs: the database is in WAL mode, so reading alongside it is safe.
 - **Graph recall:** "where does my sister live" can now find a fact stored about your sister (Priya) through the relationship fact that links you to her. Turn it off with `"graph_hop": false`.
 
 ## Running the `hearth` command against Hermes's data
