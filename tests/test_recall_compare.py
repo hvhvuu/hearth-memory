@@ -6,6 +6,8 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -46,10 +48,16 @@ def test_diff_reports_only_changed_outcomes() -> None:
     assert changed[1]["kind"] == "small talk"
 
 
-def test_read_dataset_from_git_and_file(tmp_path: Path) -> None:
+def test_read_dataset_from_git(tmp_path: Path) -> None:
+    # CI also runs the suite from a plain copy of the tracked files (no .git; D-041)
+    if not (ROOT / ".git").exists():
+        pytest.skip("not a git checkout")
     path, info = rc.read_dataset("HEAD:tests/data/recall_eval.jsonl", tmp_path, 0)
     assert path.read_bytes() and info["commit"] and len(info["sha256"]) == 64
     assert info["queries"] == info["answerable"] + 10
+
+
+def test_read_dataset_from_file(tmp_path: Path) -> None:
     local = tmp_path / "set.jsonl"
     local.write_text('{"type": "fact", "id": "f", "text": "t"}\n{"query": "q", "expected": []}\n')
     _, info2 = rc.read_dataset(str(local), tmp_path, 1)
