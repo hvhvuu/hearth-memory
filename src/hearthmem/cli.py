@@ -405,6 +405,21 @@ def cmd_export_obsidian(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_report(args: argparse.Namespace) -> int:
+    """Privacy-safe snapshot of live use: counts and timings only (D-053)."""
+    from .report import field_report
+    from .results import write_result
+
+    with _engine(args) as eng:
+        data = field_report(eng, args.days)
+    if args.out:
+        write_result(Path(args.out), "field", data, allow_dirty=args.allow_dirty)
+        print(f"wrote {args.out}")
+    else:
+        _print_json(data)
+    return 0
+
+
 def cmd_import_hermes(args: argparse.Namespace) -> int:
     from .importers import find_hermes_files, read_hermes_memory
 
@@ -506,7 +521,7 @@ def cmd_bench_latency(args: argparse.Namespace) -> int:
     print(f"populated in {report.populate_s:.1f} s\n")
     print(report.table())
     if args.out:
-        write_report(report, Path(args.out))
+        write_report(report, Path(args.out), allow_dirty=args.allow_dirty)
         print(f"\nwrote {args.out}")
     return 0
 
@@ -593,6 +608,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_export_obsidian)
 
+    s = sub.add_parser(
+        "report", help="privacy-safe snapshot of live use (counts and timings, no text)"
+    )
+    s.add_argument("--out", help="write it as a result file (JSON) here")
+    s.add_argument("--days", type=int, help="metrics window (default: episode_retention_days)")
+    s.add_argument("--allow-dirty", action="store_true", help=argparse.SUPPRESS)
+    s.set_defaults(func=cmd_report)
+
     s = sub.add_parser("import-hermes", help="seed from Hermes USER.md / MEMORY.md")
     s.add_argument("--hermes-home", required=True, help="Hermes home (contains memories/)")
     s.add_argument("--dry-run", action="store_true")
@@ -627,6 +650,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="vector backend to benchmark",
     )
     b.add_argument("--out", help="write the JSON report here")
+    b.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="allow writing into bench/results/ from a checkout with uncommitted changes",
+    )
     b.set_defaults(func=cmd_bench_latency)
     return p
 

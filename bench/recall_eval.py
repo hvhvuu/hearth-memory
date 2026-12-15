@@ -24,6 +24,7 @@ from typing import Any
 from hearthmem import Config
 from hearthmem.bench import build_eval_engine, load_eval, score_recall
 from hearthmem.embed import FastEmbedEmbedder
+from hearthmem.results import dataset_info, public_config, write_result
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests" / "data" / "recall_eval.jsonl"
@@ -66,6 +67,14 @@ def main() -> int:
     ap.add_argument("--defaults-only", action="store_true")
     ap.add_argument("--top", type=int, default=12)
     ap.add_argument(
+        "--out", help="result file (default: bench/results/recall-eval-<os>-<time>.json)"
+    )
+    ap.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="allow writing into bench/results/ from a checkout with uncommitted changes",
+    )
+    ap.add_argument(
         "--graph-sweep",
         action="store_true",
         help="also score graph_decay x graph_facts_per_entity x graph_min_cos (D-050)",
@@ -88,14 +97,14 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="hearth-eval-") as tmp:
         cfg = base.merged({"data_dir": Path(tmp), "db_path": Path(tmp) / "eval.db"})
         engine, labels = build_eval_engine(evalset, emb, cfg)
+        local = DATA.with_name("recall_eval.local.jsonl")
         out: dict[str, Any] = {
-            "dataset": str(DATA.relative_to(ROOT)),
-            "local_additions": not args.committed_only
-            and DATA.with_name("recall_eval.local.jsonl").is_file(),
+            "dataset": dataset_info(DATA, ROOT),
+            "local_additions": not args.committed_only and local.is_file(),
             "facts": len(evalset.facts),
             "queries": len(evalset.queries),
             "model": emb.model_name,
-            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "config": public_config(cfg),
         }
         defaults = score_recall(engine, evalset, labels)
         out["defaults"] = {k: v for k, v in defaults.items() if k != "details"}
@@ -197,14 +206,13 @@ def main() -> int:
                     f"{r['miss_rate']:>6} {r['false_inject_rate']:>5} {r['avg_injected']:>5}"
                 )
         engine.close()
-    dest = (
-        ROOT
-        / "bench"
-        / "results"
-        / (f"recall-eval-{platform.system().lower()}-{time.strftime('%Y%m%d-%H%M%S')}.json")
-    )
-    dest.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
-    print(f"wrote {dest.relative_to(ROOT)}")
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    default = ROOT / "bench" / "results" / f"recall-eval-{platform.system().lower()}-{stamp}.json"
+    dest = Path(args.out) if args.out else default
+    if out["local_additions"]:
+        print("note: includes recall_eval.local.jsonl; not for committed results")
+    write_result(dest, "recall-eval", out, allow_dirty=args.allow_dirty)
+    print(f"wrote {dest}")
     return 0
 
 

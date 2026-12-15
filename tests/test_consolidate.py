@@ -461,3 +461,21 @@ def test_config_keys(tmp_path: Path) -> None:
         Config.load(data_dir=tmp_path, env={"HEARTH_CONSOLIDATE_AUTO": "maybe"})
     with pytest.raises(ConfigError):
         Config.load(data_dir=tmp_path, env={}, consolidate_hour=24)
+
+
+def test_plan_merges_is_the_same_across_block_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
+    import hearthmem.consolidate as mod
+
+    rng = np.random.default_rng(3)
+    base = [unit(i) for i in range(6)]
+    facts, vectors = [], {}
+    for i in range(40):  # clusters of near-duplicates, created over 40 days
+        fid = i + 1
+        facts.append(Fact(fid, f"The user likes thing {i % 6}.", 1,
+                          created_at=format_ts(NOW - timedelta(days=40 - i))))  # fmt: skip
+        noise = rng.standard_normal(DIM).astype(np.float32) * 0.02
+        vectors[fid] = base[i % 6] + noise
+    expected = plan_merges(facts, vectors, 0.9)
+    monkeypatch.setattr(mod, "_BLOCK", 3)
+    assert plan_merges(facts, vectors, 0.9) == expected
+    assert len(expected[0]) == 34  # every cluster collapses onto its newest fact

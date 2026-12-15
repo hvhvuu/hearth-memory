@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from types import TracebackType
@@ -26,6 +27,7 @@ from .models import (
     RecallResult,
     RememberResult,
     ScoredFact,
+    format_ts,
 )
 from .models import norm_name as _norm_name
 from .retrieve import Retriever
@@ -302,8 +304,16 @@ class HearthEngine:
         extractor = self.extractor
         if extractor is None:
             return  # no LLM right now: the episode stays pending
-        if extractor.process(episode_id).status == "deferred":
+        t0 = time.perf_counter()
+        out = extractor.process(episode_id)
+        if out.status == "deferred":
             self._backlog = True
+        written = len(out.added) + len(out.updated) + len(out.retracted)
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        try:  # already on the writer thread
+            self.store.add_metric("extract", ms, written, out.status, format_ts(self.now()))
+        except Exception:
+            log.debug("could not record an extraction metric", exc_info=True)
 
     def set_llm(self, llm: LLMClient | None) -> None:
         """Swap the extraction LLM (or disable extraction with None). The engine owns it now."""
@@ -363,7 +373,9 @@ class HearthEngine:
     ) -> RecallResult:
         """Prefetch-style recall: ranked facts plus a prompt block, with per-step timings."""
         self.maybe_consolidate()
-        return self.retriever.recall(query, top_k=top_k, max_tokens=max_tokens)
+        res = self.retriever.recall(query, top_k=top_k, max_tokens=max_tokens)
+        self._queue_recall_metric(res)
+        return res
 
     def search(self, query: str, limit: int = 8) -> list[ScoredFact]:
         """Ranked current facts for tool calls (no token budget; one-word queries allowed)."""
@@ -496,6 +508,28 @@ class HearthEngine:
         return out
 
     # ------------------------------------------------------------------ internals
+    def _queue_recall_metric(self, res: RecallResult) -> None:
+        """Timing and count of one prefetch recall, for ``hearth report``. Queued to the writer:
+        never a write on the read path."""
+        t = res.timings_ms
+        if res.facts:
+            status = "injected"
+        elif "gate" in t:
+            status = "gated"  # not about the user: no search ran (D-029)
+        elif set(t) == {"total"}:
+            status = "short"  # under 2 words
+        else:
+            status = "empty"  # searched, nothing relevant
+        store, ms, n, ts = self.store, t.get("total"), len(res.facts), format_ts(self.now())
+
+        def job() -> None:
+            try:
+                store.add_metric("recall", ms, n, status, ts)
+            except Exception:  # bookkeeping must never be noisy or break anything
+                log.debug("could not record a recall metric", exc_info=True)
+
+        self.writer.submit(job)
+
     def _queue_mark_recalled(self, ids: list[int]) -> None:
         store = self.store
         self.writer.submit(lambda: store.mark_recalled(ids))

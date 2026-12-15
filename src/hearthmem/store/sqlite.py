@@ -1151,6 +1151,82 @@ class SQLiteStore(MemoryStore):
                 n += cur.rowcount
         return n
 
+    # ================================================================== local metrics (v0.3)
+    def add_metric(
+        self, kind: str, ms: float | None, n: int | None, status: str, ts: str | None = None
+    ) -> None:
+        """One timing row for ``hearth report``. Call from the writer, never inline."""
+        with self._tx() as conn:
+            conn.execute(
+                "INSERT INTO metrics(ts, kind, ms, n, status) VALUES (?, ?, ?, ?, ?)",
+                (ts or utc_now(), kind, ms, n, status),
+            )
+
+    def metrics_since(self, since: str) -> list[tuple[str, str, float | None, int | None, str]]:
+        rows = self._r().execute(
+            "SELECT ts, kind, ms, n, status FROM metrics WHERE ts >= ? ORDER BY id", (since,)
+        )
+        return [(r[0], r[1], r[2], r[3], r[4]) for r in rows.fetchall()]
+
+    def prune_metrics(self, before: str, keep_max: int = 50_000) -> int:
+        """Drop rows older than ``before``, and the oldest beyond ``keep_max``."""
+        with self._tx() as conn:
+            n = conn.execute("DELETE FROM metrics WHERE ts < ?", (before,)).rowcount
+            n += conn.execute(
+                "DELETE FROM metrics WHERE id <= (SELECT max(id) FROM metrics) - ?", (keep_max,)
+            ).rowcount
+        return n
+
+    def field_counts(self) -> dict[str, Any]:
+        """Counts for ``hearth report``: numbers only, never text."""
+        conn = self._r()
+
+        def scalar(sql: str) -> int:
+            return int(conn.execute(sql).fetchone()[0])
+
+        def grouped(sql: str) -> dict[str, int]:
+            return {str(k): int(v) for k, v in conn.execute(sql).fetchall()}
+
+        return {
+            "facts_total": scalar("SELECT count(*) FROM facts"),
+            "facts_current": scalar(f"SELECT count(*) FROM facts f WHERE {_CURRENT}"),
+            "facts_current_by_kind": grouped(
+                f"SELECT f.kind, count(*) FROM facts f WHERE {_CURRENT} GROUP BY 1 ORDER BY 1"
+            ),
+            "facts_current_by_durability": grouped(
+                f"SELECT f.durability, count(*) FROM facts f WHERE {_CURRENT} GROUP BY 1"
+            ),
+            "facts_superseded": scalar(
+                "SELECT count(*) FROM facts WHERE superseded_by IS NOT NULL"
+            ),
+            "facts_expired": scalar(
+                "SELECT count(*) FROM facts WHERE superseded_by IS NULL AND expires_at IS NOT NULL "
+                f"AND (valid_to = expires_at OR (valid_to IS NULL AND expires_at <= {_NOW_SQL}))"
+            ),
+            "facts_retracted": scalar(
+                "SELECT count(*) FROM facts WHERE valid_to IS NOT NULL AND superseded_by IS NULL "
+                "AND (expires_at IS NULL OR valid_to != expires_at)"
+            ),
+            "audit_ops": grouped("SELECT op, count(*) FROM audit GROUP BY 1 ORDER BY 1"),
+            "entities": scalar("SELECT count(*) FROM entities"),
+            "relations_current": scalar(f"SELECT count(*) FROM relations r WHERE {_CURRENT_REL}"),
+            "relations_total": scalar("SELECT count(*) FROM relations"),
+            "episodes_total": scalar("SELECT count(*) FROM episodes"),
+            "episodes_user": scalar("SELECT count(*) FROM episodes WHERE role = 'user'"),
+            "episodes_pending": scalar("SELECT count(*) FROM episodes WHERE extracted = 0"),
+            "episodes_extracted": scalar(
+                "SELECT count(*) FROM episodes WHERE role = 'user' AND extracted = 1"
+            ),
+            "episodes_gated": grouped(
+                "SELECT coalesce(gate_reason, 'unrecorded'), count(*) FROM episodes "
+                "WHERE extracted = 2 GROUP BY 1 ORDER BY 2 DESC"
+            ),
+            "episodes_summarized": scalar("SELECT count(*) FROM episodes WHERE summarized = 1"),
+            "episodes_forgotten": scalar(
+                "SELECT count(*) FROM episodes WHERE text = '[forgotten]'"
+            ),
+        }
+
     def mark_recalled(self, fact_ids: Sequence[int], ts: str | None = None) -> None:
         ids = list(dict.fromkeys(int(i) for i in fact_ids))
         if not ids:

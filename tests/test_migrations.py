@@ -132,6 +132,8 @@ def test_v1_database_is_backed_up_then_migrated(tmp_path: Path, backend: str) ->
     conn.execute("INSERT INTO audit(op, fact_id, ts) VALUES ('expire', 1, '2026-12-01T00:00:00Z')")
     cols = {r[1] for r in conn.execute("PRAGMA table_info(episodes)")}
     assert "gate_reason" in cols
+    # the local metrics table for `hearth report` starts empty
+    assert conn.execute("SELECT count(*) FROM metrics").fetchone()[0] == 0
     conn.close()
 
 

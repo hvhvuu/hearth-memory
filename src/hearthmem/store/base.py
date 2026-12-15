@@ -134,6 +134,25 @@ class MemoryStore(ABC):
     def mark_recalled(self, fact_ids: Sequence[int], ts: str | None = None) -> None:
         """*Extension.* Bump ``recall_count`` / ``last_recalled``. Call from the writer, never inline."""
 
+    # local metrics (v0.3): timings and counts only, never text
+    @abstractmethod
+    def add_metric(
+        self, kind: str, ms: float | None, n: int | None, status: str, ts: str | None = None
+    ) -> None:
+        """*Extension.* Record one timing row. Call from the writer, never inline."""
+
+    @abstractmethod
+    def metrics_since(self, since: str) -> list[tuple[str, str, float | None, int | None, str]]:
+        """*Extension.* (ts, kind, ms, n, status) rows since ``since``."""
+
+    @abstractmethod
+    def prune_metrics(self, before: str, keep_max: int = 50_000) -> int:
+        """*Extension.* Drop old rows; returns how many."""
+
+    @abstractmethod
+    def field_counts(self) -> dict[str, Any]:
+        """*Extension (v0.3).* Counts for ``hearth report``: numbers only, never text."""
+
     # consolidation (v0.3)
     @abstractmethod
     def due_expirations(self, now: str | None = None) -> list[Fact]:

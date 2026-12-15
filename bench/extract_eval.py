@@ -16,9 +16,7 @@ The turns are synthetic. Only the prompt and these turns are sent to the endpoin
 from __future__ import annotations
 
 import argparse
-import json
 import os
-import platform
 import re
 import sys
 import time
@@ -26,9 +24,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from hearthmem.extract import EXTRACTION_PROMPT_VERSION
+import httpx
+
+from hearthmem.extract import EXTRACTION_PROMPT_VERSION, extraction_system
 from hearthmem.extract_eval import load_extract_eval, run_extract_eval, score_extract_eval
 from hearthmem.llm import OpenAICompatClient
+from hearthmem.results import dataset_info, text_sha256, write_result
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests" / "data" / "extract_eval.jsonl"
@@ -57,6 +58,27 @@ Rules:
 - If nothing qualifies, return {"facts": []}."""
 
 
+def model_info(base_url: str, model: str, api_key: str | None) -> dict[str, Any]:
+    """What the server says about the model (llama.cpp: quantization, size, context), without
+    the URL or any file path. Empty if the server doesn't say."""
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    try:
+        data = httpx.get(f"{base_url.rstrip('/')}/models", headers=headers, timeout=10).json()
+    except (httpx.HTTPError, ValueError):
+        return {}
+    for entry in data.get("data") or []:
+        if isinstance(entry, dict) and entry.get("id") == model:
+            meta = entry.get("meta") or {}
+            return {
+                "server": entry.get("owned_by"),
+                "quantization": meta.get("ftype"),
+                "n_params": meta.get("n_params"),
+                "size_bytes": meta.get("size"),
+                "n_ctx": meta.get("n_ctx"),
+            }
+    return {}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--base-url", default=os.environ.get("EXTRACT_EVAL_BASE_URL", DEFAULT_BASE_URL))
@@ -67,12 +89,19 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=120.0)
     ap.add_argument("--no-json-mode", action="store_true", help="don't send response_format")
     ap.add_argument("--no-write", action="store_true", help="print only; write no results file")
+    ap.add_argument("--out", help="result file (default: bench/results/extract-eval-...json)")
+    ap.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="allow writing into bench/results/ from a checkout with uncommitted changes",
+    )
     args = ap.parse_args()
 
     rows = load_extract_eval(DATA)
     key = os.environ.get(args.api_key_env) if args.api_key_env else None
     llm = OpenAICompatClient(args.base_url, args.model, key, json_mode=not args.no_json_mode)
     system = PROMPT_V1 if args.prompt == "v1" else None
+    prompt_text = PROMPT_V1 if system is not None else extraction_system(WHEN)
 
     def progress(i: int, n: int, rid: str) -> None:
         print(f"\r{i}/{n} {rid:<24}", end="", file=sys.stderr, flush=True)
@@ -94,17 +123,22 @@ def main() -> int:
     score = score_extract_eval(rows, results)
     label = args.label or re.sub(r"[^\w.-]+", "-", args.model)
     out: dict[str, Any] = {
-        "dataset": str(DATA.relative_to(ROOT)),
+        "dataset": dataset_info(DATA, ROOT),
         "turns": len(rows),
         "model": args.model,
+        "model_info": model_info(args.base_url, args.model, key),
         # never the URL: it can name a private host
         "endpoint": "openai-compatible",
+        "request": {"temperature": 0, "seed": None, "json_mode": llm.json_mode},
         "prompt": args.prompt if args.prompt == "v1" else f"v{EXTRACTION_PROMPT_VERSION}",
+        "prompt_sha256": text_sha256(prompt_text),
         "json_mode": not args.no_json_mode,
         "when": WHEN.isoformat(),
         "runtime_s": round(time.perf_counter() - t0, 1),
-        "host": platform.platform(),
-        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "tokens": {
+            "prompt": sum(r.get("prompt_tokens", 0) for r in results),
+            "completion": sum(r.get("completion_tokens", 0) for r in results),
+        },
         "score": score,
         "results": results,
     }
@@ -123,14 +157,11 @@ def main() -> int:
     for w in score["pipeline"]["wrong"]:
         print(f"  {w['id']:<22} {w['problem']}")
     if not args.no_write:
-        dest = (
-            ROOT
-            / "bench"
-            / "results"
-            / f"extract-eval-{label}-{args.prompt}-{time.strftime('%Y%m%d-%H%M%S')}.json"
-        )
-        dest.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
-        print(f"wrote {dest.relative_to(ROOT)}")
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        default = ROOT / "bench" / "results" / f"extract-eval-{label}-{args.prompt}-{stamp}.json"
+        dest = Path(args.out) if args.out else default
+        write_result(dest, "extract-eval", out, allow_dirty=args.allow_dirty)
+        print(f"wrote {dest}")
     return 0
 
 

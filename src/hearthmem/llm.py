@@ -67,6 +67,9 @@ class OpenAICompatClient:
         self.json_mode = json_mode
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._http = httpx.Client(headers=headers, transport=transport)
+        #: Opt-in token accounting (evals): set to a list and each request appends the server's
+        #: ``usage`` block. None (the default) records nothing, so engines don't accumulate.
+        self.usage_log: list[dict[str, Any]] | None = None
 
     def close(self) -> None:
         self._http.close()
@@ -88,9 +91,13 @@ class OpenAICompatClient:
         if resp.status_code >= 400:
             raise LLMError(f"LLM HTTP {resp.status_code}: {resp.text[:200]}")
         try:
-            content = resp.json()["choices"][0]["message"]["content"]
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError(f"unexpected LLM response shape: {exc}") from exc
+        if self.usage_log is not None:
+            usage = data.get("usage") if isinstance(data, dict) else None
+            self.usage_log.append(dict(usage) if isinstance(usage, dict) else {})
         if not isinstance(content, str):
             raise LLMError("LLM returned no text content")
         return content

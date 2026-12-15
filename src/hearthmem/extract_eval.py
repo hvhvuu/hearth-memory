@@ -100,6 +100,9 @@ def run_extract_eval(
             "facts": [],
             "error": None,
         }
+        usage_log: list[dict[str, Any]] = []
+        if hasattr(llm, "usage_log"):
+            llm.usage_log = usage_log
         t0 = time.perf_counter()
         try:
             resp = llm.complete_json(
@@ -127,6 +130,11 @@ def run_extract_eval(
                     }
                 )
         rec["llm_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        rec["requests"] = len(usage_log)  # 2 = the reply failed validation once and was retried
+        rec["prompt_tokens"] = sum(int(u.get("prompt_tokens") or 0) for u in usage_log)
+        rec["completion_tokens"] = sum(int(u.get("completion_tokens") or 0) for u in usage_log)
+        if hasattr(llm, "usage_log"):
+            llm.usage_log = None
         out.append(rec)
         if progress is not None:
             progress(i, len(rows), row["id"])

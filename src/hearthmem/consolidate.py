@@ -123,6 +123,11 @@ def _unit(vecs: np.ndarray) -> np.ndarray:
     return out
 
 
+#: Rows of the similarity matrix computed at once: 512 x n float32 (n = facts about one subject),
+#: so 10,000 facts about the user need ~20 MB, never the full n x n (~400 MB).
+_BLOCK = 512
+
+
 def plan_merges(
     facts: list[Fact], vectors: dict[int, Any], threshold: float
 ) -> tuple[list[tuple[int, int]], int]:
@@ -130,7 +135,8 @@ def plan_merges(
 
     Newest first: each older fact merges into the most similar *kept* newer fact above the
     threshold that no guard blocks. A fact that was merged away is never a merge target, so
-    chains collapse onto the newest fact.
+    chains collapse onto the newest fact. Similarities are computed in row blocks and only the
+    pairs above the threshold are kept, so memory stays linear in the number of facts.
     """
     ordered = sorted(
         (f for f in facts if f.id is not None and f.id in vectors),
@@ -140,24 +146,32 @@ def plan_merges(
     if len(ordered) < 2:
         return [], 0
     mat = _unit(np.asarray([vectors[f.id or 0] for f in ordered], dtype=np.float32))
-    sims = mat @ mat.T
-    kept: list[int] = []  # indices into ordered
+    # above[i]: (j, sim) for every newer fact j (j < i) above the threshold, best first
+    above: list[list[tuple[int, float]]] = [[] for _ in ordered]
+    for start in range(0, len(ordered), _BLOCK):
+        stop = min(start + _BLOCK, len(ordered))
+        sims = mat[start:stop] @ mat[:stop].T  # only newer facts (lower index) matter
+        rows, cols = np.nonzero(sims > threshold)
+        for r, c in zip(rows.tolist(), cols.tolist(), strict=True):
+            i = start + r
+            if c < i:
+                above[i].append((c, float(sims[r, c])))
+    kept: set[int] = set()
     merges: list[tuple[int, int]] = []
     blocked = 0
     for i, fact in enumerate(ordered):
         best: int | None = None
-        best_sim = threshold
         saw_blocked = False
-        for j in kept:
-            sim = float(sims[i, j])
-            if sim <= best_sim:
+        for j, _sim in sorted(above[i], key=lambda js: -js[1]):
+            if j not in kept:
                 continue
             if merge_blocker(fact, ordered[j]) is not None:
                 saw_blocked = True
                 continue
-            best, best_sim = j, sim
+            best = j
+            break
         if best is None:
-            kept.append(i)
+            kept.add(i)
             blocked += saw_blocked
         else:
             merges.append((fact.id or 0, ordered[best].id or 0))
@@ -232,6 +246,7 @@ def consolidate(
     else:
         report.episodes_summarized = store.summarize_episodes(summaries)
         report.episodes_deleted = store.delete_episodes(deletions)
+        store.prune_metrics(cutoff)  # local timings for `hearth report`: same window
 
     # 4. core profile
     if dry_run:

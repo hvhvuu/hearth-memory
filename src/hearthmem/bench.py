@@ -28,6 +28,7 @@ from .config import Config
 from .embed import Embedder
 from .engine import HearthEngine
 from .models import Fact
+from .results import public_config, write_result
 from .store.sqlite import SQLiteStore
 
 STEPS = ("embed", "fts", "vec", "entities", "load", "fuse", "graph", "format", "total")
@@ -118,16 +119,29 @@ class LatencyReport:
     scenarios: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)
     #: Full NumPy-index reloads per scenario (0 = the incremental index absorbed every write).
     np_reloads: dict[str, int] = field(default_factory=dict)
+    #: Effective config (paths and hosts removed) and the seed of the synthetic data.
+    config: dict[str, Any] = field(default_factory=dict)
+    seed: int = 7
+    #: scenario -> one record per timed query: its per-step timings and facts returned.
+    raw: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "facts": self.facts,
             "queries": self.queries,
+            "dataset": {
+                "name": "synthetic (hearthmem.bench.populate)",
+                "seed": self.seed,
+                "facts": self.facts,
+                "relations": "one per (user, kind, person) and visited place",
+            },
+            "config": self.config,
             "env": self.env,
             "populate_s": round(self.populate_s, 2),
             "model_load_ms": None if self.model_load_ms is None else round(self.model_load_ms, 1),
             "scenarios": self.scenarios,
             "np_reloads": self.np_reloads,
+            "raw": self.raw,
         }
 
     def table(self) -> str:
@@ -243,10 +257,12 @@ def run_latency(
             store.add_fact(Fact(id=None, text=text, subject_id=None), raw / np.linalg.norm(raw))
 
         samples: dict[str, dict[str, list[float]]] = {}
+        raw: dict[str, list[dict[str, Any]]] = {}
         reloads: dict[str, int] = {}
         plan = (("warm", qs[10 : 10 + queries], False), ("after_write", qs[10 + queries :], True))
         for name, batch, write_first in plan:
             samples[name] = {step: [] for step in STEPS}
+            raw[name] = []
             before = store.np_reloads
             for q in batch:
                 if write_first:
@@ -255,6 +271,9 @@ def run_latency(
                 for step in STEPS:
                     if step in res.timings_ms:
                         samples[name][step].append(res.timings_ms[step])
+                raw[name].append(
+                    {"query": q, "timings_ms": res.timings_ms, "facts": len(res.facts)}
+                )
             reloads[name] = store.np_reloads - before
         env = {
             "hearth": __version__,
@@ -277,6 +296,9 @@ def run_latency(
             env=env,
             populate_s=populate_s,
             model_load_ms=model_load_ms,
+            config=public_config(cfg),
+            seed=seed,
+            raw=raw,
         )
         for name, steps in samples.items():
             report.scenarios[name] = {
@@ -298,9 +320,9 @@ def run_latency(
             tmp.cleanup()
 
 
-def write_report(report: LatencyReport, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
+def write_report(report: LatencyReport, path: Path, *, allow_dirty: bool = False) -> None:
+    """Write the report as a schema-v2 result file (see :mod:`hearthmem.results`)."""
+    write_result(path, "latency", report.to_dict(), allow_dirty=allow_dirty)
 
 
 # ---------------------------------------------------------------- recall quality (labeled set)
@@ -386,7 +408,20 @@ def score_recall(
         else:
             empty_q += 1
             false_inject += bool(got)
-        details.append({"query": q["query"], "expected": sorted(expected), "got": got})
+        details.append(
+            {
+                "query": q["query"],
+                "expected": sorted(expected),
+                "got": got,
+                "scores": [round(sf.score, 4) for sf in res.facts],
+                "cosine": [
+                    None if sf.similarity is None else round(sf.similarity, 4) for sf in res.facts
+                ],
+                "sources": [sf.sources for sf in res.facts],
+                "injected": bool(got),
+                "multi_hop": bool(q.get("multi_hop")),
+            }
+        )
     return {
         "hit@1": round(hit1 / answerable, 4) if answerable else 0.0,
         f"hit@{top_k}": round(hitk / answerable, 4) if answerable else 0.0,

@@ -21,7 +21,8 @@ def _schema_v1() -> str:
     return resources.files("hearthmem.store").joinpath("schema.sql").read_text(encoding="utf-8")
 
 
-#: v1 -> v2 (v0.3): temporary facts, the gate's skip reason, and the ``expire`` audit op.
+#: v1 -> v2 (v0.3): temporary facts, the gate's skip reason, the ``expire`` audit op, and a local
+#: rolling ``metrics`` table (timings and counts only, never text) for ``hearth report``.
 #: ``audit.op`` is a CHECK constraint, which SQLite can't alter, so that table is rebuilt; it is
 #: small (one row per fact change) and nothing references it.
 SCHEMA_V2 = """
@@ -46,6 +47,16 @@ INSERT INTO audit_v2 (id, op, fact_id, before, after, reason, ts)
 DROP TABLE audit;
 ALTER TABLE audit_v2 RENAME TO audit;
 CREATE INDEX IF NOT EXISTS idx_audit_fact ON audit(fact_id);
+
+CREATE TABLE IF NOT EXISTS metrics (
+  id      INTEGER PRIMARY KEY,
+  ts      TEXT NOT NULL,
+  kind    TEXT NOT NULL,   -- recall | extract
+  ms      REAL,
+  n       INTEGER,         -- facts injected (recall) / facts written (extract)
+  status  TEXT             -- recall: injected|empty|gated|short; extract: done|skipped|failed|deferred
+);
+CREATE INDEX IF NOT EXISTS idx_metrics_kind_ts ON metrics(kind, ts);
 """
 
 
