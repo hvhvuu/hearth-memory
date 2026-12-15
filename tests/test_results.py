@@ -105,6 +105,8 @@ def test_command_line_hides_home_and_normalizes_program() -> None:
         "hearth bench latency --facts 10000"
     )
     assert command_line(["python", "-c", "x"]).startswith("python")
+    cmd = command_line([script, "--base-url", "http://192.0.2.7:8080/v1", "--url=https://h/v1"])
+    assert cmd.endswith("--base-url '<url>' '--url=<url>'") and "192.0.2.7" not in cmd
     assert command_line([]) == ""
 
 

@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shlex
 import sqlite3
 import subprocess
@@ -37,6 +38,7 @@ from .errors import HearthError
 
 RESULT_SCHEMA_VERSION = 2
 RESULTS_DIR_PARTS = ("bench", "results")
+_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://\S+")
 
 
 def git_state(start: Path | None = None) -> tuple[str | None, bool | None]:
@@ -115,8 +117,9 @@ def env_info() -> dict[str, Any]:
 
 
 def command_line(argv: Sequence[str] | None = None) -> str:
-    """The command as typed: the program as ``hearth`` or ``python <script>``, and the home
-    folder shown as ``~`` so no local user name ends up in a committed file."""
+    """The command as typed: the program as ``hearth`` or ``python <script>``, the home folder
+    shown as ``~`` and any URL as ``<url>``, so no user name or private host ends up in a
+    committed file."""
     args = [str(a) for a in (sys.argv if argv is None else argv)]
     if not args:
         return ""
@@ -132,7 +135,7 @@ def command_line(argv: Sequence[str] | None = None) -> str:
     else:
         args[0] = first.name
     home = str(Path.home())
-    return shlex.join(a.replace(home, "~") for a in args)
+    return shlex.join(_URL.sub("<url>", a.replace(home, "~")) for a in args)
 
 
 def in_results_dir(path: Path) -> bool:
