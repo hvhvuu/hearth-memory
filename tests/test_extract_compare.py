@@ -84,3 +84,47 @@ def test_eval_set_has_the_v031_cases() -> None:
     assert any(r["expect"] == "update" for r in rows)
     assert any("<memory-context>" in r["user"] for r in rows)  # an injected block
     assert any(r.get("context") for r in rows)  # recital as the earlier message
+
+
+def test_hermes_request_shape(monkeypatch: Any) -> None:
+    """``--request-shape hermes`` sends what Hermes v0.23.2's ``PluginLlm.complete_structured``
+    sends (review of v0.3.1, finding 3): prompt in the user message, no temperature."""
+    import json
+
+    import httpx
+
+    shim = ModuleType("plugin_llm_shim")
+    exec(_load().HERMES_SHIM, shim.__dict__)
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        reply = '```json\n{"facts": []}\n```'
+        return httpx.Response(200, json={"choices": [{"message": {"content": reply}}]})
+
+    shim.__dict__["_HTTP"] = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setenv("HEARTH_XCMP_BASE_URL", "http://model.invalid/v1")
+    monkeypatch.setenv("HEARTH_XCMP_MODEL", "m")
+    schema = {"type": "object", "properties": {"facts": {"type": "array"}}}
+    out = shim.PluginLlm(plugin_id="hearth").complete_structured(
+        instructions="PROMPT",
+        input=[{"type": "text", "text": "TURN"}],
+        json_schema=schema,
+        schema_name="ExtractionResponse",
+        timeout=5,
+        task="hearth_extraction",
+    )
+    assert out.parsed == {"facts": []} and out.content_type == "json"
+    [body] = sent
+    assert "temperature" not in body and "max_tokens" not in body
+    assert body["response_format"] == {
+        "type": "json_schema",
+        "json_schema": {"name": "plugin_structured_output", "schema": schema, "strict": False},
+    }
+    system, user = body["messages"]
+    assert system["role"] == "system" and system["content"].startswith("Respond with a single JSON")
+    assert user["role"] == "user"
+    head, turn = user["content"]
+    assert head["text"].startswith("PROMPT\n\nSchema name: ExtractionResponse\n\nJSON schema:\n")
+    assert json.loads(head["text"].split("JSON schema:\n", 1)[1]) == schema
+    assert turn == {"type": "text", "text": "TURN"}

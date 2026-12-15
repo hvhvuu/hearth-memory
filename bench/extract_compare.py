@@ -14,6 +14,19 @@ Each ``--code`` ref runs from a temporary git worktree in its own process
     EXTRACT_EVAL_BASE_URL=http://host:8080/v1 python bench/extract_compare.py \\
         --code v0.3.0 --code HEAD --data HEAD:tests/data/extract_eval.jsonl
 
+``--request-shape hermes`` sends each request the way Hermes v0.23.2 does in production, through
+each release's own ``HermesPluginLLM`` and a stand-in for ``agent.plugin_llm.PluginLlm``
+(``HERMES_SHIM``, mirroring ``agent/plugin_llm.py``: ``_build_structured_messages``,
+``_json_response_format``, ``_parse_structured_text``, and ``auxiliary_client._build_call_kwargs``):
+
+* a system message holding only Hermes's JSON directive; Hearth's prompt goes in the **user**
+  message as the instructions, followed by ``Schema name:`` and ``JSON schema:``, then the input;
+* ``response_format: json_schema`` (``strict: false``), no ``temperature`` and no
+  ``max_tokens``, so the server's own sampling settings apply (Hearth passes neither).
+
+What it can't mirror: an ``extra_body`` from the owner's custom-provider entry in Hermes's config.
+With no temperature the replies are sampled, so use ``--repeat`` (and ``--rows`` to pick rows).
+
 The endpoint URL is never written to the result. Writes one file (kind ``extract-compare``).
 """
 
@@ -36,6 +49,70 @@ DEFAULT_MODEL = "qwen3.5-9b"
 
 
 # ------------------------------------------------------------------ child: one code version
+#: ``agent/plugin_llm.py`` for the child in ``--request-shape hermes``: the request Hermes v0.23.2
+#: builds for ``PluginLlm.complete_structured`` (instructions + schema in the user message; JSON
+#: directive as the system message; ``response_format`` json_schema; no temperature, no max
+#: tokens) and the way it parses the reply (first fenced block or the whole reply, as JSON).
+HERMES_SHIM = r"""
+import json, os, re
+from types import SimpleNamespace
+
+import httpx
+
+_FENCE = re.compile(r"```(?:json)?\s*(.+?)```", re.DOTALL | re.IGNORECASE)
+_HTTP = httpx.Client()
+USAGE = []
+
+
+class PluginLlm:
+    def __init__(self, *, plugin_id, **_):
+        self.plugin_id = plugin_id
+
+    def complete_structured(self, *, instructions, input, json_schema=None, json_mode=False,
+                            schema_name=None, system_prompt=None, timeout=None, **_):
+        sys_parts = [system_prompt.strip()] if system_prompt else []
+        if json_mode or json_schema is not None:
+            sys_parts.append("Respond with a single JSON object that matches the requested "
+                             "shape. Do not include prose or markdown fences.")
+        messages = [{"role": "system", "content": "\n\n".join(sys_parts)}] if sys_parts else []
+        header = instructions.strip()
+        if schema_name:
+            header = f"{header}\n\nSchema name: {schema_name}"
+        if json_schema is not None:
+            schema_text = json.dumps(json_schema, ensure_ascii=False, sort_keys=True)
+            header = f"{header}\n\nJSON schema:\n{schema_text}"
+        parts = [{"type": "text", "text": header}]
+        parts += [{"type": "text", "text": b["text"]} for b in input]
+        messages.append({"role": "user", "content": parts})
+        body = {"model": os.environ["HEARTH_XCMP_MODEL"], "messages": messages}
+        if json_schema is not None:
+            body["response_format"] = {"type": "json_schema", "json_schema": {
+                "name": "plugin_structured_output", "schema": json_schema, "strict": False}}
+        elif json_mode:
+            body["response_format"] = {"type": "json_object"}
+        base = os.environ["HEARTH_XCMP_BASE_URL"].rstrip("/")
+        try:
+            resp = _HTTP.post(f"{base}/chat/completions", json=body, timeout=timeout or 30)
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"request failed: {exc}") from exc
+        if resp.status_code >= 400:
+            raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+        data = resp.json()
+        USAGE.append(data.get("usage") or {})
+        text = data["choices"][0]["message"].get("content") or ""
+        parsed = None
+        m = _FENCE.search(text)
+        for candidate in (m.group(1).strip() if m else text.strip(), text.strip()):
+            try:
+                parsed = json.loads(candidate)
+                break
+            except ValueError:
+                continue
+        return SimpleNamespace(text=text, parsed=parsed,
+                               content_type="json" if parsed is not None else "text")
+"""
+
+
 class _NoClose:
     """The engine closes an LLM it owns; the child shares one client across rows."""
 
@@ -46,12 +123,32 @@ class _NoClose:
         return self._llm.complete_json(*args, **kwargs)
 
 
-def child(data: Path, out: Path, model: str) -> None:
+def _client(shape: str, model: str) -> tuple[Any, Any]:
+    """(LLM client, close function) for the child: the plain OpenAI-compatible client the
+    evals use, or the release's own Hermes adapter over a stand-in ``PluginLlm``."""
+    base_url = os.environ.get("EXTRACT_EVAL_BASE_URL", DEFAULT_BASE_URL)
+    if shape == "hermes":
+        shim = Path(tempfile.mkdtemp(prefix="hearth-xcmp-agent-"))
+        (shim / "agent").mkdir()
+        (shim / "agent" / "__init__.py").write_text("", encoding="utf-8")
+        (shim / "agent" / "plugin_llm.py").write_text(HERMES_SHIM, encoding="utf-8")
+        sys.path.insert(0, str(shim))
+        os.environ["HEARTH_XCMP_BASE_URL"] = base_url
+        os.environ["HEARTH_XCMP_MODEL"] = model
+        from hearthmem.adapters.hermes.plugin_llm import HermesPluginLLM
+
+        return HermesPluginLLM(task="hearth_extraction"), lambda: None
+    from hearthmem.llm import OpenAICompatClient
+
+    llm = OpenAICompatClient(base_url, model)
+    return llm, llm.close
+
+
+def child(data: Path, out: Path, model: str, shape: str = "openai") -> None:
     """Runs with PYTHONPATH at one version's src/: imports only what every version has."""
     from hearthmem import Config, HearthEngine
     from hearthmem._version import __version__
     from hearthmem.embed import FastEmbedEmbedder
-    from hearthmem.llm import OpenAICompatClient
 
     cache = os.environ.get("HEARTH_MODEL_CACHE_DIR")
     base = Config.load(env={}, **({"model_cache_dir": cache} if cache else {}))
@@ -61,7 +158,7 @@ def child(data: Path, out: Path, model: str) -> None:
         cache_dir=base.resolved_model_cache_dir,
         threads=base.embed_threads,
     )
-    llm = OpenAICompatClient(os.environ.get("EXTRACT_EVAL_BASE_URL", DEFAULT_BASE_URL), model)
+    llm, close = _client(shape, model)
     rows = [
         json.loads(line)
         for line in data.read_text(encoding="utf-8").splitlines()
@@ -73,7 +170,7 @@ def child(data: Path, out: Path, model: str) -> None:
             print(f"\r  {i}/{len(rows)} {row['id']:<28}", end="", file=sys.stderr, flush=True)
             results.append(run_row(row, base, emb, llm, HearthEngine))
     finally:
-        llm.close()
+        close()
     print(file=sys.stderr)
     out.write_text(json.dumps({"hearth": __version__, "rows": results}), encoding="utf-8")
 
@@ -217,7 +314,9 @@ def git(*args: str) -> str:
     ).stdout
 
 
-def read_dataset(spec: str, tmp: Path) -> tuple[Path, dict[str, Any], list[dict[str, Any]]]:
+def read_dataset(
+    spec: str, tmp: Path, only: str | None = None
+) -> tuple[Path, dict[str, Any], list[dict[str, Any]]]:
     import hashlib
 
     ref, sep, path = spec.partition(":")
@@ -230,14 +329,18 @@ def read_dataset(spec: str, tmp: Path) -> tuple[Path, dict[str, Any], list[dict[
     else:
         data = Path(spec).read_bytes()
         info = {"spec": spec, "path": Path(spec).name}
-    dest = tmp / "data.jsonl"
-    dest.write_bytes(data)
     rows = [
         json.loads(line)
         for line in data.decode("utf-8").splitlines()
         if line.strip() and not line.lstrip().startswith("//")
     ]
-    info |= {"sha256": hashlib.sha256(data).hexdigest(), "turns": len(rows)}
+    info["sha256"] = hashlib.sha256(data).hexdigest()
+    if only:
+        rows = [r for r in rows if re.search(only, r["id"])]
+        info["rows"] = only
+    dest = tmp / "data.jsonl"
+    dest.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    info["turns"] = len(rows)
     return dest, info, rows
 
 
@@ -246,6 +349,14 @@ def main() -> int:
     ap.add_argument("--code", action="append", required=True, help="git ref (repeat)")
     ap.add_argument("--data", required=True, help="REF:PATH or a file")
     ap.add_argument("--model", default=os.environ.get("EXTRACT_EVAL_MODEL", DEFAULT_MODEL))
+    ap.add_argument(
+        "--request-shape",
+        choices=("openai", "hermes"),
+        default="openai",
+        help="openai: JSON mode, temperature 0 (the evals); hermes: as Hermes's plugin LLM sends it",
+    )
+    ap.add_argument("--repeat", type=int, default=1, help="runs per code version")
+    ap.add_argument("--rows", metavar="REGEX", help="only rows whose id matches")
     ap.add_argument("--out", help="result file (default: bench/results/extract-compare-...json)")
     ap.add_argument("--allow-dirty", action="store_true")
     ap.add_argument("--child", nargs=2, metavar=("DATA", "OUT"), help=argparse.SUPPRESS)
@@ -257,62 +368,96 @@ def main() -> int:
     runs: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="hearth-xcompare-") as tmp_s:
         tmp = Path(tmp_s)
-        path, info, rows = read_dataset(args.data, tmp)
+        path, info, rows = read_dataset(args.data, tmp, args.rows)
         for ref in args.code:
             sha = git("rev-parse", f"{ref}^{{commit}}").strip()
             tree = tmp / f"code-{sha[:10]}"
             git("worktree", "add", "--detach", str(tree), sha)
             try:
                 env = {**os.environ, "PYTHONPATH": str(tree / "src")}
-                out = tmp / f"run-{sha[:10]}.json"
-                t0 = time.perf_counter()
-                subprocess.run(
-                    [sys.executable, __file__, "--code", "-", "--data", "-", "--model",
-                     args.model, "--child", str(path), str(out)],
-                    env=env, check=True, cwd=tmp,
-                )  # fmt: skip
-                res = json.loads(out.read_text(encoding="utf-8"))
-                s = score(rows, res["rows"])
-                print(
-                    f"{ref:<8} v{res['hearth']:<8} correct {s['correct']}/{s['rows']}  "
-                    f"P {s['store_precision']:.2f} R {s['store_recall']:.2f}  updates "
-                    f"{s['updates_correct']}  recited stored {s['recited_memory_stored']}  "
-                    f"user facts filed elsewhere {s['facts_about_user_filed_elsewhere']}  "
-                    f"calls {s['llm_calls']}  ({time.perf_counter() - t0:.0f} s)\n"
-                    f"         {s['by_category']}"
-                )
-                runs.append({"code": ref, "commit": sha, "hearth": res["hearth"], "score": s,
-                             "results": res["rows"]})  # fmt: skip
+                for k in range(args.repeat):
+                    out = tmp / f"run-{sha[:10]}-{k}.json"
+                    t0 = time.perf_counter()
+                    subprocess.run(
+                        [sys.executable, __file__, "--code", "-", "--data", "-", "--model",
+                         args.model, "--request-shape", args.request_shape,
+                         "--child", str(path), str(out)],
+                        env=env, check=True, cwd=tmp,
+                    )  # fmt: skip
+                    res = json.loads(out.read_text(encoding="utf-8"))
+                    s = score(rows, res["rows"])
+                    print(
+                        f"{ref:<8} v{res['hearth']:<8} run {k + 1}/{args.repeat}  correct "
+                        f"{s['correct']}/{s['rows']}  P {s['store_precision']:.2f} R "
+                        f"{s['store_recall']:.2f}  updates {s['updates_correct']}  recited "
+                        f"stored {s['recited_memory_stored']}  user facts filed elsewhere "
+                        f"{s['facts_about_user_filed_elsewhere']}  calls {s['llm_calls']}  "
+                        f"({time.perf_counter() - t0:.0f} s)\n         {s['by_category']}"
+                    )
+                    runs.append({"code": ref, "commit": sha, "hearth": res["hearth"], "repeat": k,
+                                 "score": s, "results": res["rows"]})  # fmt: skip
             finally:
                 git("worktree", "remove", "--force", str(tree))
 
-    first = runs[0]
+    firsts = [r for r in runs if r["repeat"] == 0]
+    base = firsts[0]
     changes = []
-    for r in runs[1:]:
+    for r in firsts[1:]:
         flipped = [
-            {"id": rid, "base": first["score"]["per_row"][rid], "other": ok}
+            {"id": rid, "base": base["score"]["per_row"][rid], "other": ok}
             for rid, ok in r["score"]["per_row"].items()
-            if first["score"]["per_row"].get(rid) != ok
+            if base["score"]["per_row"].get(rid) != ok
         ]
-        changes.append({"base": first["code"], "other": r["code"], "rows": flipped})
-        print(f"{first['code']} -> {r['code']}: {len(flipped)} rows changed")
+        changes.append({"base": base["code"], "other": r["code"], "rows": flipped})
+        print(f"{base['code']} -> {r['code']} (run 1): {len(flipped)} rows changed")
         for f in flipped:
             print(
                 f"    {f['id']:<28} {'ok' if f['base'] else 'wrong'} -> {'ok' if f['other'] else 'wrong'}"
             )
+    summary = {}
+    for ref in args.code:
+        mine = [r for r in runs if r["code"] == ref]
+        wrong: dict[str, int] = {}
+        for r in mine:
+            for w in r["score"]["wrong"]:
+                wrong[w["id"]] = wrong.get(w["id"], 0) + 1
+        summary[ref] = {
+            "runs": len(mine),
+            "correct": [r["score"]["correct"] for r in mine],
+            "recited_memory_stored": [r["score"]["recited_memory_stored"] for r in mine],
+            "facts_about_user_filed_elsewhere": [
+                r["score"]["facts_about_user_filed_elsewhere"] for r in mine
+            ],
+            "wrong_in_runs": dict(sorted(wrong.items())),
+        }
+        if args.repeat > 1:
+            print(
+                f"{ref}: rows wrong in some runs (of {len(mine)}): {summary[ref]['wrong_in_runs']}"
+            )
 
     payload = {
-        "code": [{"ref": r["code"], "commit": r["commit"], "hearth": r["hearth"]} for r in runs],
+        "code": [{"ref": r["code"], "commit": r["commit"], "hearth": r["hearth"]} for r in firsts],
         "dataset": info,
         "model": args.model,
         "endpoint": "openai-compatible",  # never the URL: it can name a private host
+        "request_shape": args.request_shape,
+        "request": (
+            "Hermes v0.23.2 PluginLlm.complete_structured: JSON directive as the system message; "
+            "prompt, schema name and JSON schema in the user message; response_format "
+            "json_schema (strict false); no temperature, no max_tokens (server defaults)"
+            if args.request_shape == "hermes"
+            else "system + user messages; response_format json_object; temperature 0"
+        ),
+        "repeat": args.repeat,
         "embedding_model": "BAAI/bge-small-en-v1.5 (each version's default)",
         "runs": runs,
         "changes": changes,
+        "summary": summary,
     }
     stamp = time.strftime("%Y%m%d-%H%M%S")
     label = re.sub(r"[^\w.-]+", "-", args.model)
-    default = ROOT / "bench" / "results" / f"extract-compare-{label}-{stamp}.json"
+    shape = "-hermes" if args.request_shape == "hermes" else ""
+    default = ROOT / "bench" / "results" / f"extract-compare-{label}{shape}-{stamp}.json"
     dest = Path(args.out) if args.out else default
     write_result(dest, "extract-compare", payload, allow_dirty=args.allow_dirty, code_dir=ROOT)
     print(f"wrote {dest}")
@@ -323,6 +468,7 @@ if __name__ == "__main__":
     if "--child" in sys.argv:
         i = sys.argv.index("--child")
         m = sys.argv.index("--model")
-        child(Path(sys.argv[i + 1]), Path(sys.argv[i + 2]), sys.argv[m + 1])
+        r = sys.argv.index("--request-shape")
+        child(Path(sys.argv[i + 1]), Path(sys.argv[i + 2]), sys.argv[m + 1], sys.argv[r + 1])
         sys.exit(0)
     sys.exit(main())
