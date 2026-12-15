@@ -613,7 +613,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     s.add_argument("--out", help="write it as a result file (JSON) here")
     s.add_argument("--days", type=int, help="metrics window (default: episode_retention_days)")
-    s.add_argument("--allow-dirty", action="store_true", help=argparse.SUPPRESS)
+    s.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="allow --out into a bench/results/ folder when this code isn't a clean git checkout",
+    )
     s.set_defaults(func=cmd_report)
 
     s = sub.add_parser("import-hermes", help="seed from Hermes USER.md / MEMORY.md")

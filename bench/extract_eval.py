@@ -4,7 +4,7 @@ Runs tests/data/extract_eval.jsonl through the extraction prompt and scores what
 precision/recall on "should store", kind accuracy and durability accuracy, per category. Writes
 bench/results/extract-eval-<label>-<timestamp>.json.
 
-    python bench/extract_eval.py                                   # the AI box's Qwen (default)
+    python bench/extract_eval.py                                   # llama.cpp on localhost:8080
     python bench/extract_eval.py --base-url http://host:8080/v1 --model qwen3.5-9b
     python bench/extract_eval.py --prompt v1                       # the v0.2 prompt, for comparison
     python bench/extract_eval.py --base-url https://api.openai.com/v1 --model gpt-... \
@@ -33,7 +33,7 @@ from hearthmem.results import dataset_info, text_sha256, write_result
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests" / "data" / "extract_eval.jsonl"
-DEFAULT_BASE_URL = "http://192.168.0.49:8080/v1"  # the owner's AI box (llama.cpp)
+DEFAULT_BASE_URL = "http://localhost:8080/v1"  # llama.cpp's default; or EXTRACT_EVAL_BASE_URL
 DEFAULT_MODEL = "qwen3.5-9b"
 #: Fixed "now" so relative dates and expiries are reproducible: Monday 6 pm in Colorado (MST).
 WHEN = datetime(2026, 12, 14, 18, 0, tzinfo=timezone(timedelta(hours=-7)))
