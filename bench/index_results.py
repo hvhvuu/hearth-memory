@@ -92,6 +92,14 @@ def _what(kind: str, d: dict[str, Any]) -> str:
         if "no_graph" in d:
             out += f"; without graph hop hit@5 {d['no_graph'].get('hit@5')}"
         return out
+    if kind == "recall-compare":
+        cells = d.get("cells") or []
+        parts = [
+            f"v{c.get('hearth')} on {c.get('data')}: {c['metrics'].get('hit@1')} / "
+            f"{c['metrics'].get('hit@5')}"
+            for c in cells
+        ]
+        return "recall hit@1 / hit@5, code x dataset: " + "; ".join(parts)
     if kind == "extract-eval":
         s = (d.get("score") or {}).get("pipeline") or {}
         prompt = d.get("prompt")
