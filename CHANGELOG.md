@@ -9,7 +9,7 @@ Fixes a v0.3.0 bug seen on the first night live: asking "can you tell me somethi
 **Facts come only from the user's words**
 - The extractor no longer sees the assistant's reply to the turn, which is where recalled memory gets recited. For context it gets the assistant's message *before* the turn, which may be the question the user is answering.
 - A recalled-memory block a host pasted into a turn (Hermes's `<memory-context>` fence, or Hearth's own recall and profile blocks) is removed before the turn is stored or extracted.
-- A candidate fact whose names or numbers appear only in the assistant's message is dropped.
+- A candidate fact whose names or numbers appear only in the assistant's message is dropped. On purpose, that includes a bare "yes" to "Want me to remember that your dentist is Dr. Lee?": it stores nothing.
 
 **Gate**
 - A turn that only asks and asserts nothing ("tell me about myself", "what do you know about me", "where am I from?") is skipped with no model call. "where am I from? I moved to Portland" is still extracted.
@@ -19,14 +19,17 @@ Fixes a v0.3.0 bug seen on the first night live: asking "can you tell me somethi
 - Recalled facts close to a candidate go to the decision step, so a real change becomes an UPDATE.
 
 **The user is one entity**
-- "user", "the user", "me", the new `owner_names` setting, and names learned from facts ("The user's name is Ishaan") all resolve to the user. A fact that starts with one of those names is stored as "The user ...".
+- "user", "the user", "me", the new `owner_names` setting, and names learned from facts all resolve to the user. A fact that starts with one of those names is stored as "The user ...".
+- A name is learned only from a fact that starts with the user and states their name ("The user's name is Ishaan", "The user goes by Ish", "The user wants to be called Ish"). "The user's sister wants people to call her Priya" teaches nothing.
+- `hearth names` lists the user's names and where each came from. `hearth names --remove X` drops a learned one. Forgetting the only fact that taught a name drops it too.
 - A fact worded "The user ..." is filed under the user, whatever subject the model gave it.
 - Dedupe ignores a subject's own names and aliases when it looks for differing names.
-- On open, entities that are really the user are folded into it, once and in one transaction, after a backup to `memory.db.bak-repair-<timestamp>`. Their facts that only repeat a fact about the user are merged into it. `hearth repair [--dry-run]` shows or runs the same repair.
+- On open, entities that are clearly the user are folded into it, once and in one transaction, after a backup to `memory.db.bak-repair-<timestamp>`. "Clearly" means a person entity whose every fact is worded about the user or repeats one. Their facts that only repeat a fact about the user are merged into it.
+- Any other entity that shares a name with the user (a pet, or a person with other facts) is left alone, with a warning in the log. `hearth repair --dry-run` lists the names it would learn, the entities it would fold and the ones it holds; `hearth repair --fold ID` folds a held one.
 
 **Evals**
-- `tests/data/extract_eval.jsonl` grows from 43 to 60 turns: memory recited back, question-only turns, restatements of known facts, real updates.
-- `bench/extract_compare.py` runs every turn through the whole write path of several releases, on a real model.
+- `tests/data/extract_eval.jsonl` grows from 43 to 65 turns: memory recited back (as Jarvis actually says it), question-only turns, restatements of known facts, real updates, a bare "yes".
+- `bench/extract_compare.py` runs every turn through the whole write path of several releases, on a real model. `--request-shape hermes` sends each request the way Hermes's plugin LLM does, which is how Qwen3.5-9B made the live mistake. In that shape, on the 15 recital and question turns, v0.3.0 stored recited memory in every one of 10 runs and v0.3.1 in none (`bench/results/extract-compare-qwen3.5-9b-hermes-20261215-130208.json`).
 
 ## v0.3.0
 

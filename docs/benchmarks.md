@@ -120,13 +120,14 @@ There are two views:
 - `llm`: the prompt alone, every turn sent to the model;
 - `pipeline`: what Hearth would store. The write gate runs first, then the model, then the filters for device actions and for facts taken from the assistant's words. The README uses `pipeline`.
 
-**Data:** [`tests/data/extract_eval.jsonl`](../tests/data/extract_eval.jsonl), 60 synthetic turns (43 until v0.3.0):
+**Data:** [`tests/data/extract_eval.jsonl`](../tests/data/extract_eval.jsonl), 65 synthetic turns (43 until v0.3.0):
 - durable facts and temporary facts;
 - standing instructions and retractions;
 - device commands, questions, small talk;
 - ambient speech, such as a TV in the background;
 - since v0.3.1 (D-055):
-  - the assistant reciting memory back, as the reply, as the earlier message, or as a pasted `<memory-context>` block;
+  - the assistant reciting memory back, as the reply, as the earlier message, or as a pasted `<memory-context>` block, including spoken, second-person recitals like the live one ("Sure! You're Ishaan, a senior studying computer science at CU Boulder...");
+  - a bare "yes" to the assistant offering to remember something, which stores nothing on purpose (D-055);
   - questions about the user that assert nothing;
   - restatements of known facts, and real changes to them.
 
@@ -135,7 +136,7 @@ A row can carry:
 - `forbid`: a pattern no stored fact may match;
 - `known`: facts already stored.
 
-`expect` can be `update`. The 12 rows with `known` facts need a store and the decision step, so `bench/extract_eval.py` scores the other 48 and `bench/extract_compare.py` scores all 60.
+`expect` can be `update`. The 16 rows with `known` facts need a store and the decision step, so `bench/extract_eval.py` scores the other 49 and `bench/extract_compare.py` scores all 65.
 
 Only the prompt and these turns are sent to the endpoint.
 
@@ -173,6 +174,24 @@ Unlike `extract_eval.py`, the prompt carries the real date and time, not a fixed
 ```bash
 EXTRACT_EVAL_BASE_URL=http://<llama.cpp host>:8080/v1 python bench/extract_compare.py \
     --code bfd4c6c --code HEAD --data HEAD:tests/data/extract_eval.jsonl
+```
+
+**As Hermes sends it** (`--request-shape hermes`). The default request is the evals' own: system and user messages, JSON mode, temperature 0. Under Hermes, extraction goes through `PluginLlm.complete_structured` instead, and that request differs (Hermes v0.23.2, `agent/plugin_llm.py` and `agent/auxiliary_client.py`):
+- the system message is only Hermes's "Respond with a single JSON object ..." line;
+- Hearth's prompt is in the user message, followed by `Schema name:`, the whole JSON schema, and then the turn;
+- `response_format` is `json_schema` (`strict: false`);
+- no `temperature` and no `max_tokens` are sent, so the server's own sampling settings apply.
+
+In this mode each release runs through its own Hermes adapter, over a stand-in for `PluginLlm` that builds that request. It can't reproduce an `extra_body` set on the custom provider in the owner's Hermes config. Replies are sampled, so `--repeat N` runs each release N times, and `--rows REGEX` picks rows. The result records the shape and a per-release summary across runs.
+
+Results, Qwen3.5-9B (D-055):
+- On the 15 recital and question turns, 10 runs each (`extract-compare-qwen3.5-9b-hermes-20261215-130208.json`), v0.3.0 stored recited memory in 3 to 6 rows of every run, mostly filed under a new "Ishaan" entity: the live bug. v0.3.1 stored none.
+- On all 65 turns, 3 runs each (`extract-compare-qwen3.5-9b-hermes-20261215-125431.json`), v0.3.1 got 61 right in every run, against 65 in the evals' own shape (`extract-compare-qwen3.5-9b-20261215-130416.json`). The misses are real facts not stored, and v0.3.0 has the same kind: Hermes's request costs some quality whatever the release.
+
+```bash
+EXTRACT_EVAL_BASE_URL=http://<llama.cpp host>:8080/v1 python bench/extract_compare.py \
+    --code bfd4c6c --code HEAD --data HEAD:tests/data/extract_eval.jsonl \
+    --request-shape hermes --repeat 3
 ```
 
 ## Consolidation
