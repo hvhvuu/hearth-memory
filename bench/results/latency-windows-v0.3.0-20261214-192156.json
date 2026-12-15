@@ -1,0 +1,6219 @@
+{
+  "schema_version": 2,
+  "run_id": "56efdc92c0b54349bf267cc9182a6121",
+  "kind": "latency",
+  "timestamp": "2026-12-15T03:22:14Z",
+  "command": "hearth bench latency --facts 10000 --out bench/results/latency-windows-v0.3.0-20261214-192156.json",
+  "git_sha": "051d4ce08304b8357f15c0fe2d5718a85c68e150",
+  "git_dirty": false,
+  "allow_dirty": false,
+  "env": {
+    "hearth": "0.3.0",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16,
+    "python": "3.12.4",
+    "sqlite": "3.45.3",
+    "vector_backend": "numpy",
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "embedding_dim": 384,
+    "embed_threads": 2,
+    "facts_embedded_with_model": false,
+    "timestamp": "2026-12-15T03:22:14Z"
+  },
+  "facts": 10000,
+  "queries": 200,
+  "dataset": {
+    "name": "synthetic (hearthmem.bench.populate)",
+    "seed": 7,
+    "facts": 10000,
+    "relations": "one per (user, kind, person) and visited place"
+  },
+  "config": {
+    "data_dir": "<set>",
+    "db_path": "<set>",
+    "model_cache_dir": "<set>",
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "embedding_dim": 384,
+    "embed_threads": 2,
+    "llm_mode": "openai_compat",
+    "llm_timeout_s": 30.0,
+    "max_extractions_per_hour": 60,
+    "llm_base_url": null,
+    "llm_model": null,
+    "llm_api_key": null,
+    "recall_mode": "prefetch",
+    "top_k": 5,
+    "candidate_k": 20,
+    "max_tokens": 400,
+    "min_score": 0.0,
+    "fusion": "score",
+    "fusion_alpha": 1.0,
+    "min_cos": 0.45,
+    "min_cos_keyword": 0.0,
+    "max_cos_drop": 0.0,
+    "entity_boost": 0.02,
+    "recency_weight": 0.01,
+    "recency_boost": 0.1,
+    "recency_half_life_days": 30.0,
+    "wake_phrases": [
+      "hey jarvis",
+      "jarvis"
+    ],
+    "query_cache_size": 0,
+    "vector_backend": "numpy",
+    "episode_retention_days": 30,
+    "consolidate_auto": true,
+    "consolidate_hour": 3,
+    "dedupe_threshold": 0.92,
+    "graph_hop": true,
+    "graph_decay": 1.0,
+    "graph_facts_per_entity": 2,
+    "graph_min_cos": 0.35,
+    "obsidian_vault": null,
+    "gate_min_words": 3,
+    "gate_patterns": [
+      "^(?:please\\s+)?(?:turn|switch)\\s+(?:on|off|up|down)\\b",
+      "^(?:please\\s+)?(?:turn|switch)\\s+(?:the\\s+|my\\s+|all\\s+(?:the\\s+)?)?[\\w\\s'-]+?\\s+(?:on|off|up|down)\\b",
+      "^(?:please\\s+)?set\\s+(?:a|an|the|my)?\\s*(?:timer|alarm|reminder)\\b",
+      "^(?:please\\s+)?set\\s+(?:the\\s+|my\\s+)?[\\w\\s'-]+?\\s+to\\s+\\S+",
+      "^(?:please\\s+)?(?:play|shuffle|put\\s+on)\\s+(?:some\\s+|the\\s+|my\\s+|a\\s+)?[\\w\\s'-]*?\\b(?:music|songs?|album|playlist|radio|station|podcast|episode|jazz|rock|pop|classical)\\b",
+      "^(?:pause|resume|skip|stop|next|previous)(?:\\s+(?:the\\s+)?(?:music|song|track|playback|it|this))?[\\s.!]*$",
+      "^(?:please\\s+)?(?:lock|unlock|open|close|dim|brighten|start|stop)\\s+(?:the|my)\\b",
+      "^(?:turn\\s+(?:it\\s+|the\\s+)?volume|volume|louder|quieter|mute|unmute)\\b",
+      "\\bwhat(?:'s|\\s+is)\\s+the\\s+time\\b|\\bwhat\\s+time\\s+is\\s+it\\b",
+      "\\bwhat(?:'s|\\s+is)\\s+the\\s+weather\\b|\\bweather\\s+(?:today|tomorrow|like)\\b",
+      "^(?:will|is)\\s+it\\s+(?:going\\s+to\\s+)?(?:rain|snow)\\b",
+      "^(?:thanks|thank\\s+you(?:\\s+so\\s+much)?|ok(?:ay)?|cool|great|nice|awesome|perfect|hello|hi|hey|yes|yeah|yep|no|nope|sure|good\\s+(?:morning|night|evening|afternoon)|bye|goodbye|never\\s*mind|that's\\s+all)(?:[\\s,]+(?:thanks|thank\\s+you))?[\\s,.!?]*$"
+    ],
+    "prefetch_gate": "personal",
+    "log_level": "INFO"
+  },
+  "populate_s": 4.53,
+  "model_load_ms": 1615.8,
+  "scenarios": {
+    "warm": {
+      "embed": {
+        "p50": 13.519,
+        "p95": 19.039,
+        "max": 58.64,
+        "mean": 14.781
+      },
+      "fts": {
+        "p50": 4.739,
+        "p95": 7.265,
+        "max": 22.863,
+        "mean": 4.743
+      },
+      "vec": {
+        "p50": 1.065,
+        "p95": 1.63,
+        "max": 3.982,
+        "mean": 1.15
+      },
+      "entities": {
+        "p50": 0.23,
+        "p95": 0.302,
+        "max": 0.76,
+        "mean": 0.241
+      },
+      "load": {
+        "p50": 0.97,
+        "p95": 1.526,
+        "max": 4.148,
+        "mean": 1.057
+      },
+      "fuse": {
+        "p50": 0.182,
+        "p95": 0.238,
+        "max": 1.458,
+        "mean": 0.206
+      },
+      "graph": {
+        "p50": 0.386,
+        "p95": 3.523,
+        "max": 9.556,
+        "mean": 0.893
+      },
+      "format": {
+        "p50": 0.064,
+        "p95": 0.115,
+        "max": 0.167,
+        "mean": 0.07
+      },
+      "total": {
+        "p50": 21.447,
+        "p95": 31.239,
+        "max": 68.504,
+        "mean": 23.149
+      }
+    },
+    "after_write": {
+      "embed": {
+        "p50": 13.416,
+        "p95": 19.796,
+        "max": 70.871,
+        "mean": 14.375
+      },
+      "fts": {
+        "p50": 4.762,
+        "p95": 6.525,
+        "max": 16.682,
+        "mean": 4.682
+      },
+      "vec": {
+        "p50": 1.054,
+        "p95": 1.696,
+        "max": 3.588,
+        "mean": 1.159
+      },
+      "entities": {
+        "p50": 0.23,
+        "p95": 0.276,
+        "max": 0.424,
+        "mean": 0.234
+      },
+      "load": {
+        "p50": 0.957,
+        "p95": 1.2,
+        "max": 2.878,
+        "mean": 0.991
+      },
+      "fuse": {
+        "p50": 0.184,
+        "p95": 0.255,
+        "max": 2.251,
+        "mean": 0.206
+      },
+      "graph": {
+        "p50": 0.372,
+        "p95": 3.248,
+        "max": 4.683,
+        "mean": 0.654
+      },
+      "format": {
+        "p50": 0.064,
+        "p95": 0.101,
+        "max": 1.812,
+        "mean": 0.078
+      },
+      "total": {
+        "p50": 20.981,
+        "p95": 29.192,
+        "max": 90.826,
+        "mean": 22.388
+      }
+    }
+  },
+  "np_reloads": {
+    "warm": 0,
+    "after_write": 0
+  },
+  "raw": {
+    "warm": [
+      {
+        "query": "where does my friend Sam live 10",
+        "timings_ms": {
+          "embed": 21.895,
+          "fts": 6.181,
+          "vec": 1.098,
+          "entities": 0.265,
+          "load": 1.038,
+          "fuse": 0.19,
+          "graph": 0.493,
+          "format": 0.066,
+          "total": 31.234
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Oslo 11",
+        "timings_ms": {
+          "embed": 16.57,
+          "fts": 3.313,
+          "vec": 1.724,
+          "entities": 0.243,
+          "load": 1.02,
+          "fuse": 0.179,
+          "graph": 0.367,
+          "format": 0.062,
+          "total": 23.486
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Maria live 12",
+        "timings_ms": {
+          "embed": 16.34,
+          "fts": 5.29,
+          "vec": 1.104,
+          "entities": 0.232,
+          "load": 1.074,
+          "fuse": 0.2,
+          "graph": 0.453,
+          "format": 0.064,
+          "total": 24.764
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides hiking 13",
+        "timings_ms": {
+          "embed": 14.927,
+          "fts": 3.893,
+          "vec": 1.181,
+          "entities": 0.23,
+          "load": 0.98,
+          "fuse": 0.238,
+          "graph": 0.125,
+          "format": 0.068,
+          "total": 21.649
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 14",
+        "timings_ms": {
+          "embed": 12.901,
+          "fts": 4.437,
+          "vec": 1.15,
+          "entities": 0.236,
+          "load": 1.003,
+          "fuse": 0.196,
+          "graph": 3.429,
+          "format": 0.1,
+          "total": 23.46
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 15",
+        "timings_ms": {
+          "embed": 14.254,
+          "fts": 4.222,
+          "vec": 1.2,
+          "entities": 0.249,
+          "load": 0.997,
+          "fuse": 0.18,
+          "graph": 6.132,
+          "format": 0.163,
+          "total": 27.405
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 16",
+        "timings_ms": {
+          "embed": 13.335,
+          "fts": 5.335,
+          "vec": 1.435,
+          "entities": 0.273,
+          "load": 1.033,
+          "fuse": 0.206,
+          "graph": 0.481,
+          "format": 0.071,
+          "total": 22.176
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 17",
+        "timings_ms": {
+          "embed": 15.233,
+          "fts": 4.592,
+          "vec": 1.538,
+          "entities": 0.283,
+          "load": 1.013,
+          "fuse": 0.179,
+          "graph": 9.556,
+          "format": 0.167,
+          "total": 32.569
+        },
+        "facts": 4
+      },
+      {
+        "query": "remind me what Maria recommended 18",
+        "timings_ms": {
+          "embed": 14.873,
+          "fts": 9.609,
+          "vec": 1.673,
+          "entities": 0.273,
+          "load": 1.072,
+          "fuse": 0.23,
+          "graph": 0.493,
+          "format": 0.073,
+          "total": 28.303
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Austin 19",
+        "timings_ms": {
+          "embed": 30.559,
+          "fts": 5.366,
+          "vec": 1.22,
+          "entities": 0.245,
+          "load": 1.007,
+          "fuse": 0.211,
+          "graph": 2.49,
+          "format": 0.066,
+          "total": 41.171
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides sourdough 20",
+        "timings_ms": {
+          "embed": 39.307,
+          "fts": 4.132,
+          "vec": 3.982,
+          "entities": 0.26,
+          "load": 0.971,
+          "fuse": 0.181,
+          "graph": 0.111,
+          "format": 0.063,
+          "total": 49.015
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides jazz 21",
+        "timings_ms": {
+          "embed": 16.973,
+          "fts": 3.712,
+          "vec": 1.32,
+          "entities": 0.211,
+          "load": 0.935,
+          "fuse": 0.164,
+          "graph": 0.219,
+          "format": 0.071,
+          "total": 23.613
+        },
+        "facts": 2
+      },
+      {
+        "query": "do I like sourdough 22",
+        "timings_ms": {
+          "embed": 15.674,
+          "fts": 7.142,
+          "vec": 1.274,
+          "entities": 0.23,
+          "load": 0.983,
+          "fuse": 0.175,
+          "graph": 0.104,
+          "format": 0.066,
+          "total": 25.656
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Grace recommended 23",
+        "timings_ms": {
+          "embed": 13.29,
+          "fts": 5.731,
+          "vec": 1.106,
+          "entities": 0.239,
+          "load": 1.067,
+          "fuse": 0.181,
+          "graph": 0.437,
+          "format": 0.071,
+          "total": 22.13
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Oslo 24",
+        "timings_ms": {
+          "embed": 13.884,
+          "fts": 2.894,
+          "vec": 1.027,
+          "entities": 0.216,
+          "load": 0.933,
+          "fuse": 0.17,
+          "graph": 0.33,
+          "format": 0.062,
+          "total": 19.535
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides kayaking 25",
+        "timings_ms": {
+          "embed": 18.616,
+          "fts": 3.682,
+          "vec": 1.174,
+          "entities": 0.277,
+          "load": 1.101,
+          "fuse": 0.195,
+          "graph": 0.121,
+          "format": 0.069,
+          "total": 25.243
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Seattle 26",
+        "timings_ms": {
+          "embed": 14.15,
+          "fts": 2.789,
+          "vec": 0.998,
+          "entities": 0.219,
+          "load": 0.933,
+          "fuse": 0.174,
+          "graph": 0.317,
+          "format": 0.054,
+          "total": 19.641
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Leo live 27",
+        "timings_ms": {
+          "embed": 11.419,
+          "fts": 4.812,
+          "vec": 0.983,
+          "entities": 0.195,
+          "load": 0.916,
+          "fuse": 0.193,
+          "graph": 0.396,
+          "format": 0.062,
+          "total": 18.984
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like photography 28",
+        "timings_ms": {
+          "embed": 12.012,
+          "fts": 4.653,
+          "vec": 0.979,
+          "entities": 0.21,
+          "load": 0.879,
+          "fuse": 0.166,
+          "graph": 0.088,
+          "format": 0.056,
+          "total": 19.05
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Sam live 29",
+        "timings_ms": {
+          "embed": 13.337,
+          "fts": 4.643,
+          "vec": 0.947,
+          "entities": 0.315,
+          "load": 0.971,
+          "fuse": 0.185,
+          "graph": 0.425,
+          "format": 0.06,
+          "total": 20.891
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Grace recommended 30",
+        "timings_ms": {
+          "embed": 11.992,
+          "fts": 4.779,
+          "vec": 0.953,
+          "entities": 0.234,
+          "load": 0.945,
+          "fuse": 0.169,
+          "graph": 0.381,
+          "format": 0.061,
+          "total": 19.521
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Boulder 31",
+        "timings_ms": {
+          "embed": 12.994,
+          "fts": 2.673,
+          "vec": 0.983,
+          "entities": 0.223,
+          "load": 0.924,
+          "fuse": 0.172,
+          "graph": 0.309,
+          "format": 0.053,
+          "total": 18.34
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Boulder 32",
+        "timings_ms": {
+          "embed": 13.089,
+          "fts": 2.676,
+          "vec": 0.96,
+          "entities": 0.224,
+          "load": 0.929,
+          "fuse": 0.17,
+          "graph": 0.293,
+          "format": 0.052,
+          "total": 18.4
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Chen live 33",
+        "timings_ms": {
+          "embed": 12.933,
+          "fts": 4.825,
+          "vec": 0.994,
+          "entities": 0.231,
+          "load": 0.869,
+          "fuse": 0.192,
+          "graph": 0.391,
+          "format": 0.059,
+          "total": 20.502
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Lisbon 34",
+        "timings_ms": {
+          "embed": 14.982,
+          "fts": 3.132,
+          "vec": 1.141,
+          "entities": 0.276,
+          "load": 1.522,
+          "fuse": 0.215,
+          "graph": 0.379,
+          "format": 0.071,
+          "total": 21.726
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Toronto 35",
+        "timings_ms": {
+          "embed": 14.376,
+          "fts": 3.6,
+          "vec": 1.101,
+          "entities": 0.228,
+          "load": 1.01,
+          "fuse": 0.193,
+          "graph": 0.307,
+          "format": 0.078,
+          "total": 20.902
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Aisha live 36",
+        "timings_ms": {
+          "embed": 13.522,
+          "fts": 5.726,
+          "vec": 1.348,
+          "entities": 0.32,
+          "load": 1.1,
+          "fuse": 0.199,
+          "graph": 0.434,
+          "format": 0.067,
+          "total": 22.727
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Oslo 37",
+        "timings_ms": {
+          "embed": 15.645,
+          "fts": 2.855,
+          "vec": 1.049,
+          "entities": 0.262,
+          "load": 0.991,
+          "fuse": 0.18,
+          "graph": 0.386,
+          "format": 0.06,
+          "total": 21.435
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Chen live 38",
+        "timings_ms": {
+          "embed": 16.893,
+          "fts": 4.897,
+          "vec": 1.14,
+          "entities": 0.235,
+          "load": 0.982,
+          "fuse": 0.192,
+          "graph": 0.423,
+          "format": 0.062,
+          "total": 24.83
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Oslo 39",
+        "timings_ms": {
+          "embed": 14.071,
+          "fts": 2.825,
+          "vec": 1.023,
+          "entities": 0.229,
+          "load": 0.926,
+          "fuse": 0.179,
+          "graph": 0.356,
+          "format": 0.07,
+          "total": 19.691
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Sam live 40",
+        "timings_ms": {
+          "embed": 12.092,
+          "fts": 4.888,
+          "vec": 1.004,
+          "entities": 0.293,
+          "load": 0.969,
+          "fuse": 0.194,
+          "graph": 0.389,
+          "format": 0.058,
+          "total": 19.895
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 41",
+        "timings_ms": {
+          "embed": 12.582,
+          "fts": 4.761,
+          "vec": 1.065,
+          "entities": 0.242,
+          "load": 0.922,
+          "fuse": 0.178,
+          "graph": 0.454,
+          "format": 0.072,
+          "total": 20.284
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Grace live 42",
+        "timings_ms": {
+          "embed": 14.258,
+          "fts": 5.772,
+          "vec": 1.075,
+          "entities": 0.235,
+          "load": 1.07,
+          "fuse": 0.195,
+          "graph": 3.186,
+          "format": 0.084,
+          "total": 25.884
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 43",
+        "timings_ms": {
+          "embed": 12.908,
+          "fts": 4.245,
+          "vec": 0.996,
+          "entities": 0.219,
+          "load": 0.881,
+          "fuse": 0.168,
+          "graph": 4.139,
+          "format": 0.109,
+          "total": 23.673
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 44",
+        "timings_ms": {
+          "embed": 11.747,
+          "fts": 4.257,
+          "vec": 0.997,
+          "entities": 0.22,
+          "load": 0.811,
+          "fuse": 0.163,
+          "graph": 2.846,
+          "format": 0.081,
+          "total": 21.13
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Chen live 45",
+        "timings_ms": {
+          "embed": 13.176,
+          "fts": 4.732,
+          "vec": 0.933,
+          "entities": 0.217,
+          "load": 0.828,
+          "fuse": 0.184,
+          "graph": 0.365,
+          "format": 0.06,
+          "total": 20.504
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Toronto 46",
+        "timings_ms": {
+          "embed": 13.258,
+          "fts": 2.934,
+          "vec": 0.948,
+          "entities": 0.218,
+          "load": 0.831,
+          "fuse": 0.173,
+          "graph": 0.453,
+          "format": 0.059,
+          "total": 18.882
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Chen recommended 47",
+        "timings_ms": {
+          "embed": 19.957,
+          "fts": 6.636,
+          "vec": 1.169,
+          "entities": 0.241,
+          "load": 1.005,
+          "fuse": 0.187,
+          "graph": 0.564,
+          "format": 0.074,
+          "total": 29.84
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Alex recommended 48",
+        "timings_ms": {
+          "embed": 17.388,
+          "fts": 4.75,
+          "vec": 0.99,
+          "entities": 0.219,
+          "load": 0.856,
+          "fuse": 1.458,
+          "graph": 0.438,
+          "format": 0.067,
+          "total": 26.173
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Austin 49",
+        "timings_ms": {
+          "embed": 13.679,
+          "fts": 2.949,
+          "vec": 1.166,
+          "entities": 0.25,
+          "load": 0.986,
+          "fuse": 0.251,
+          "graph": 0.299,
+          "format": 0.057,
+          "total": 19.645
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Toronto 50",
+        "timings_ms": {
+          "embed": 15.14,
+          "fts": 2.931,
+          "vec": 0.952,
+          "entities": 0.209,
+          "load": 0.847,
+          "fuse": 0.179,
+          "graph": 0.26,
+          "format": 0.052,
+          "total": 20.578
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 51",
+        "timings_ms": {
+          "embed": 11.78,
+          "fts": 3.833,
+          "vec": 0.971,
+          "entities": 0.217,
+          "load": 0.861,
+          "fuse": 0.167,
+          "graph": 2.962,
+          "format": 0.078,
+          "total": 20.876
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides cello 52",
+        "timings_ms": {
+          "embed": 13.34,
+          "fts": 3.3,
+          "vec": 0.913,
+          "entities": 0.214,
+          "load": 0.882,
+          "fuse": 0.179,
+          "graph": 0.093,
+          "format": 0.058,
+          "total": 18.985
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 53",
+        "timings_ms": {
+          "embed": 13.134,
+          "fts": 2.849,
+          "vec": 0.911,
+          "entities": 0.223,
+          "load": 0.921,
+          "fuse": 0.178,
+          "graph": 0.292,
+          "format": 0.049,
+          "total": 18.565
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides photography 54",
+        "timings_ms": {
+          "embed": 13.7,
+          "fts": 3.087,
+          "vec": 0.991,
+          "entities": 0.217,
+          "load": 0.911,
+          "fuse": 0.172,
+          "graph": 0.095,
+          "format": 0.057,
+          "total": 19.237
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 55",
+        "timings_ms": {
+          "embed": 12.527,
+          "fts": 2.881,
+          "vec": 0.913,
+          "entities": 0.213,
+          "load": 0.933,
+          "fuse": 0.183,
+          "graph": 0.257,
+          "format": 0.049,
+          "total": 17.962
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Lisbon 56",
+        "timings_ms": {
+          "embed": 12.901,
+          "fts": 3.017,
+          "vec": 1.107,
+          "entities": 0.221,
+          "load": 0.954,
+          "fuse": 0.175,
+          "graph": 0.287,
+          "format": 0.053,
+          "total": 18.722
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 57",
+        "timings_ms": {
+          "embed": 12.741,
+          "fts": 4.748,
+          "vec": 0.973,
+          "entities": 0.207,
+          "load": 0.83,
+          "fuse": 0.168,
+          "graph": 0.368,
+          "format": 0.055,
+          "total": 20.097
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Lisbon 58",
+        "timings_ms": {
+          "embed": 14.891,
+          "fts": 3.064,
+          "vec": 0.965,
+          "entities": 0.23,
+          "load": 1.299,
+          "fuse": 0.234,
+          "graph": 0.881,
+          "format": 0.089,
+          "total": 21.66
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Alex recommended 59",
+        "timings_ms": {
+          "embed": 11.854,
+          "fts": 5.423,
+          "vec": 0.964,
+          "entities": 0.217,
+          "load": 0.836,
+          "fuse": 0.165,
+          "graph": 0.377,
+          "format": 0.056,
+          "total": 19.899
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides jazz 60",
+        "timings_ms": {
+          "embed": 13.801,
+          "fts": 3.189,
+          "vec": 0.909,
+          "entities": 0.204,
+          "load": 0.879,
+          "fuse": 0.165,
+          "graph": 0.197,
+          "format": 0.056,
+          "total": 19.407
+        },
+        "facts": 3
+      },
+      {
+        "query": "what does Sam like 61",
+        "timings_ms": {
+          "embed": 11.721,
+          "fts": 4.747,
+          "vec": 0.968,
+          "entities": 0.215,
+          "load": 0.989,
+          "fuse": 0.174,
+          "graph": 0.368,
+          "format": 0.056,
+          "total": 19.247
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Oslo 62",
+        "timings_ms": {
+          "embed": 13.065,
+          "fts": 2.744,
+          "vec": 0.929,
+          "entities": 0.208,
+          "load": 0.877,
+          "fuse": 0.168,
+          "graph": 0.795,
+          "format": 0.056,
+          "total": 18.849
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Denver 63",
+        "timings_ms": {
+          "embed": 12.863,
+          "fts": 2.945,
+          "vec": 0.986,
+          "entities": 0.208,
+          "load": 0.825,
+          "fuse": 0.17,
+          "graph": 0.296,
+          "format": 0.052,
+          "total": 18.351
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Alex live 64",
+        "timings_ms": {
+          "embed": 13.154,
+          "fts": 8.024,
+          "vec": 2.118,
+          "entities": 0.282,
+          "load": 1.595,
+          "fuse": 0.219,
+          "graph": 0.86,
+          "format": 0.147,
+          "total": 26.407
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Priya like 65",
+        "timings_ms": {
+          "embed": 13.461,
+          "fts": 5.093,
+          "vec": 1.038,
+          "entities": 0.224,
+          "load": 0.931,
+          "fuse": 0.234,
+          "graph": 0.459,
+          "format": 0.068,
+          "total": 21.517
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Sam live 66",
+        "timings_ms": {
+          "embed": 12.892,
+          "fts": 5.528,
+          "vec": 1.077,
+          "entities": 0.229,
+          "load": 1.006,
+          "fuse": 0.184,
+          "graph": 0.426,
+          "format": 0.067,
+          "total": 21.418
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Kyoto 67",
+        "timings_ms": {
+          "embed": 14.343,
+          "fts": 3.027,
+          "vec": 1.042,
+          "entities": 0.262,
+          "load": 1.168,
+          "fuse": 0.176,
+          "graph": 0.328,
+          "format": 0.058,
+          "total": 20.412
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Grace live 68",
+        "timings_ms": {
+          "embed": 13.286,
+          "fts": 5.353,
+          "vec": 1.238,
+          "entities": 0.211,
+          "load": 1.014,
+          "fuse": 0.19,
+          "graph": 3.657,
+          "format": 0.091,
+          "total": 25.052
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides hiking 69",
+        "timings_ms": {
+          "embed": 15.506,
+          "fts": 3.69,
+          "vec": 1.024,
+          "entities": 0.245,
+          "load": 0.999,
+          "fuse": 0.194,
+          "graph": 0.11,
+          "format": 0.066,
+          "total": 21.84
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like kayaking 70",
+        "timings_ms": {
+          "embed": 12.655,
+          "fts": 4.966,
+          "vec": 0.998,
+          "entities": 0.365,
+          "load": 1.026,
+          "fuse": 0.186,
+          "graph": 0.121,
+          "format": 0.064,
+          "total": 20.388
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 71",
+        "timings_ms": {
+          "embed": 12.842,
+          "fts": 3.917,
+          "vec": 1.006,
+          "entities": 0.23,
+          "load": 0.981,
+          "fuse": 0.178,
+          "graph": 3.105,
+          "format": 0.094,
+          "total": 22.361
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Alex recommended 72",
+        "timings_ms": {
+          "embed": 13.539,
+          "fts": 5.503,
+          "vec": 1.04,
+          "entities": 0.216,
+          "load": 2.912,
+          "fuse": 0.167,
+          "graph": 0.36,
+          "format": 0.068,
+          "total": 23.813
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Priya like 73",
+        "timings_ms": {
+          "embed": 11.821,
+          "fts": 5.039,
+          "vec": 1.134,
+          "entities": 0.237,
+          "load": 0.988,
+          "fuse": 0.19,
+          "graph": 0.422,
+          "format": 0.062,
+          "total": 19.901
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 74",
+        "timings_ms": {
+          "embed": 12.648,
+          "fts": 4.104,
+          "vec": 1.196,
+          "entities": 0.245,
+          "load": 0.957,
+          "fuse": 0.185,
+          "graph": 3.316,
+          "format": 0.116,
+          "total": 22.775
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 75",
+        "timings_ms": {
+          "embed": 13.728,
+          "fts": 4.119,
+          "vec": 1.129,
+          "entities": 0.242,
+          "load": 0.974,
+          "fuse": 0.176,
+          "graph": 5.513,
+          "format": 0.141,
+          "total": 26.031
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like podcasts 76",
+        "timings_ms": {
+          "embed": 13.558,
+          "fts": 5.045,
+          "vec": 1.151,
+          "entities": 0.244,
+          "load": 1.148,
+          "fuse": 0.244,
+          "graph": 0.15,
+          "format": 0.074,
+          "total": 21.621
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Priya recommended 77",
+        "timings_ms": {
+          "embed": 14.172,
+          "fts": 4.939,
+          "vec": 1.197,
+          "entities": 0.246,
+          "load": 0.973,
+          "fuse": 0.194,
+          "graph": 0.418,
+          "format": 0.063,
+          "total": 22.209
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like photography 78",
+        "timings_ms": {
+          "embed": 12.674,
+          "fts": 4.95,
+          "vec": 1.19,
+          "entities": 0.244,
+          "load": 1.025,
+          "fuse": 0.183,
+          "graph": 0.109,
+          "format": 0.063,
+          "total": 20.447
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Maria live 79",
+        "timings_ms": {
+          "embed": 13.641,
+          "fts": 5.212,
+          "vec": 1.133,
+          "entities": 0.221,
+          "load": 0.918,
+          "fuse": 0.178,
+          "graph": 0.401,
+          "format": 0.055,
+          "total": 21.765
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides board games 80",
+        "timings_ms": {
+          "embed": 17.074,
+          "fts": 3.463,
+          "vec": 0.952,
+          "entities": 0.225,
+          "load": 0.951,
+          "fuse": 0.182,
+          "graph": 0.102,
+          "format": 0.06,
+          "total": 23.016
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 81",
+        "timings_ms": {
+          "embed": 13.695,
+          "fts": 4.836,
+          "vec": 1.028,
+          "entities": 0.218,
+          "load": 1.236,
+          "fuse": 0.2,
+          "graph": 0.412,
+          "format": 0.063,
+          "total": 21.696
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Denver 82",
+        "timings_ms": {
+          "embed": 17.131,
+          "fts": 2.979,
+          "vec": 1.007,
+          "entities": 0.221,
+          "load": 0.913,
+          "fuse": 0.177,
+          "graph": 0.37,
+          "format": 0.104,
+          "total": 22.912
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 83",
+        "timings_ms": {
+          "embed": 13.94,
+          "fts": 4.851,
+          "vec": 1.086,
+          "entities": 0.22,
+          "load": 1.075,
+          "fuse": 0.188,
+          "graph": 0.387,
+          "format": 0.061,
+          "total": 21.816
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Denver 84",
+        "timings_ms": {
+          "embed": 12.94,
+          "fts": 2.927,
+          "vec": 2.988,
+          "entities": 0.242,
+          "load": 1.013,
+          "fuse": 0.191,
+          "graph": 0.323,
+          "format": 0.056,
+          "total": 20.687
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Austin 85",
+        "timings_ms": {
+          "embed": 17.781,
+          "fts": 2.807,
+          "vec": 0.956,
+          "entities": 0.211,
+          "load": 1.056,
+          "fuse": 0.184,
+          "graph": 0.672,
+          "format": 0.052,
+          "total": 23.725
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides coffee 86",
+        "timings_ms": {
+          "embed": 13.47,
+          "fts": 3.188,
+          "vec": 0.926,
+          "entities": 0.226,
+          "load": 0.863,
+          "fuse": 0.175,
+          "graph": 0.094,
+          "format": 0.06,
+          "total": 19.009
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Sam recommended 87",
+        "timings_ms": {
+          "embed": 12.099,
+          "fts": 5.866,
+          "vec": 1.079,
+          "entities": 0.247,
+          "load": 0.979,
+          "fuse": 0.181,
+          "graph": 0.423,
+          "format": 0.066,
+          "total": 20.948
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Priya like 88",
+        "timings_ms": {
+          "embed": 13.044,
+          "fts": 4.886,
+          "vec": 0.941,
+          "entities": 0.214,
+          "load": 0.866,
+          "fuse": 0.168,
+          "graph": 0.367,
+          "format": 0.057,
+          "total": 20.55
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Noah live 89",
+        "timings_ms": {
+          "embed": 13.066,
+          "fts": 4.643,
+          "vec": 0.911,
+          "entities": 0.214,
+          "load": 1.275,
+          "fuse": 0.182,
+          "graph": 0.385,
+          "format": 0.056,
+          "total": 20.739
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Grace recommended 90",
+        "timings_ms": {
+          "embed": 11.902,
+          "fts": 4.974,
+          "vec": 0.945,
+          "entities": 0.214,
+          "load": 0.891,
+          "fuse": 0.163,
+          "graph": 0.355,
+          "format": 0.056,
+          "total": 19.507
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Alex recommended 91",
+        "timings_ms": {
+          "embed": 12.069,
+          "fts": 4.591,
+          "vec": 0.954,
+          "entities": 0.214,
+          "load": 0.857,
+          "fuse": 0.168,
+          "graph": 0.378,
+          "format": 0.057,
+          "total": 19.295
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like ramen 92",
+        "timings_ms": {
+          "embed": 12.299,
+          "fts": 4.625,
+          "vec": 0.927,
+          "entities": 0.212,
+          "load": 0.905,
+          "fuse": 0.171,
+          "graph": 0.09,
+          "format": 0.058,
+          "total": 19.293
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Noah live 93",
+        "timings_ms": {
+          "embed": 12.928,
+          "fts": 4.95,
+          "vec": 0.954,
+          "entities": 0.298,
+          "load": 0.926,
+          "fuse": 0.18,
+          "graph": 0.357,
+          "format": 0.056,
+          "total": 20.656
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Chen like 94",
+        "timings_ms": {
+          "embed": 11.229,
+          "fts": 4.941,
+          "vec": 0.958,
+          "entities": 0.208,
+          "load": 0.853,
+          "fuse": 0.168,
+          "graph": 0.375,
+          "format": 0.057,
+          "total": 18.797
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Chen like 95",
+        "timings_ms": {
+          "embed": 11.28,
+          "fts": 4.749,
+          "vec": 0.934,
+          "entities": 0.199,
+          "load": 0.837,
+          "fuse": 0.162,
+          "graph": 0.358,
+          "format": 0.059,
+          "total": 18.586
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Priya recommended 96",
+        "timings_ms": {
+          "embed": 12.656,
+          "fts": 4.866,
+          "vec": 0.97,
+          "entities": 0.207,
+          "load": 0.96,
+          "fuse": 0.176,
+          "graph": 0.363,
+          "format": 0.057,
+          "total": 20.261
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like ramen 97",
+        "timings_ms": {
+          "embed": 11.916,
+          "fts": 4.575,
+          "vec": 1.183,
+          "entities": 0.208,
+          "load": 0.885,
+          "fuse": 0.172,
+          "graph": 0.089,
+          "format": 0.056,
+          "total": 19.091
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Oslo 98",
+        "timings_ms": {
+          "embed": 13.806,
+          "fts": 2.81,
+          "vec": 0.992,
+          "entities": 0.22,
+          "load": 0.901,
+          "fuse": 0.169,
+          "graph": 0.297,
+          "format": 0.054,
+          "total": 19.268
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Oslo 99",
+        "timings_ms": {
+          "embed": 13.375,
+          "fts": 2.853,
+          "vec": 0.991,
+          "entities": 0.213,
+          "load": 0.899,
+          "fuse": 0.17,
+          "graph": 0.291,
+          "format": 0.052,
+          "total": 18.852
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Aisha live 100",
+        "timings_ms": {
+          "embed": 12.763,
+          "fts": 4.574,
+          "vec": 0.94,
+          "entities": 0.217,
+          "load": 0.879,
+          "fuse": 0.17,
+          "graph": 5.243,
+          "format": 0.081,
+          "total": 24.873
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like board games 101",
+        "timings_ms": {
+          "embed": 12.001,
+          "fts": 5.071,
+          "vec": 1.068,
+          "entities": 0.231,
+          "load": 1.171,
+          "fuse": 0.169,
+          "graph": 0.098,
+          "format": 0.059,
+          "total": 19.873
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Chen live 102",
+        "timings_ms": {
+          "embed": 13.516,
+          "fts": 4.618,
+          "vec": 0.997,
+          "entities": 0.209,
+          "load": 0.863,
+          "fuse": 0.172,
+          "graph": 0.349,
+          "format": 0.054,
+          "total": 20.785
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Leo live 103",
+        "timings_ms": {
+          "embed": 13.229,
+          "fts": 4.564,
+          "vec": 0.983,
+          "entities": 0.215,
+          "load": 0.844,
+          "fuse": 0.17,
+          "graph": 0.382,
+          "format": 0.054,
+          "total": 20.448
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like the Broncos 104",
+        "timings_ms": {
+          "embed": 11.909,
+          "fts": 4.745,
+          "vec": 1.032,
+          "entities": 0.214,
+          "load": 0.915,
+          "fuse": 0.167,
+          "graph": 0.099,
+          "format": 0.058,
+          "total": 19.145
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 105",
+        "timings_ms": {
+          "embed": 11.703,
+          "fts": 4.297,
+          "vec": 0.939,
+          "entities": 0.21,
+          "load": 0.823,
+          "fuse": 0.158,
+          "graph": 2.905,
+          "format": 0.069,
+          "total": 21.111
+        },
+        "facts": 4
+      },
+      {
+        "query": "do I like ramen 106",
+        "timings_ms": {
+          "embed": 13.021,
+          "fts": 4.892,
+          "vec": 1.095,
+          "entities": 0.212,
+          "load": 0.895,
+          "fuse": 0.181,
+          "graph": 0.091,
+          "format": 0.06,
+          "total": 20.453
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Aisha live 107",
+        "timings_ms": {
+          "embed": 12.776,
+          "fts": 4.593,
+          "vec": 1.01,
+          "entities": 0.208,
+          "load": 0.849,
+          "fuse": 0.176,
+          "graph": 0.359,
+          "format": 0.054,
+          "total": 20.032
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Sam recommended 108",
+        "timings_ms": {
+          "embed": 11.912,
+          "fts": 6.053,
+          "vec": 0.914,
+          "entities": 0.214,
+          "load": 0.854,
+          "fuse": 0.165,
+          "graph": 0.36,
+          "format": 0.058,
+          "total": 20.538
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like board games 109",
+        "timings_ms": {
+          "embed": 12.031,
+          "fts": 5.032,
+          "vec": 1.558,
+          "entities": 0.211,
+          "load": 0.903,
+          "fuse": 0.452,
+          "graph": 0.111,
+          "format": 0.063,
+          "total": 20.368
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Chen like 110",
+        "timings_ms": {
+          "embed": 12.395,
+          "fts": 6.434,
+          "vec": 1.042,
+          "entities": 0.192,
+          "load": 1.0,
+          "fuse": 0.176,
+          "graph": 0.419,
+          "format": 0.065,
+          "total": 21.734
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Sam live 111",
+        "timings_ms": {
+          "embed": 12.352,
+          "fts": 4.957,
+          "vec": 1.257,
+          "entities": 0.265,
+          "load": 1.194,
+          "fuse": 0.19,
+          "graph": 0.447,
+          "format": 0.073,
+          "total": 20.745
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 112",
+        "timings_ms": {
+          "embed": 17.045,
+          "fts": 5.388,
+          "vec": 1.117,
+          "entities": 0.214,
+          "load": 1.896,
+          "fuse": 0.209,
+          "graph": 3.369,
+          "format": 0.089,
+          "total": 29.337
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Priya live 113",
+        "timings_ms": {
+          "embed": 25.353,
+          "fts": 5.951,
+          "vec": 1.175,
+          "entities": 0.255,
+          "load": 0.989,
+          "fuse": 0.192,
+          "graph": 0.415,
+          "format": 0.065,
+          "total": 34.406
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like ramen 114",
+        "timings_ms": {
+          "embed": 14.235,
+          "fts": 6.233,
+          "vec": 1.351,
+          "entities": 0.232,
+          "load": 1.98,
+          "fuse": 0.222,
+          "graph": 0.621,
+          "format": 0.098,
+          "total": 24.982
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Jordan like 115",
+        "timings_ms": {
+          "embed": 13.463,
+          "fts": 8.374,
+          "vec": 1.159,
+          "entities": 0.296,
+          "load": 1.19,
+          "fuse": 1.066,
+          "graph": 0.577,
+          "format": 0.084,
+          "total": 26.221
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Kyoto 116",
+        "timings_ms": {
+          "embed": 18.078,
+          "fts": 3.215,
+          "vec": 1.161,
+          "entities": 0.236,
+          "load": 0.993,
+          "fuse": 0.174,
+          "graph": 0.355,
+          "format": 0.129,
+          "total": 24.35
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like cello 117",
+        "timings_ms": {
+          "embed": 15.376,
+          "fts": 5.326,
+          "vec": 1.508,
+          "entities": 0.329,
+          "load": 1.303,
+          "fuse": 0.2,
+          "graph": 0.115,
+          "format": 0.072,
+          "total": 24.237
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Boulder 118",
+        "timings_ms": {
+          "embed": 14.792,
+          "fts": 2.948,
+          "vec": 0.953,
+          "entities": 0.23,
+          "load": 0.94,
+          "fuse": 0.169,
+          "graph": 0.303,
+          "format": 0.053,
+          "total": 20.396
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides photography 119",
+        "timings_ms": {
+          "embed": 13.714,
+          "fts": 3.092,
+          "vec": 0.931,
+          "entities": 0.223,
+          "load": 0.905,
+          "fuse": 0.176,
+          "graph": 0.098,
+          "format": 0.068,
+          "total": 19.214
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Aisha live 120",
+        "timings_ms": {
+          "embed": 16.902,
+          "fts": 4.726,
+          "vec": 0.953,
+          "entities": 0.192,
+          "load": 0.85,
+          "fuse": 0.166,
+          "graph": 3.004,
+          "format": 0.115,
+          "total": 26.917
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Alex recommended 121",
+        "timings_ms": {
+          "embed": 13.009,
+          "fts": 4.661,
+          "vec": 0.92,
+          "entities": 0.212,
+          "load": 0.843,
+          "fuse": 0.162,
+          "graph": 0.376,
+          "format": 0.058,
+          "total": 20.248
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 122",
+        "timings_ms": {
+          "embed": 12.394,
+          "fts": 4.643,
+          "vec": 0.912,
+          "entities": 0.211,
+          "load": 1.02,
+          "fuse": 0.169,
+          "graph": 0.364,
+          "format": 0.057,
+          "total": 19.779
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Denver 123",
+        "timings_ms": {
+          "embed": 12.727,
+          "fts": 3.28,
+          "vec": 0.988,
+          "entities": 0.212,
+          "load": 0.863,
+          "fuse": 0.172,
+          "graph": 0.291,
+          "format": 0.053,
+          "total": 18.593
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Alex live 124",
+        "timings_ms": {
+          "embed": 13.065,
+          "fts": 4.547,
+          "vec": 0.985,
+          "entities": 0.215,
+          "load": 0.837,
+          "fuse": 0.182,
+          "graph": 0.35,
+          "format": 0.053,
+          "total": 20.241
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 125",
+        "timings_ms": {
+          "embed": 12.075,
+          "fts": 3.754,
+          "vec": 0.9,
+          "entities": 0.21,
+          "load": 0.978,
+          "fuse": 0.168,
+          "graph": 2.748,
+          "format": 0.071,
+          "total": 20.911
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 126",
+        "timings_ms": {
+          "embed": 12.865,
+          "fts": 3.859,
+          "vec": 0.927,
+          "entities": 0.335,
+          "load": 0.955,
+          "fuse": 0.173,
+          "graph": 3.508,
+          "format": 0.117,
+          "total": 22.746
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Grace recommended 127",
+        "timings_ms": {
+          "embed": 12.237,
+          "fts": 4.601,
+          "vec": 0.905,
+          "entities": 0.278,
+          "load": 0.881,
+          "fuse": 0.168,
+          "graph": 0.362,
+          "format": 0.058,
+          "total": 19.496
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Grace live 128",
+        "timings_ms": {
+          "embed": 11.778,
+          "fts": 4.569,
+          "vec": 1.052,
+          "entities": 0.21,
+          "load": 0.847,
+          "fuse": 0.19,
+          "graph": 2.581,
+          "format": 0.068,
+          "total": 21.305
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Boulder 129",
+        "timings_ms": {
+          "embed": 12.998,
+          "fts": 2.706,
+          "vec": 1.022,
+          "entities": 0.227,
+          "load": 0.897,
+          "fuse": 0.163,
+          "graph": 0.28,
+          "format": 0.051,
+          "total": 18.35
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Maria recommended 130",
+        "timings_ms": {
+          "embed": 12.287,
+          "fts": 5.13,
+          "vec": 0.931,
+          "entities": 0.211,
+          "load": 0.898,
+          "fuse": 0.185,
+          "graph": 0.384,
+          "format": 0.057,
+          "total": 20.09
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Aisha live 131",
+        "timings_ms": {
+          "embed": 11.615,
+          "fts": 4.553,
+          "vec": 0.901,
+          "entities": 0.211,
+          "load": 0.818,
+          "fuse": 0.184,
+          "graph": 0.356,
+          "format": 0.054,
+          "total": 18.7
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Chen live 132",
+        "timings_ms": {
+          "embed": 13.286,
+          "fts": 4.906,
+          "vec": 1.104,
+          "entities": 0.257,
+          "load": 0.963,
+          "fuse": 0.19,
+          "graph": 0.402,
+          "format": 0.06,
+          "total": 21.176
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Grace like 133",
+        "timings_ms": {
+          "embed": 11.991,
+          "fts": 5.449,
+          "vec": 1.125,
+          "entities": 0.23,
+          "load": 1.04,
+          "fuse": 0.191,
+          "graph": 0.42,
+          "format": 0.069,
+          "total": 20.527
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Grace recommended 134",
+        "timings_ms": {
+          "embed": 13.254,
+          "fts": 5.036,
+          "vec": 1.167,
+          "entities": 0.235,
+          "load": 0.935,
+          "fuse": 0.199,
+          "graph": 0.558,
+          "format": 0.069,
+          "total": 21.46
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Sam live 135",
+        "timings_ms": {
+          "embed": 15.413,
+          "fts": 5.027,
+          "vec": 1.23,
+          "entities": 0.255,
+          "load": 0.993,
+          "fuse": 0.211,
+          "graph": 0.44,
+          "format": 0.066,
+          "total": 23.643
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Lisbon 136",
+        "timings_ms": {
+          "embed": 14.925,
+          "fts": 3.094,
+          "vec": 1.179,
+          "entities": 0.244,
+          "load": 0.964,
+          "fuse": 0.187,
+          "graph": 0.352,
+          "format": 0.059,
+          "total": 21.011
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Kyoto 137",
+        "timings_ms": {
+          "embed": 14.076,
+          "fts": 3.01,
+          "vec": 1.142,
+          "entities": 0.252,
+          "load": 1.095,
+          "fuse": 0.186,
+          "graph": 0.353,
+          "format": 0.06,
+          "total": 20.182
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Chen recommended 138",
+        "timings_ms": {
+          "embed": 13.616,
+          "fts": 5.171,
+          "vec": 1.267,
+          "entities": 0.262,
+          "load": 1.247,
+          "fuse": 0.196,
+          "graph": 0.449,
+          "format": 0.064,
+          "total": 22.279
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Maria live 139",
+        "timings_ms": {
+          "embed": 13.422,
+          "fts": 4.959,
+          "vec": 2.122,
+          "entities": 0.276,
+          "load": 0.914,
+          "fuse": 1.367,
+          "graph": 0.462,
+          "format": 0.065,
+          "total": 23.593
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Lisbon 140",
+        "timings_ms": {
+          "embed": 15.965,
+          "fts": 9.201,
+          "vec": 1.325,
+          "entities": 0.43,
+          "load": 1.208,
+          "fuse": 0.201,
+          "graph": 0.368,
+          "format": 0.068,
+          "total": 28.774
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 141",
+        "timings_ms": {
+          "embed": 15.424,
+          "fts": 4.492,
+          "vec": 1.628,
+          "entities": 0.301,
+          "load": 1.039,
+          "fuse": 0.223,
+          "graph": 3.921,
+          "format": 0.136,
+          "total": 27.172
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Seattle 142",
+        "timings_ms": {
+          "embed": 15.7,
+          "fts": 4.5,
+          "vec": 1.681,
+          "entities": 0.76,
+          "load": 1.729,
+          "fuse": 0.316,
+          "graph": 0.563,
+          "format": 0.153,
+          "total": 25.414
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Leo live 143",
+        "timings_ms": {
+          "embed": 16.225,
+          "fts": 7.093,
+          "vec": 1.585,
+          "entities": 0.238,
+          "load": 0.959,
+          "fuse": 0.189,
+          "graph": 0.449,
+          "format": 0.071,
+          "total": 26.819
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Grace recommended 144",
+        "timings_ms": {
+          "embed": 18.807,
+          "fts": 6.028,
+          "vec": 1.721,
+          "entities": 0.251,
+          "load": 1.12,
+          "fuse": 0.198,
+          "graph": 0.511,
+          "format": 0.076,
+          "total": 28.72
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Leo live 145",
+        "timings_ms": {
+          "embed": 14.507,
+          "fts": 4.826,
+          "vec": 1.028,
+          "entities": 0.224,
+          "load": 0.969,
+          "fuse": 0.174,
+          "graph": 0.4,
+          "format": 0.06,
+          "total": 22.196
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Kyoto 146",
+        "timings_ms": {
+          "embed": 18.31,
+          "fts": 5.334,
+          "vec": 3.722,
+          "entities": 0.348,
+          "load": 3.806,
+          "fuse": 0.226,
+          "graph": 0.692,
+          "format": 0.108,
+          "total": 32.556
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 147",
+        "timings_ms": {
+          "embed": 31.104,
+          "fts": 6.4,
+          "vec": 1.284,
+          "entities": 0.255,
+          "load": 0.972,
+          "fuse": 0.179,
+          "graph": 3.51,
+          "format": 0.083,
+          "total": 43.796
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Leo live 148",
+        "timings_ms": {
+          "embed": 14.873,
+          "fts": 5.831,
+          "vec": 1.106,
+          "entities": 0.257,
+          "load": 0.976,
+          "fuse": 0.188,
+          "graph": 0.581,
+          "format": 0.075,
+          "total": 23.898
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Oslo 149",
+        "timings_ms": {
+          "embed": 14.727,
+          "fts": 3.044,
+          "vec": 1.057,
+          "entities": 0.244,
+          "load": 1.062,
+          "fuse": 0.191,
+          "graph": 0.835,
+          "format": 0.068,
+          "total": 21.237
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 150",
+        "timings_ms": {
+          "embed": 13.182,
+          "fts": 4.224,
+          "vec": 1.134,
+          "entities": 0.283,
+          "load": 1.009,
+          "fuse": 0.194,
+          "graph": 3.147,
+          "format": 0.086,
+          "total": 23.265
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Alex live 151",
+        "timings_ms": {
+          "embed": 13.287,
+          "fts": 7.254,
+          "vec": 1.2,
+          "entities": 0.252,
+          "load": 1.026,
+          "fuse": 0.22,
+          "graph": 3.84,
+          "format": 0.077,
+          "total": 27.165
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like hiking 152",
+        "timings_ms": {
+          "embed": 37.965,
+          "fts": 22.863,
+          "vec": 1.476,
+          "entities": 0.256,
+          "load": 4.148,
+          "fuse": 0.247,
+          "graph": 0.202,
+          "format": 0.102,
+          "total": 67.268
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Jordan live 153",
+        "timings_ms": {
+          "embed": 58.64,
+          "fts": 6.708,
+          "vec": 1.153,
+          "entities": 0.331,
+          "load": 0.977,
+          "fuse": 0.183,
+          "graph": 0.438,
+          "format": 0.066,
+          "total": 68.504
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Kyoto 154",
+        "timings_ms": {
+          "embed": 13.161,
+          "fts": 2.814,
+          "vec": 0.981,
+          "entities": 0.227,
+          "load": 1.066,
+          "fuse": 0.185,
+          "graph": 0.341,
+          "format": 0.056,
+          "total": 18.84
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Oslo 155",
+        "timings_ms": {
+          "embed": 12.848,
+          "fts": 2.986,
+          "vec": 1.049,
+          "entities": 0.233,
+          "load": 0.951,
+          "fuse": 0.173,
+          "graph": 0.332,
+          "format": 0.058,
+          "total": 18.637
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Alex live 156",
+        "timings_ms": {
+          "embed": 12.79,
+          "fts": 4.858,
+          "vec": 0.979,
+          "entities": 0.222,
+          "load": 0.915,
+          "fuse": 0.179,
+          "graph": 0.383,
+          "format": 0.058,
+          "total": 20.392
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Alex recommended 157",
+        "timings_ms": {
+          "embed": 12.631,
+          "fts": 4.853,
+          "vec": 0.93,
+          "entities": 0.214,
+          "load": 0.848,
+          "fuse": 0.183,
+          "graph": 0.366,
+          "format": 0.056,
+          "total": 20.087
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Oslo 158",
+        "timings_ms": {
+          "embed": 12.671,
+          "fts": 2.963,
+          "vec": 0.96,
+          "entities": 0.218,
+          "load": 1.951,
+          "fuse": 0.184,
+          "graph": 0.396,
+          "format": 0.061,
+          "total": 19.411
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Priya live 159",
+        "timings_ms": {
+          "embed": 13.532,
+          "fts": 4.792,
+          "vec": 0.916,
+          "entities": 0.211,
+          "load": 0.834,
+          "fuse": 0.187,
+          "graph": 0.352,
+          "format": 0.054,
+          "total": 20.886
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Aisha recommended 160",
+        "timings_ms": {
+          "embed": 12.845,
+          "fts": 4.683,
+          "vec": 0.906,
+          "entities": 0.212,
+          "load": 2.86,
+          "fuse": 0.175,
+          "graph": 0.441,
+          "format": 0.069,
+          "total": 22.199
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 161",
+        "timings_ms": {
+          "embed": 11.995,
+          "fts": 3.907,
+          "vec": 0.895,
+          "entities": 0.214,
+          "load": 0.842,
+          "fuse": 0.185,
+          "graph": 2.879,
+          "format": 0.072,
+          "total": 20.997
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides sci-fi novels 162",
+        "timings_ms": {
+          "embed": 15.908,
+          "fts": 4.176,
+          "vec": 1.363,
+          "entities": 0.286,
+          "load": 1.232,
+          "fuse": 0.217,
+          "graph": 0.121,
+          "format": 0.094,
+          "total": 23.405
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Jordan live 163",
+        "timings_ms": {
+          "embed": 14.818,
+          "fts": 8.479,
+          "vec": 1.292,
+          "entities": 0.225,
+          "load": 1.049,
+          "fuse": 0.232,
+          "graph": 0.481,
+          "format": 0.067,
+          "total": 26.653
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Denver 164",
+        "timings_ms": {
+          "embed": 15.013,
+          "fts": 3.856,
+          "vec": 1.48,
+          "entities": 0.248,
+          "load": 1.093,
+          "fuse": 0.199,
+          "graph": 0.371,
+          "format": 0.064,
+          "total": 22.333
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Kyoto 165",
+        "timings_ms": {
+          "embed": 15.358,
+          "fts": 4.809,
+          "vec": 1.336,
+          "entities": 0.241,
+          "load": 0.979,
+          "fuse": 0.169,
+          "graph": 1.029,
+          "format": 0.061,
+          "total": 23.99
+        },
+        "facts": 4
+      },
+      {
+        "query": "where does Leo live 166",
+        "timings_ms": {
+          "embed": 14.139,
+          "fts": 5.576,
+          "vec": 1.354,
+          "entities": 0.25,
+          "load": 1.047,
+          "fuse": 0.204,
+          "graph": 0.438,
+          "format": 0.068,
+          "total": 23.086
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 167",
+        "timings_ms": {
+          "embed": 16.332,
+          "fts": 4.854,
+          "vec": 1.226,
+          "entities": 0.258,
+          "load": 1.105,
+          "fuse": 0.188,
+          "graph": 3.517,
+          "format": 0.157,
+          "total": 27.645
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like cello 168",
+        "timings_ms": {
+          "embed": 16.871,
+          "fts": 5.722,
+          "vec": 1.049,
+          "entities": 0.249,
+          "load": 1.028,
+          "fuse": 0.192,
+          "graph": 0.111,
+          "format": 0.075,
+          "total": 25.305
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like cello 169",
+        "timings_ms": {
+          "embed": 13.39,
+          "fts": 8.78,
+          "vec": 1.191,
+          "entities": 0.213,
+          "load": 0.905,
+          "fuse": 0.167,
+          "graph": 0.166,
+          "format": 0.065,
+          "total": 24.883
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Toronto 170",
+        "timings_ms": {
+          "embed": 15.667,
+          "fts": 3.624,
+          "vec": 1.003,
+          "entities": 0.211,
+          "load": 0.853,
+          "fuse": 0.178,
+          "graph": 0.273,
+          "format": 0.051,
+          "total": 21.868
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Maria live 171",
+        "timings_ms": {
+          "embed": 13.845,
+          "fts": 4.761,
+          "vec": 0.977,
+          "entities": 0.217,
+          "load": 0.874,
+          "fuse": 0.175,
+          "graph": 0.404,
+          "format": 0.059,
+          "total": 21.32
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides sci-fi novels 172",
+        "timings_ms": {
+          "embed": 16.638,
+          "fts": 5.375,
+          "vec": 1.011,
+          "entities": 0.211,
+          "load": 0.914,
+          "fuse": 0.178,
+          "graph": 0.114,
+          "format": 0.06,
+          "total": 24.509
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Boulder 173",
+        "timings_ms": {
+          "embed": 13.563,
+          "fts": 2.755,
+          "vec": 0.912,
+          "entities": 0.208,
+          "load": 0.924,
+          "fuse": 0.166,
+          "graph": 0.305,
+          "format": 0.051,
+          "total": 18.892
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Sam live 174",
+        "timings_ms": {
+          "embed": 18.018,
+          "fts": 8.085,
+          "vec": 1.184,
+          "entities": 0.233,
+          "load": 0.932,
+          "fuse": 0.179,
+          "graph": 0.377,
+          "format": 0.056,
+          "total": 29.073
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides coffee 175",
+        "timings_ms": {
+          "embed": 14.693,
+          "fts": 3.594,
+          "vec": 1.197,
+          "entities": 0.247,
+          "load": 0.963,
+          "fuse": 0.185,
+          "graph": 0.109,
+          "format": 0.065,
+          "total": 21.06
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Priya like 176",
+        "timings_ms": {
+          "embed": 17.48,
+          "fts": 8.673,
+          "vec": 1.388,
+          "entities": 0.24,
+          "load": 1.287,
+          "fuse": 0.176,
+          "graph": 0.488,
+          "format": 0.08,
+          "total": 29.822
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 177",
+        "timings_ms": {
+          "embed": 17.325,
+          "fts": 5.687,
+          "vec": 1.344,
+          "entities": 0.239,
+          "load": 1.108,
+          "fuse": 0.177,
+          "graph": 3.29,
+          "format": 0.082,
+          "total": 29.26
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Chen like 178",
+        "timings_ms": {
+          "embed": 19.801,
+          "fts": 7.473,
+          "vec": 1.358,
+          "entities": 0.38,
+          "load": 1.385,
+          "fuse": 0.276,
+          "graph": 0.565,
+          "format": 0.081,
+          "total": 31.331
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Kyoto 179",
+        "timings_ms": {
+          "embed": 18.999,
+          "fts": 3.919,
+          "vec": 1.816,
+          "entities": 0.285,
+          "load": 1.401,
+          "fuse": 0.22,
+          "graph": 0.427,
+          "format": 0.072,
+          "total": 27.149
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Jordan live 180",
+        "timings_ms": {
+          "embed": 16.977,
+          "fts": 6.387,
+          "vec": 1.174,
+          "entities": 0.242,
+          "load": 1.02,
+          "fuse": 0.233,
+          "graph": 0.446,
+          "format": 0.064,
+          "total": 26.555
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Boulder 181",
+        "timings_ms": {
+          "embed": 18.506,
+          "fts": 3.459,
+          "vec": 1.259,
+          "entities": 0.279,
+          "load": 1.223,
+          "fuse": 0.225,
+          "graph": 0.392,
+          "format": 0.068,
+          "total": 25.419
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Kyoto 182",
+        "timings_ms": {
+          "embed": 14.726,
+          "fts": 2.947,
+          "vec": 1.144,
+          "entities": 0.254,
+          "load": 0.955,
+          "fuse": 0.181,
+          "graph": 0.4,
+          "format": 0.058,
+          "total": 20.674
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like the Broncos 183",
+        "timings_ms": {
+          "embed": 13.448,
+          "fts": 5.659,
+          "vec": 1.23,
+          "entities": 0.274,
+          "load": 1.081,
+          "fuse": 0.214,
+          "graph": 0.13,
+          "format": 0.077,
+          "total": 22.122
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 184",
+        "timings_ms": {
+          "embed": 13.736,
+          "fts": 5.293,
+          "vec": 1.132,
+          "entities": 0.247,
+          "load": 0.961,
+          "fuse": 0.179,
+          "graph": 0.404,
+          "format": 0.062,
+          "total": 22.022
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 185",
+        "timings_ms": {
+          "embed": 12.501,
+          "fts": 4.197,
+          "vec": 1.216,
+          "entities": 0.258,
+          "load": 1.161,
+          "fuse": 0.196,
+          "graph": 3.211,
+          "format": 0.102,
+          "total": 22.85
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Boulder 186",
+        "timings_ms": {
+          "embed": 14.349,
+          "fts": 2.926,
+          "vec": 1.156,
+          "entities": 0.254,
+          "load": 0.969,
+          "fuse": 0.188,
+          "graph": 0.312,
+          "format": 0.057,
+          "total": 20.219
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 187",
+        "timings_ms": {
+          "embed": 12.895,
+          "fts": 4.149,
+          "vec": 1.17,
+          "entities": 0.248,
+          "load": 0.946,
+          "fuse": 0.181,
+          "graph": 3.635,
+          "format": 0.106,
+          "total": 23.338
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 188",
+        "timings_ms": {
+          "embed": 11.829,
+          "fts": 5.607,
+          "vec": 1.183,
+          "entities": 0.235,
+          "load": 1.296,
+          "fuse": 0.193,
+          "graph": 3.444,
+          "format": 0.086,
+          "total": 23.881
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Sam like 189",
+        "timings_ms": {
+          "embed": 13.081,
+          "fts": 5.658,
+          "vec": 1.2,
+          "entities": 0.239,
+          "load": 1.098,
+          "fuse": 0.196,
+          "graph": 0.434,
+          "format": 0.067,
+          "total": 21.985
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Maria recommended 190",
+        "timings_ms": {
+          "embed": 15.04,
+          "fts": 7.014,
+          "vec": 1.116,
+          "entities": 0.228,
+          "load": 0.963,
+          "fuse": 0.182,
+          "graph": 0.426,
+          "format": 0.065,
+          "total": 25.042
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Kyoto 191",
+        "timings_ms": {
+          "embed": 14.543,
+          "fts": 2.89,
+          "vec": 1.081,
+          "entities": 0.217,
+          "load": 1.401,
+          "fuse": 0.175,
+          "graph": 0.347,
+          "format": 0.057,
+          "total": 20.719
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Kyoto 192",
+        "timings_ms": {
+          "embed": 14.128,
+          "fts": 3.266,
+          "vec": 1.027,
+          "entities": 0.223,
+          "load": 0.892,
+          "fuse": 0.176,
+          "graph": 0.323,
+          "format": 0.056,
+          "total": 20.098
+        },
+        "facts": 4
+      },
+      {
+        "query": "where does Grace live 193",
+        "timings_ms": {
+          "embed": 13.756,
+          "fts": 5.933,
+          "vec": 1.255,
+          "entities": 0.23,
+          "load": 0.97,
+          "fuse": 0.183,
+          "graph": 2.869,
+          "format": 0.085,
+          "total": 25.29
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 194",
+        "timings_ms": {
+          "embed": 24.814,
+          "fts": 4.495,
+          "vec": 1.12,
+          "entities": 0.269,
+          "load": 1.694,
+          "fuse": 0.23,
+          "graph": 0.366,
+          "format": 0.065,
+          "total": 33.061
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Aisha like 195",
+        "timings_ms": {
+          "embed": 15.839,
+          "fts": 5.907,
+          "vec": 1.106,
+          "entities": 0.213,
+          "load": 0.869,
+          "fuse": 0.178,
+          "graph": 0.386,
+          "format": 0.056,
+          "total": 24.565
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Sam live 196",
+        "timings_ms": {
+          "embed": 13.54,
+          "fts": 4.942,
+          "vec": 0.985,
+          "entities": 0.225,
+          "load": 0.925,
+          "fuse": 0.175,
+          "graph": 0.38,
+          "format": 0.057,
+          "total": 21.236
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like photography 197",
+        "timings_ms": {
+          "embed": 15.455,
+          "fts": 4.856,
+          "vec": 0.971,
+          "entities": 0.214,
+          "load": 0.99,
+          "fuse": 0.203,
+          "graph": 0.232,
+          "format": 0.063,
+          "total": 22.992
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 198",
+        "timings_ms": {
+          "embed": 13.043,
+          "fts": 5.287,
+          "vec": 1.058,
+          "entities": 0.251,
+          "load": 0.86,
+          "fuse": 0.251,
+          "graph": 0.431,
+          "format": 0.064,
+          "total": 21.254
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides the Broncos 199",
+        "timings_ms": {
+          "embed": 14.939,
+          "fts": 3.727,
+          "vec": 0.92,
+          "entities": 0.209,
+          "load": 0.957,
+          "fuse": 0.172,
+          "graph": 0.101,
+          "format": 0.058,
+          "total": 21.092
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Toronto 200",
+        "timings_ms": {
+          "embed": 12.84,
+          "fts": 3.173,
+          "vec": 0.913,
+          "entities": 0.214,
+          "load": 0.889,
+          "fuse": 0.17,
+          "graph": 0.255,
+          "format": 0.05,
+          "total": 18.51
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Toronto 201",
+        "timings_ms": {
+          "embed": 12.725,
+          "fts": 2.995,
+          "vec": 0.943,
+          "entities": 0.254,
+          "load": 0.88,
+          "fuse": 0.17,
+          "graph": 0.283,
+          "format": 0.052,
+          "total": 18.309
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 202",
+        "timings_ms": {
+          "embed": 11.974,
+          "fts": 3.963,
+          "vec": 0.91,
+          "entities": 0.209,
+          "load": 0.834,
+          "fuse": 0.166,
+          "graph": 3.249,
+          "format": 0.088,
+          "total": 21.399
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Leo live 203",
+        "timings_ms": {
+          "embed": 13.38,
+          "fts": 5.431,
+          "vec": 1.081,
+          "entities": 0.236,
+          "load": 0.937,
+          "fuse": 0.182,
+          "graph": 0.42,
+          "format": 0.064,
+          "total": 21.738
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Toronto 204",
+        "timings_ms": {
+          "embed": 13.482,
+          "fts": 3.284,
+          "vec": 1.006,
+          "entities": 0.219,
+          "load": 0.995,
+          "fuse": 0.188,
+          "graph": 0.298,
+          "format": 0.058,
+          "total": 19.537
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 205",
+        "timings_ms": {
+          "embed": 12.375,
+          "fts": 5.209,
+          "vec": 1.075,
+          "entities": 0.223,
+          "load": 1.078,
+          "fuse": 0.186,
+          "graph": 0.446,
+          "format": 0.068,
+          "total": 20.667
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 206",
+        "timings_ms": {
+          "embed": 13.093,
+          "fts": 4.762,
+          "vec": 1.163,
+          "entities": 0.244,
+          "load": 0.986,
+          "fuse": 0.224,
+          "graph": 4.516,
+          "format": 0.109,
+          "total": 25.104
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides kayaking 207",
+        "timings_ms": {
+          "embed": 17.936,
+          "fts": 3.701,
+          "vec": 1.113,
+          "entities": 0.238,
+          "load": 1.044,
+          "fuse": 0.19,
+          "graph": 0.108,
+          "format": 0.066,
+          "total": 24.404
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Grace recommended 208",
+        "timings_ms": {
+          "embed": 15.132,
+          "fts": 6.326,
+          "vec": 1.064,
+          "entities": 0.255,
+          "load": 1.062,
+          "fuse": 0.186,
+          "graph": 0.42,
+          "format": 0.065,
+          "total": 24.519
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Chen live 209",
+        "timings_ms": {
+          "embed": 15.388,
+          "fts": 5.358,
+          "vec": 1.024,
+          "entities": 0.241,
+          "load": 1.034,
+          "fuse": 0.222,
+          "graph": 0.432,
+          "format": 0.064,
+          "total": 23.772
+        },
+        "facts": 5
+      }
+    ],
+    "after_write": [
+      {
+        "query": "do I like photography 210",
+        "timings_ms": {
+          "embed": 12.447,
+          "fts": 5.49,
+          "vec": 1.004,
+          "entities": 0.245,
+          "load": 0.985,
+          "fuse": 0.181,
+          "graph": 0.096,
+          "format": 0.064,
+          "total": 20.519
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides board games 211",
+        "timings_ms": {
+          "embed": 15.568,
+          "fts": 3.462,
+          "vec": 0.937,
+          "entities": 0.235,
+          "load": 0.951,
+          "fuse": 0.175,
+          "graph": 0.093,
+          "format": 0.059,
+          "total": 21.501
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like ramen 212",
+        "timings_ms": {
+          "embed": 11.88,
+          "fts": 5.052,
+          "vec": 0.923,
+          "entities": 0.213,
+          "load": 0.877,
+          "fuse": 0.26,
+          "graph": 0.1,
+          "format": 0.061,
+          "total": 19.373
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like gardening 213",
+        "timings_ms": {
+          "embed": 11.596,
+          "fts": 4.815,
+          "vec": 0.928,
+          "entities": 0.201,
+          "load": 0.859,
+          "fuse": 0.177,
+          "graph": 0.087,
+          "format": 0.074,
+          "total": 18.744
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Leo live 214",
+        "timings_ms": {
+          "embed": 11.159,
+          "fts": 4.676,
+          "vec": 0.955,
+          "entities": 0.213,
+          "load": 0.852,
+          "fuse": 0.172,
+          "graph": 0.378,
+          "format": 0.054,
+          "total": 18.468
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Priya live 215",
+        "timings_ms": {
+          "embed": 12.235,
+          "fts": 4.889,
+          "vec": 1.492,
+          "entities": 0.205,
+          "load": 0.971,
+          "fuse": 0.18,
+          "graph": 0.478,
+          "format": 0.057,
+          "total": 20.513
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Chen live 216",
+        "timings_ms": {
+          "embed": 12.263,
+          "fts": 5.01,
+          "vec": 1.053,
+          "entities": 0.23,
+          "load": 0.931,
+          "fuse": 0.184,
+          "graph": 0.396,
+          "format": 0.062,
+          "total": 20.139
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like photography 217",
+        "timings_ms": {
+          "embed": 11.567,
+          "fts": 5.216,
+          "vec": 1.037,
+          "entities": 0.247,
+          "load": 0.944,
+          "fuse": 0.178,
+          "graph": 0.107,
+          "format": 0.065,
+          "total": 19.368
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like photography 218",
+        "timings_ms": {
+          "embed": 11.638,
+          "fts": 4.954,
+          "vec": 1.034,
+          "entities": 0.232,
+          "load": 0.972,
+          "fuse": 0.186,
+          "graph": 0.107,
+          "format": 0.068,
+          "total": 19.198
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Lisbon 219",
+        "timings_ms": {
+          "embed": 13.222,
+          "fts": 3.128,
+          "vec": 0.975,
+          "entities": 0.232,
+          "load": 0.972,
+          "fuse": 0.181,
+          "graph": 0.329,
+          "format": 0.058,
+          "total": 19.105
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Aisha like 220",
+        "timings_ms": {
+          "embed": 12.402,
+          "fts": 5.137,
+          "vec": 1.05,
+          "entities": 0.243,
+          "load": 1.132,
+          "fuse": 0.202,
+          "graph": 0.447,
+          "format": 0.072,
+          "total": 20.693
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Denver 221",
+        "timings_ms": {
+          "embed": 17.317,
+          "fts": 3.634,
+          "vec": 1.13,
+          "entities": 0.241,
+          "load": 1.03,
+          "fuse": 0.19,
+          "graph": 0.355,
+          "format": 0.065,
+          "total": 23.973
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Lisbon 222",
+        "timings_ms": {
+          "embed": 14.31,
+          "fts": 3.5,
+          "vec": 1.357,
+          "entities": 0.244,
+          "load": 1.033,
+          "fuse": 0.197,
+          "graph": 0.378,
+          "format": 0.066,
+          "total": 21.092
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 223",
+        "timings_ms": {
+          "embed": 16.317,
+          "fts": 5.265,
+          "vec": 1.117,
+          "entities": 0.245,
+          "load": 0.965,
+          "fuse": 0.508,
+          "graph": 0.5,
+          "format": 0.071,
+          "total": 24.996
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Jordan like 224",
+        "timings_ms": {
+          "embed": 16.092,
+          "fts": 5.099,
+          "vec": 1.141,
+          "entities": 0.242,
+          "load": 1.012,
+          "fuse": 0.19,
+          "graph": 0.451,
+          "format": 0.07,
+          "total": 24.307
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Noah recommended 225",
+        "timings_ms": {
+          "embed": 13.106,
+          "fts": 5.682,
+          "vec": 1.124,
+          "entities": 0.241,
+          "load": 0.961,
+          "fuse": 0.182,
+          "graph": 0.536,
+          "format": 0.074,
+          "total": 21.914
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Sam like 226",
+        "timings_ms": {
+          "embed": 12.816,
+          "fts": 5.208,
+          "vec": 1.187,
+          "entities": 0.227,
+          "load": 0.996,
+          "fuse": 0.199,
+          "graph": 0.509,
+          "format": 0.067,
+          "total": 21.219
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Oslo 227",
+        "timings_ms": {
+          "embed": 14.202,
+          "fts": 3.135,
+          "vec": 1.17,
+          "entities": 0.286,
+          "load": 1.072,
+          "fuse": 0.199,
+          "graph": 0.377,
+          "format": 0.066,
+          "total": 20.515
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Priya live 228",
+        "timings_ms": {
+          "embed": 14.643,
+          "fts": 5.491,
+          "vec": 1.212,
+          "entities": 0.261,
+          "load": 1.006,
+          "fuse": 0.194,
+          "graph": 0.451,
+          "format": 0.07,
+          "total": 23.336
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Boulder 229",
+        "timings_ms": {
+          "embed": 13.876,
+          "fts": 3.336,
+          "vec": 1.191,
+          "entities": 0.257,
+          "load": 1.049,
+          "fuse": 0.192,
+          "graph": 0.344,
+          "format": 0.061,
+          "total": 20.315
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 230",
+        "timings_ms": {
+          "embed": 13.412,
+          "fts": 4.402,
+          "vec": 1.181,
+          "entities": 0.276,
+          "load": 1.276,
+          "fuse": 0.26,
+          "graph": 3.29,
+          "format": 0.114,
+          "total": 24.222
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Leo live 231",
+        "timings_ms": {
+          "embed": 13.039,
+          "fts": 5.559,
+          "vec": 1.169,
+          "entities": 0.221,
+          "load": 1.023,
+          "fuse": 0.2,
+          "graph": 0.446,
+          "format": 0.073,
+          "total": 21.741
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Boulder 232",
+        "timings_ms": {
+          "embed": 14.413,
+          "fts": 3.183,
+          "vec": 1.096,
+          "entities": 0.256,
+          "load": 1.007,
+          "fuse": 0.195,
+          "graph": 0.292,
+          "format": 0.055,
+          "total": 20.504
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Maria live 233",
+        "timings_ms": {
+          "embed": 13.14,
+          "fts": 4.915,
+          "vec": 1.059,
+          "entities": 0.221,
+          "load": 0.992,
+          "fuse": 0.186,
+          "graph": 0.479,
+          "format": 0.069,
+          "total": 21.071
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Maria live 234",
+        "timings_ms": {
+          "embed": 15.802,
+          "fts": 5.927,
+          "vec": 1.236,
+          "entities": 0.237,
+          "load": 1.005,
+          "fuse": 0.191,
+          "graph": 0.476,
+          "format": 0.071,
+          "total": 24.959
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Chen live 235",
+        "timings_ms": {
+          "embed": 14.558,
+          "fts": 6.972,
+          "vec": 1.216,
+          "entities": 0.237,
+          "load": 0.954,
+          "fuse": 0.177,
+          "graph": 0.382,
+          "format": 0.062,
+          "total": 24.567
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Noah recommended 236",
+        "timings_ms": {
+          "embed": 14.058,
+          "fts": 5.705,
+          "vec": 1.096,
+          "entities": 0.262,
+          "load": 1.024,
+          "fuse": 0.191,
+          "graph": 0.469,
+          "format": 0.075,
+          "total": 22.888
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Kyoto 237",
+        "timings_ms": {
+          "embed": 13.673,
+          "fts": 3.881,
+          "vec": 1.192,
+          "entities": 0.424,
+          "load": 1.034,
+          "fuse": 0.195,
+          "graph": 0.368,
+          "format": 0.069,
+          "total": 20.846
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides chess 238",
+        "timings_ms": {
+          "embed": 18.257,
+          "fts": 4.204,
+          "vec": 1.119,
+          "entities": 0.242,
+          "load": 1.935,
+          "fuse": 0.229,
+          "graph": 0.145,
+          "format": 0.079,
+          "total": 26.219
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Seattle 239",
+        "timings_ms": {
+          "embed": 23.252,
+          "fts": 4.57,
+          "vec": 2.237,
+          "entities": 0.272,
+          "load": 1.099,
+          "fuse": 0.207,
+          "graph": 0.369,
+          "format": 0.062,
+          "total": 32.078
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Boulder 240",
+        "timings_ms": {
+          "embed": 27.901,
+          "fts": 5.041,
+          "vec": 1.202,
+          "entities": 0.27,
+          "load": 1.739,
+          "fuse": 0.202,
+          "graph": 0.335,
+          "format": 0.066,
+          "total": 36.765
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like coffee 241",
+        "timings_ms": {
+          "embed": 26.898,
+          "fts": 8.385,
+          "vec": 3.115,
+          "entities": 0.289,
+          "load": 1.078,
+          "fuse": 0.21,
+          "graph": 0.123,
+          "format": 0.076,
+          "total": 40.181
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 242",
+        "timings_ms": {
+          "embed": 28.067,
+          "fts": 6.438,
+          "vec": 2.815,
+          "entities": 0.273,
+          "load": 0.99,
+          "fuse": 0.199,
+          "graph": 0.117,
+          "format": 1.812,
+          "total": 40.724
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Chen live 243",
+        "timings_ms": {
+          "embed": 23.908,
+          "fts": 5.25,
+          "vec": 1.033,
+          "entities": 0.23,
+          "load": 1.536,
+          "fuse": 0.522,
+          "graph": 0.452,
+          "format": 0.066,
+          "total": 33.006
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Oslo 244",
+        "timings_ms": {
+          "embed": 23.283,
+          "fts": 4.348,
+          "vec": 3.436,
+          "entities": 0.255,
+          "load": 1.107,
+          "fuse": 0.196,
+          "graph": 2.463,
+          "format": 0.072,
+          "total": 35.168
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Maria recommended 245",
+        "timings_ms": {
+          "embed": 13.9,
+          "fts": 8.512,
+          "vec": 1.679,
+          "entities": 0.267,
+          "load": 1.125,
+          "fuse": 0.204,
+          "graph": 1.202,
+          "format": 0.074,
+          "total": 26.973
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides photography 246",
+        "timings_ms": {
+          "embed": 17.785,
+          "fts": 4.263,
+          "vec": 1.262,
+          "entities": 0.26,
+          "load": 1.037,
+          "fuse": 0.185,
+          "graph": 0.114,
+          "format": 0.576,
+          "total": 25.495
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Noah like 247",
+        "timings_ms": {
+          "embed": 14.5,
+          "fts": 5.438,
+          "vec": 1.518,
+          "entities": 0.228,
+          "load": 1.028,
+          "fuse": 0.2,
+          "graph": 0.476,
+          "format": 0.072,
+          "total": 23.469
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Priya live 248",
+        "timings_ms": {
+          "embed": 16.265,
+          "fts": 5.338,
+          "vec": 1.287,
+          "entities": 0.267,
+          "load": 1.041,
+          "fuse": 0.189,
+          "graph": 0.492,
+          "format": 0.068,
+          "total": 24.956
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like podcasts 249",
+        "timings_ms": {
+          "embed": 13.195,
+          "fts": 5.399,
+          "vec": 1.265,
+          "entities": 0.255,
+          "load": 1.17,
+          "fuse": 0.183,
+          "graph": 0.117,
+          "format": 0.068,
+          "total": 21.659
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like podcasts 250",
+        "timings_ms": {
+          "embed": 13.483,
+          "fts": 5.631,
+          "vec": 1.204,
+          "entities": 0.291,
+          "load": 1.182,
+          "fuse": 0.187,
+          "graph": 0.155,
+          "format": 0.081,
+          "total": 22.221
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Boulder 251",
+        "timings_ms": {
+          "embed": 13.897,
+          "fts": 3.108,
+          "vec": 1.132,
+          "entities": 0.255,
+          "load": 1.005,
+          "fuse": 0.177,
+          "graph": 0.345,
+          "format": 0.059,
+          "total": 19.986
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like board games 252",
+        "timings_ms": {
+          "embed": 12.649,
+          "fts": 5.056,
+          "vec": 1.19,
+          "entities": 0.235,
+          "load": 0.957,
+          "fuse": 0.169,
+          "graph": 0.106,
+          "format": 0.064,
+          "total": 20.442
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like chess 253",
+        "timings_ms": {
+          "embed": 11.805,
+          "fts": 5.112,
+          "vec": 1.076,
+          "entities": 0.233,
+          "load": 0.995,
+          "fuse": 0.188,
+          "graph": 0.106,
+          "format": 0.066,
+          "total": 19.592
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides sourdough 254",
+        "timings_ms": {
+          "embed": 15.902,
+          "fts": 3.556,
+          "vec": 1.047,
+          "entities": 0.241,
+          "load": 1.075,
+          "fuse": 0.185,
+          "graph": 0.131,
+          "format": 0.067,
+          "total": 22.21
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Toronto 255",
+        "timings_ms": {
+          "embed": 13.114,
+          "fts": 3.405,
+          "vec": 1.036,
+          "entities": 0.247,
+          "load": 1.053,
+          "fuse": 0.206,
+          "graph": 0.351,
+          "format": 0.059,
+          "total": 19.479
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Chen recommended 256",
+        "timings_ms": {
+          "embed": 13.066,
+          "fts": 5.43,
+          "vec": 1.19,
+          "entities": 0.252,
+          "load": 0.987,
+          "fuse": 0.186,
+          "graph": 1.394,
+          "format": 0.114,
+          "total": 22.628
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 257",
+        "timings_ms": {
+          "embed": 14.825,
+          "fts": 5.306,
+          "vec": 1.468,
+          "entities": 0.295,
+          "load": 1.09,
+          "fuse": 0.196,
+          "graph": 3.829,
+          "format": 0.137,
+          "total": 27.158
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like gardening 258",
+        "timings_ms": {
+          "embed": 13.568,
+          "fts": 6.078,
+          "vec": 1.344,
+          "entities": 0.255,
+          "load": 1.066,
+          "fuse": 0.193,
+          "graph": 0.112,
+          "format": 0.071,
+          "total": 22.695
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 259",
+        "timings_ms": {
+          "embed": 15.939,
+          "fts": 3.874,
+          "vec": 1.425,
+          "entities": 0.255,
+          "load": 1.198,
+          "fuse": 0.276,
+          "graph": 0.374,
+          "format": 0.063,
+          "total": 23.412
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Grace recommended 260",
+        "timings_ms": {
+          "embed": 16.278,
+          "fts": 6.722,
+          "vec": 2.224,
+          "entities": 0.255,
+          "load": 1.056,
+          "fuse": 0.197,
+          "graph": 0.81,
+          "format": 0.099,
+          "total": 27.65
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Priya recommended 261",
+        "timings_ms": {
+          "embed": 27.504,
+          "fts": 6.5,
+          "vec": 1.178,
+          "entities": 0.265,
+          "load": 1.104,
+          "fuse": 0.192,
+          "graph": 0.439,
+          "format": 0.068,
+          "total": 37.259
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 262",
+        "timings_ms": {
+          "embed": 19.489,
+          "fts": 3.66,
+          "vec": 1.001,
+          "entities": 0.219,
+          "load": 1.003,
+          "fuse": 0.187,
+          "graph": 0.286,
+          "format": 0.055,
+          "total": 25.908
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Maria like 263",
+        "timings_ms": {
+          "embed": 17.051,
+          "fts": 6.117,
+          "vec": 1.316,
+          "entities": 0.279,
+          "load": 1.084,
+          "fuse": 0.226,
+          "graph": 0.503,
+          "format": 0.07,
+          "total": 26.655
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Noah live 264",
+        "timings_ms": {
+          "embed": 19.643,
+          "fts": 5.404,
+          "vec": 1.15,
+          "entities": 0.231,
+          "load": 0.952,
+          "fuse": 0.181,
+          "graph": 0.394,
+          "format": 0.059,
+          "total": 28.023
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Kyoto 265",
+        "timings_ms": {
+          "embed": 16.219,
+          "fts": 2.891,
+          "vec": 0.941,
+          "entities": 0.223,
+          "load": 0.893,
+          "fuse": 0.171,
+          "graph": 0.281,
+          "format": 0.053,
+          "total": 21.68
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Lisbon 266",
+        "timings_ms": {
+          "embed": 14.216,
+          "fts": 3.331,
+          "vec": 1.06,
+          "entities": 0.253,
+          "load": 1.106,
+          "fuse": 0.197,
+          "graph": 0.807,
+          "format": 0.106,
+          "total": 21.085
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Leo live 267",
+        "timings_ms": {
+          "embed": 13.863,
+          "fts": 6.517,
+          "vec": 1.09,
+          "entities": 0.232,
+          "load": 0.977,
+          "fuse": 0.191,
+          "graph": 0.489,
+          "format": 0.067,
+          "total": 23.437
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Seattle 268",
+        "timings_ms": {
+          "embed": 14.255,
+          "fts": 3.295,
+          "vec": 1.028,
+          "entities": 0.233,
+          "load": 1.019,
+          "fuse": 0.192,
+          "graph": 0.364,
+          "format": 0.062,
+          "total": 20.458
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Maria like 269",
+        "timings_ms": {
+          "embed": 12.419,
+          "fts": 7.262,
+          "vec": 3.588,
+          "entities": 0.239,
+          "load": 1.078,
+          "fuse": 0.205,
+          "graph": 0.471,
+          "format": 0.076,
+          "total": 25.348
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Aisha like 270",
+        "timings_ms": {
+          "embed": 70.871,
+          "fts": 16.682,
+          "vec": 1.245,
+          "entities": 0.298,
+          "load": 1.031,
+          "fuse": 0.189,
+          "graph": 0.432,
+          "format": 0.067,
+          "total": 90.826
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Jordan live 271",
+        "timings_ms": {
+          "embed": 28.512,
+          "fts": 5.751,
+          "vec": 1.02,
+          "entities": 0.232,
+          "load": 1.004,
+          "fuse": 0.197,
+          "graph": 0.44,
+          "format": 0.06,
+          "total": 37.224
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides kayaking 272",
+        "timings_ms": {
+          "embed": 15.145,
+          "fts": 3.298,
+          "vec": 1.016,
+          "entities": 0.219,
+          "load": 0.864,
+          "fuse": 0.169,
+          "graph": 0.087,
+          "format": 0.056,
+          "total": 20.862
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Chen like 273",
+        "timings_ms": {
+          "embed": 11.737,
+          "fts": 4.708,
+          "vec": 0.968,
+          "entities": 0.19,
+          "load": 0.898,
+          "fuse": 0.177,
+          "graph": 0.397,
+          "format": 0.058,
+          "total": 19.139
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Boulder 274",
+        "timings_ms": {
+          "embed": 12.762,
+          "fts": 2.754,
+          "vec": 0.958,
+          "entities": 0.221,
+          "load": 0.886,
+          "fuse": 0.172,
+          "graph": 0.324,
+          "format": 0.056,
+          "total": 18.141
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Leo live 275",
+        "timings_ms": {
+          "embed": 13.421,
+          "fts": 5.355,
+          "vec": 0.937,
+          "entities": 0.225,
+          "load": 0.975,
+          "fuse": 0.173,
+          "graph": 0.365,
+          "format": 0.054,
+          "total": 21.514
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Priya recommended 276",
+        "timings_ms": {
+          "embed": 12.809,
+          "fts": 4.783,
+          "vec": 0.946,
+          "entities": 0.214,
+          "load": 0.846,
+          "fuse": 0.168,
+          "graph": 0.39,
+          "format": 0.058,
+          "total": 20.221
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Priya recommended 277",
+        "timings_ms": {
+          "embed": 12.704,
+          "fts": 4.671,
+          "vec": 1.012,
+          "entities": 0.23,
+          "load": 0.909,
+          "fuse": 0.173,
+          "graph": 0.375,
+          "format": 0.057,
+          "total": 20.136
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Aisha like 278",
+        "timings_ms": {
+          "embed": 11.558,
+          "fts": 4.883,
+          "vec": 0.941,
+          "entities": 0.188,
+          "load": 0.898,
+          "fuse": 0.18,
+          "graph": 0.392,
+          "format": 0.057,
+          "total": 19.105
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 279",
+        "timings_ms": {
+          "embed": 11.749,
+          "fts": 3.98,
+          "vec": 0.92,
+          "entities": 0.213,
+          "load": 0.813,
+          "fuse": 0.188,
+          "graph": 0.093,
+          "format": 0.058,
+          "total": 18.02
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Priya like 280",
+        "timings_ms": {
+          "embed": 14.202,
+          "fts": 4.802,
+          "vec": 0.929,
+          "entities": 0.188,
+          "load": 1.259,
+          "fuse": 0.187,
+          "graph": 0.389,
+          "format": 0.061,
+          "total": 22.024
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides ramen 281",
+        "timings_ms": {
+          "embed": 14.807,
+          "fts": 3.445,
+          "vec": 1.026,
+          "entities": 0.226,
+          "load": 0.875,
+          "fuse": 0.177,
+          "graph": 0.1,
+          "format": 0.059,
+          "total": 20.722
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like chess 282",
+        "timings_ms": {
+          "embed": 11.286,
+          "fts": 4.69,
+          "vec": 0.965,
+          "entities": 0.21,
+          "load": 0.851,
+          "fuse": 0.168,
+          "graph": 0.167,
+          "format": 0.06,
+          "total": 18.403
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Aisha live 283",
+        "timings_ms": {
+          "embed": 12.879,
+          "fts": 4.561,
+          "vec": 0.979,
+          "entities": 0.197,
+          "load": 0.885,
+          "fuse": 0.171,
+          "graph": 3.276,
+          "format": 0.077,
+          "total": 23.033
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Priya recommended 284",
+        "timings_ms": {
+          "embed": 13.011,
+          "fts": 4.849,
+          "vec": 0.949,
+          "entities": 0.22,
+          "load": 0.911,
+          "fuse": 0.177,
+          "graph": 0.373,
+          "format": 0.058,
+          "total": 20.555
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Boulder 285",
+        "timings_ms": {
+          "embed": 13.606,
+          "fts": 3.084,
+          "vec": 1.143,
+          "entities": 0.259,
+          "load": 0.953,
+          "fuse": 0.249,
+          "graph": 0.372,
+          "format": 0.062,
+          "total": 19.735
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Chen live 286",
+        "timings_ms": {
+          "embed": 13.567,
+          "fts": 5.469,
+          "vec": 1.186,
+          "entities": 0.25,
+          "load": 0.928,
+          "fuse": 2.251,
+          "graph": 0.48,
+          "format": 0.067,
+          "total": 24.204
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Leo live 287",
+        "timings_ms": {
+          "embed": 12.009,
+          "fts": 4.838,
+          "vec": 1.129,
+          "entities": 0.216,
+          "load": 0.974,
+          "fuse": 0.198,
+          "graph": 0.416,
+          "format": 0.068,
+          "total": 19.857
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides gardening 288",
+        "timings_ms": {
+          "embed": 14.714,
+          "fts": 3.308,
+          "vec": 1.592,
+          "entities": 0.249,
+          "load": 0.984,
+          "fuse": 0.186,
+          "graph": 0.116,
+          "format": 0.17,
+          "total": 21.328
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like hiking 289",
+        "timings_ms": {
+          "embed": 12.013,
+          "fts": 5.016,
+          "vec": 1.238,
+          "entities": 0.247,
+          "load": 0.929,
+          "fuse": 0.186,
+          "graph": 0.111,
+          "format": 0.084,
+          "total": 19.831
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Sam live 290",
+        "timings_ms": {
+          "embed": 12.393,
+          "fts": 5.089,
+          "vec": 1.163,
+          "entities": 0.243,
+          "load": 0.971,
+          "fuse": 0.175,
+          "graph": 0.441,
+          "format": 0.07,
+          "total": 20.556
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Boulder 291",
+        "timings_ms": {
+          "embed": 17.402,
+          "fts": 2.963,
+          "vec": 0.991,
+          "entities": 0.219,
+          "load": 0.925,
+          "fuse": 0.174,
+          "graph": 0.307,
+          "format": 0.057,
+          "total": 23.046
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Priya live 292",
+        "timings_ms": {
+          "embed": 14.138,
+          "fts": 7.279,
+          "vec": 1.214,
+          "entities": 0.235,
+          "load": 1.067,
+          "fuse": 0.199,
+          "graph": 0.446,
+          "format": 0.069,
+          "total": 24.655
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Kyoto 293",
+        "timings_ms": {
+          "embed": 14.748,
+          "fts": 3.461,
+          "vec": 1.235,
+          "entities": 0.236,
+          "load": 0.956,
+          "fuse": 0.193,
+          "graph": 0.436,
+          "format": 0.074,
+          "total": 21.348
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Leo recommended 294",
+        "timings_ms": {
+          "embed": 18.122,
+          "fts": 6.887,
+          "vec": 2.068,
+          "entities": 0.22,
+          "load": 0.944,
+          "fuse": 0.177,
+          "graph": 0.621,
+          "format": 0.08,
+          "total": 29.127
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like chess 295",
+        "timings_ms": {
+          "embed": 13.73,
+          "fts": 5.778,
+          "vec": 1.16,
+          "entities": 0.23,
+          "load": 1.005,
+          "fuse": 0.194,
+          "graph": 0.108,
+          "format": 0.069,
+          "total": 22.283
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 296",
+        "timings_ms": {
+          "embed": 14.001,
+          "fts": 4.542,
+          "vec": 1.066,
+          "entities": 0.254,
+          "load": 1.014,
+          "fuse": 0.176,
+          "graph": 3.584,
+          "format": 0.101,
+          "total": 24.746
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides ramen 297",
+        "timings_ms": {
+          "embed": 16.161,
+          "fts": 3.824,
+          "vec": 1.038,
+          "entities": 0.234,
+          "load": 1.045,
+          "fuse": 0.227,
+          "graph": 0.125,
+          "format": 0.064,
+          "total": 22.724
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 298",
+        "timings_ms": {
+          "embed": 12.426,
+          "fts": 4.713,
+          "vec": 1.073,
+          "entities": 0.225,
+          "load": 0.934,
+          "fuse": 0.467,
+          "graph": 3.12,
+          "format": 0.098,
+          "total": 23.064
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like yoga 299",
+        "timings_ms": {
+          "embed": 12.097,
+          "fts": 5.227,
+          "vec": 1.117,
+          "entities": 0.25,
+          "load": 0.927,
+          "fuse": 0.192,
+          "graph": 0.114,
+          "format": 0.064,
+          "total": 19.995
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Alex like 300",
+        "timings_ms": {
+          "embed": 12.013,
+          "fts": 4.925,
+          "vec": 0.928,
+          "entities": 0.187,
+          "load": 0.863,
+          "fuse": 0.19,
+          "graph": 0.424,
+          "format": 0.063,
+          "total": 19.601
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 301",
+        "timings_ms": {
+          "embed": 11.911,
+          "fts": 4.037,
+          "vec": 0.956,
+          "entities": 0.215,
+          "load": 0.891,
+          "fuse": 0.167,
+          "graph": 3.245,
+          "format": 0.08,
+          "total": 21.509
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 302",
+        "timings_ms": {
+          "embed": 12.178,
+          "fts": 4.142,
+          "vec": 0.919,
+          "entities": 0.211,
+          "load": 0.845,
+          "fuse": 0.18,
+          "graph": 3.247,
+          "format": 0.078,
+          "total": 21.808
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Austin 303",
+        "timings_ms": {
+          "embed": 12.473,
+          "fts": 3.204,
+          "vec": 1.048,
+          "entities": 0.212,
+          "load": 0.934,
+          "fuse": 0.181,
+          "graph": 0.253,
+          "format": 0.052,
+          "total": 18.366
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Priya recommended 304",
+        "timings_ms": {
+          "embed": 13.667,
+          "fts": 4.784,
+          "vec": 0.959,
+          "entities": 0.215,
+          "load": 0.84,
+          "fuse": 0.189,
+          "graph": 0.372,
+          "format": 0.057,
+          "total": 21.091
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Leo live 305",
+        "timings_ms": {
+          "embed": 12.616,
+          "fts": 4.624,
+          "vec": 0.988,
+          "entities": 0.217,
+          "load": 0.977,
+          "fuse": 0.832,
+          "graph": 0.406,
+          "format": 0.057,
+          "total": 20.723
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Jordan live 306",
+        "timings_ms": {
+          "embed": 11.165,
+          "fts": 4.673,
+          "vec": 0.935,
+          "entities": 0.185,
+          "load": 0.863,
+          "fuse": 0.17,
+          "graph": 0.375,
+          "format": 0.057,
+          "total": 18.432
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Jordan live 307",
+        "timings_ms": {
+          "embed": 13.705,
+          "fts": 4.903,
+          "vec": 0.942,
+          "entities": 0.219,
+          "load": 0.866,
+          "fuse": 0.175,
+          "graph": 0.386,
+          "format": 0.055,
+          "total": 21.257
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like chess 308",
+        "timings_ms": {
+          "embed": 11.928,
+          "fts": 6.113,
+          "vec": 1.03,
+          "entities": 0.209,
+          "load": 0.84,
+          "fuse": 0.167,
+          "graph": 0.087,
+          "format": 0.057,
+          "total": 20.439
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides kayaking 309",
+        "timings_ms": {
+          "embed": 14.434,
+          "fts": 3.358,
+          "vec": 0.987,
+          "entities": 0.23,
+          "load": 0.868,
+          "fuse": 0.169,
+          "graph": 0.09,
+          "format": 0.058,
+          "total": 20.201
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 310",
+        "timings_ms": {
+          "embed": 11.763,
+          "fts": 4.01,
+          "vec": 0.947,
+          "entities": 0.218,
+          "load": 0.827,
+          "fuse": 0.186,
+          "graph": 2.809,
+          "format": 0.072,
+          "total": 20.839
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like the Broncos 311",
+        "timings_ms": {
+          "embed": 11.718,
+          "fts": 4.907,
+          "vec": 0.926,
+          "entities": 0.209,
+          "load": 0.883,
+          "fuse": 0.163,
+          "graph": 0.091,
+          "format": 0.057,
+          "total": 18.962
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Maria like 312",
+        "timings_ms": {
+          "embed": 11.178,
+          "fts": 5.475,
+          "vec": 2.471,
+          "entities": 0.385,
+          "load": 1.124,
+          "fuse": 0.202,
+          "graph": 1.939,
+          "format": 0.077,
+          "total": 22.86
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Noah live 313",
+        "timings_ms": {
+          "embed": 13.488,
+          "fts": 4.982,
+          "vec": 0.966,
+          "entities": 0.223,
+          "load": 0.872,
+          "fuse": 0.178,
+          "graph": 0.356,
+          "format": 0.054,
+          "total": 21.125
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Denver 314",
+        "timings_ms": {
+          "embed": 12.846,
+          "fts": 2.981,
+          "vec": 0.971,
+          "entities": 0.254,
+          "load": 2.393,
+          "fuse": 0.214,
+          "graph": 0.388,
+          "format": 0.065,
+          "total": 20.121
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Sam live 315",
+        "timings_ms": {
+          "embed": 17.714,
+          "fts": 5.71,
+          "vec": 1.03,
+          "entities": 0.216,
+          "load": 0.892,
+          "fuse": 0.171,
+          "graph": 0.366,
+          "format": 0.054,
+          "total": 26.159
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like cello 316",
+        "timings_ms": {
+          "embed": 11.511,
+          "fts": 5.312,
+          "vec": 1.031,
+          "entities": 0.228,
+          "load": 0.91,
+          "fuse": 0.186,
+          "graph": 0.106,
+          "format": 0.062,
+          "total": 19.353
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Alex live 317",
+        "timings_ms": {
+          "embed": 12.066,
+          "fts": 5.548,
+          "vec": 2.621,
+          "entities": 0.254,
+          "load": 0.983,
+          "fuse": 0.195,
+          "graph": 0.605,
+          "format": 0.08,
+          "total": 22.361
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Toronto 318",
+        "timings_ms": {
+          "embed": 14.481,
+          "fts": 3.067,
+          "vec": 0.948,
+          "entities": 0.225,
+          "load": 0.856,
+          "fuse": 0.208,
+          "graph": 0.317,
+          "format": 0.054,
+          "total": 20.164
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like sci-fi novels 319",
+        "timings_ms": {
+          "embed": 13.089,
+          "fts": 5.205,
+          "vec": 0.965,
+          "entities": 0.216,
+          "load": 0.86,
+          "fuse": 0.172,
+          "graph": 0.095,
+          "format": 0.062,
+          "total": 20.671
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 320",
+        "timings_ms": {
+          "embed": 12.108,
+          "fts": 4.179,
+          "vec": 0.989,
+          "entities": 0.214,
+          "load": 0.875,
+          "fuse": 0.176,
+          "graph": 3.434,
+          "format": 0.082,
+          "total": 22.065
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Denver 321",
+        "timings_ms": {
+          "embed": 12.636,
+          "fts": 3.133,
+          "vec": 0.927,
+          "entities": 0.219,
+          "load": 0.9,
+          "fuse": 0.17,
+          "graph": 0.371,
+          "format": 0.057,
+          "total": 18.421
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 322",
+        "timings_ms": {
+          "embed": 12.532,
+          "fts": 2.851,
+          "vec": 1.132,
+          "entities": 0.226,
+          "load": 0.894,
+          "fuse": 0.179,
+          "graph": 0.26,
+          "format": 0.052,
+          "total": 18.132
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 323",
+        "timings_ms": {
+          "embed": 11.636,
+          "fts": 4.357,
+          "vec": 0.952,
+          "entities": 0.219,
+          "load": 0.836,
+          "fuse": 0.167,
+          "graph": 2.851,
+          "format": 0.072,
+          "total": 21.096
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Lisbon 324",
+        "timings_ms": {
+          "embed": 12.84,
+          "fts": 2.975,
+          "vec": 1.039,
+          "entities": 0.219,
+          "load": 0.926,
+          "fuse": 0.179,
+          "graph": 0.303,
+          "format": 0.054,
+          "total": 18.542
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Austin 325",
+        "timings_ms": {
+          "embed": 12.809,
+          "fts": 2.945,
+          "vec": 0.913,
+          "entities": 0.226,
+          "load": 0.861,
+          "fuse": 0.174,
+          "graph": 0.278,
+          "format": 0.05,
+          "total": 18.263
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Priya live 326",
+        "timings_ms": {
+          "embed": 11.897,
+          "fts": 5.164,
+          "vec": 1.058,
+          "entities": 0.196,
+          "load": 0.901,
+          "fuse": 0.174,
+          "graph": 0.356,
+          "format": 0.056,
+          "total": 19.81
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides coffee 327",
+        "timings_ms": {
+          "embed": 13.197,
+          "fts": 3.212,
+          "vec": 0.941,
+          "entities": 0.213,
+          "load": 0.823,
+          "fuse": 0.171,
+          "graph": 0.097,
+          "format": 0.076,
+          "total": 18.737
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Alex live 328",
+        "timings_ms": {
+          "embed": 13.149,
+          "fts": 4.88,
+          "vec": 0.976,
+          "entities": 0.221,
+          "load": 2.878,
+          "fuse": 0.166,
+          "graph": 0.357,
+          "format": 0.053,
+          "total": 22.687
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 329",
+        "timings_ms": {
+          "embed": 11.622,
+          "fts": 4.035,
+          "vec": 1.345,
+          "entities": 0.225,
+          "load": 0.973,
+          "fuse": 0.2,
+          "graph": 3.352,
+          "format": 0.081,
+          "total": 21.842
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Austin 330",
+        "timings_ms": {
+          "embed": 15.221,
+          "fts": 3.949,
+          "vec": 1.154,
+          "entities": 0.254,
+          "load": 1.294,
+          "fuse": 0.221,
+          "graph": 0.441,
+          "format": 0.081,
+          "total": 22.622
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Aisha like 331",
+        "timings_ms": {
+          "embed": 13.403,
+          "fts": 5.127,
+          "vec": 1.068,
+          "entities": 0.213,
+          "load": 1.237,
+          "fuse": 0.255,
+          "graph": 0.635,
+          "format": 0.111,
+          "total": 22.06
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 332",
+        "timings_ms": {
+          "embed": 14.37,
+          "fts": 5.814,
+          "vec": 1.073,
+          "entities": 0.225,
+          "load": 0.971,
+          "fuse": 0.179,
+          "graph": 3.045,
+          "format": 0.076,
+          "total": 25.761
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Maria like 333",
+        "timings_ms": {
+          "embed": 14.234,
+          "fts": 6.13,
+          "vec": 1.166,
+          "entities": 0.221,
+          "load": 1.391,
+          "fuse": 0.207,
+          "graph": 0.473,
+          "format": 0.076,
+          "total": 23.909
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Seattle 334",
+        "timings_ms": {
+          "embed": 14.213,
+          "fts": 3.496,
+          "vec": 1.073,
+          "entities": 0.32,
+          "load": 1.15,
+          "fuse": 0.2,
+          "graph": 0.35,
+          "format": 0.058,
+          "total": 20.867
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Denver 335",
+        "timings_ms": {
+          "embed": 13.204,
+          "fts": 4.92,
+          "vec": 1.162,
+          "entities": 0.265,
+          "load": 1.045,
+          "fuse": 0.208,
+          "graph": 0.413,
+          "format": 0.066,
+          "total": 21.292
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Alex like 336",
+        "timings_ms": {
+          "embed": 12.487,
+          "fts": 5.157,
+          "vec": 1.205,
+          "entities": 0.262,
+          "load": 1.002,
+          "fuse": 0.189,
+          "graph": 0.559,
+          "format": 0.069,
+          "total": 20.939
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like cello 337",
+        "timings_ms": {
+          "embed": 12.374,
+          "fts": 4.887,
+          "vec": 1.039,
+          "entities": 0.264,
+          "load": 0.967,
+          "fuse": 0.17,
+          "graph": 0.09,
+          "format": 0.068,
+          "total": 19.867
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Chen recommended 338",
+        "timings_ms": {
+          "embed": 14.074,
+          "fts": 4.802,
+          "vec": 0.963,
+          "entities": 0.219,
+          "load": 0.887,
+          "fuse": 0.163,
+          "graph": 0.367,
+          "format": 0.055,
+          "total": 21.538
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Alex like 339",
+        "timings_ms": {
+          "embed": 11.85,
+          "fts": 4.78,
+          "vec": 0.941,
+          "entities": 0.191,
+          "load": 0.872,
+          "fuse": 0.169,
+          "graph": 0.379,
+          "format": 0.057,
+          "total": 19.247
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Alex like 340",
+        "timings_ms": {
+          "embed": 12.116,
+          "fts": 5.056,
+          "vec": 0.989,
+          "entities": 0.191,
+          "load": 0.879,
+          "fuse": 0.168,
+          "graph": 0.37,
+          "format": 0.056,
+          "total": 19.833
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Aisha like 341",
+        "timings_ms": {
+          "embed": 11.735,
+          "fts": 4.672,
+          "vec": 0.957,
+          "entities": 0.194,
+          "load": 0.973,
+          "fuse": 0.181,
+          "graph": 0.379,
+          "format": 0.058,
+          "total": 19.156
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Leo live 342",
+        "timings_ms": {
+          "embed": 13.835,
+          "fts": 5.019,
+          "vec": 0.967,
+          "entities": 0.214,
+          "load": 0.906,
+          "fuse": 0.165,
+          "graph": 0.373,
+          "format": 0.053,
+          "total": 21.54
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Lisbon 343",
+        "timings_ms": {
+          "embed": 12.67,
+          "fts": 3.224,
+          "vec": 1.016,
+          "entities": 0.222,
+          "load": 1.05,
+          "fuse": 0.19,
+          "graph": 0.337,
+          "format": 0.075,
+          "total": 18.792
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 344",
+        "timings_ms": {
+          "embed": 13.664,
+          "fts": 3.028,
+          "vec": 1.179,
+          "entities": 0.252,
+          "load": 0.99,
+          "fuse": 0.186,
+          "graph": 0.278,
+          "format": 0.053,
+          "total": 19.639
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Toronto 345",
+        "timings_ms": {
+          "embed": 13.775,
+          "fts": 3.248,
+          "vec": 1.232,
+          "entities": 0.255,
+          "load": 0.956,
+          "fuse": 0.179,
+          "graph": 0.277,
+          "format": 0.052,
+          "total": 19.98
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides hiking 346",
+        "timings_ms": {
+          "embed": 15.827,
+          "fts": 3.707,
+          "vec": 1.249,
+          "entities": 0.244,
+          "load": 0.956,
+          "fuse": 0.2,
+          "graph": 0.126,
+          "format": 0.084,
+          "total": 22.402
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like podcasts 347",
+        "timings_ms": {
+          "embed": 13.493,
+          "fts": 5.214,
+          "vec": 1.178,
+          "entities": 0.233,
+          "load": 0.971,
+          "fuse": 0.184,
+          "graph": 0.107,
+          "format": 0.066,
+          "total": 21.455
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Oslo 348",
+        "timings_ms": {
+          "embed": 14.102,
+          "fts": 3.082,
+          "vec": 1.148,
+          "entities": 0.248,
+          "load": 1.036,
+          "fuse": 0.182,
+          "graph": 0.375,
+          "format": 0.061,
+          "total": 20.243
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 349",
+        "timings_ms": {
+          "embed": 14.461,
+          "fts": 3.21,
+          "vec": 1.166,
+          "entities": 0.241,
+          "load": 0.99,
+          "fuse": 0.239,
+          "graph": 0.304,
+          "format": 0.054,
+          "total": 20.675
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 350",
+        "timings_ms": {
+          "embed": 12.898,
+          "fts": 4.311,
+          "vec": 1.148,
+          "entities": 0.262,
+          "load": 0.93,
+          "fuse": 0.175,
+          "graph": 3.134,
+          "format": 0.088,
+          "total": 22.955
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Noah recommended 351",
+        "timings_ms": {
+          "embed": 12.006,
+          "fts": 6.681,
+          "vec": 1.057,
+          "entities": 0.223,
+          "load": 0.884,
+          "fuse": 0.173,
+          "graph": 0.39,
+          "format": 0.06,
+          "total": 21.481
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Alex recommended 352",
+        "timings_ms": {
+          "embed": 12.265,
+          "fts": 7.938,
+          "vec": 1.369,
+          "entities": 0.27,
+          "load": 0.994,
+          "fuse": 0.179,
+          "graph": 0.47,
+          "format": 0.072,
+          "total": 23.566
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Alex like 353",
+        "timings_ms": {
+          "embed": 22.7,
+          "fts": 5.011,
+          "vec": 1.017,
+          "entities": 0.191,
+          "load": 0.884,
+          "fuse": 0.167,
+          "graph": 0.386,
+          "format": 0.06,
+          "total": 30.424
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like coffee 354",
+        "timings_ms": {
+          "embed": 15.922,
+          "fts": 5.502,
+          "vec": 1.123,
+          "entities": 0.25,
+          "load": 1.015,
+          "fuse": 0.194,
+          "graph": 0.109,
+          "format": 0.07,
+          "total": 24.193
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like cello 355",
+        "timings_ms": {
+          "embed": 13.864,
+          "fts": 6.227,
+          "vec": 1.107,
+          "entities": 0.221,
+          "load": 1.12,
+          "fuse": 0.229,
+          "graph": 0.118,
+          "format": 0.068,
+          "total": 22.962
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like photography 356",
+        "timings_ms": {
+          "embed": 12.208,
+          "fts": 5.527,
+          "vec": 1.097,
+          "entities": 0.238,
+          "load": 0.992,
+          "fuse": 0.188,
+          "graph": 0.11,
+          "format": 0.071,
+          "total": 20.439
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 357",
+        "timings_ms": {
+          "embed": 13.242,
+          "fts": 4.294,
+          "vec": 1.059,
+          "entities": 0.212,
+          "load": 0.902,
+          "fuse": 0.17,
+          "graph": 3.792,
+          "format": 0.086,
+          "total": 23.766
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Toronto 358",
+        "timings_ms": {
+          "embed": 17.474,
+          "fts": 4.24,
+          "vec": 1.551,
+          "entities": 0.262,
+          "load": 1.017,
+          "fuse": 0.195,
+          "graph": 0.284,
+          "format": 0.054,
+          "total": 25.085
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Noah live 359",
+        "timings_ms": {
+          "embed": 13.267,
+          "fts": 5.121,
+          "vec": 1.154,
+          "entities": 0.229,
+          "load": 0.953,
+          "fuse": 0.189,
+          "graph": 1.44,
+          "format": 0.077,
+          "total": 22.438
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 360",
+        "timings_ms": {
+          "embed": 12.968,
+          "fts": 4.481,
+          "vec": 1.042,
+          "entities": 0.26,
+          "load": 0.923,
+          "fuse": 0.18,
+          "graph": 3.114,
+          "format": 0.083,
+          "total": 23.059
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Jordan live 361",
+        "timings_ms": {
+          "embed": 14.103,
+          "fts": 5.33,
+          "vec": 1.272,
+          "entities": 0.234,
+          "load": 0.927,
+          "fuse": 0.178,
+          "graph": 0.487,
+          "format": 0.058,
+          "total": 22.594
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Jordan live 362",
+        "timings_ms": {
+          "embed": 11.979,
+          "fts": 5.113,
+          "vec": 1.069,
+          "entities": 0.21,
+          "load": 0.889,
+          "fuse": 0.172,
+          "graph": 0.43,
+          "format": 0.076,
+          "total": 19.947
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Noah live 363",
+        "timings_ms": {
+          "embed": 12.006,
+          "fts": 4.592,
+          "vec": 1.013,
+          "entities": 0.208,
+          "load": 0.825,
+          "fuse": 0.167,
+          "graph": 0.387,
+          "format": 0.056,
+          "total": 19.262
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Sam live 364",
+        "timings_ms": {
+          "embed": 11.917,
+          "fts": 4.749,
+          "vec": 0.974,
+          "entities": 0.193,
+          "load": 0.891,
+          "fuse": 0.169,
+          "graph": 0.372,
+          "format": 0.054,
+          "total": 19.327
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Grace live 365",
+        "timings_ms": {
+          "embed": 12.884,
+          "fts": 5.129,
+          "vec": 0.97,
+          "entities": 0.222,
+          "load": 0.852,
+          "fuse": 0.185,
+          "graph": 4.683,
+          "format": 0.077,
+          "total": 25.01
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Lisbon 366",
+        "timings_ms": {
+          "embed": 13.791,
+          "fts": 3.099,
+          "vec": 0.956,
+          "entities": 0.217,
+          "load": 0.863,
+          "fuse": 0.178,
+          "graph": 0.298,
+          "format": 0.053,
+          "total": 19.472
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Jordan recommended 367",
+        "timings_ms": {
+          "embed": 12.643,
+          "fts": 4.682,
+          "vec": 0.982,
+          "entities": 0.219,
+          "load": 0.851,
+          "fuse": 0.362,
+          "graph": 0.411,
+          "format": 0.06,
+          "total": 20.218
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like chess 368",
+        "timings_ms": {
+          "embed": 11.574,
+          "fts": 4.876,
+          "vec": 0.922,
+          "entities": 0.204,
+          "load": 0.829,
+          "fuse": 0.177,
+          "graph": 0.088,
+          "format": 0.057,
+          "total": 18.734
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Maria live 369",
+        "timings_ms": {
+          "embed": 11.521,
+          "fts": 4.583,
+          "vec": 0.951,
+          "entities": 0.213,
+          "load": 0.853,
+          "fuse": 0.171,
+          "graph": 0.37,
+          "format": 0.053,
+          "total": 18.723
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like sourdough 370",
+        "timings_ms": {
+          "embed": 12.694,
+          "fts": 4.656,
+          "vec": 0.926,
+          "entities": 0.208,
+          "load": 0.846,
+          "fuse": 0.167,
+          "graph": 0.089,
+          "format": 0.058,
+          "total": 19.649
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like hiking 371",
+        "timings_ms": {
+          "embed": 11.95,
+          "fts": 4.758,
+          "vec": 0.975,
+          "entities": 0.209,
+          "load": 0.861,
+          "fuse": 0.169,
+          "graph": 0.092,
+          "format": 0.058,
+          "total": 19.08
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Chen live 372",
+        "timings_ms": {
+          "embed": 13.304,
+          "fts": 4.798,
+          "vec": 0.942,
+          "entities": 0.214,
+          "load": 0.833,
+          "fuse": 0.172,
+          "graph": 0.354,
+          "format": 0.054,
+          "total": 20.678
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Sam recommended 373",
+        "timings_ms": {
+          "embed": 12.736,
+          "fts": 4.98,
+          "vec": 1.032,
+          "entities": 0.23,
+          "load": 0.868,
+          "fuse": 0.175,
+          "graph": 0.439,
+          "format": 0.063,
+          "total": 20.529
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Denver 374",
+        "timings_ms": {
+          "embed": 13.926,
+          "fts": 2.96,
+          "vec": 0.942,
+          "entities": 0.21,
+          "load": 0.822,
+          "fuse": 0.195,
+          "graph": 0.295,
+          "format": 0.052,
+          "total": 19.409
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Chen like 375",
+        "timings_ms": {
+          "embed": 12.626,
+          "fts": 4.807,
+          "vec": 0.926,
+          "entities": 0.186,
+          "load": 0.958,
+          "fuse": 0.172,
+          "graph": 0.388,
+          "format": 0.057,
+          "total": 20.127
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides the Broncos 376",
+        "timings_ms": {
+          "embed": 14.909,
+          "fts": 3.52,
+          "vec": 0.948,
+          "entities": 0.218,
+          "load": 0.844,
+          "fuse": 0.181,
+          "graph": 0.096,
+          "format": 0.058,
+          "total": 20.782
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Jordan live 377",
+        "timings_ms": {
+          "embed": 11.563,
+          "fts": 4.523,
+          "vec": 0.934,
+          "entities": 0.199,
+          "load": 0.863,
+          "fuse": 0.169,
+          "graph": 0.372,
+          "format": 0.055,
+          "total": 18.685
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides coffee 378",
+        "timings_ms": {
+          "embed": 15.38,
+          "fts": 3.726,
+          "vec": 0.941,
+          "entities": 0.206,
+          "load": 0.864,
+          "fuse": 0.174,
+          "graph": 0.09,
+          "format": 0.058,
+          "total": 21.446
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides podcasts 379",
+        "timings_ms": {
+          "embed": 14.562,
+          "fts": 3.18,
+          "vec": 0.958,
+          "entities": 0.216,
+          "load": 0.878,
+          "fuse": 0.17,
+          "graph": 0.089,
+          "format": 0.056,
+          "total": 20.116
+        },
+        "facts": 5
+      },
+      {
+        "query": "what does Noah like 380",
+        "timings_ms": {
+          "embed": 11.111,
+          "fts": 5.037,
+          "vec": 0.974,
+          "entities": 0.187,
+          "load": 0.904,
+          "fuse": 0.164,
+          "graph": 0.432,
+          "format": 0.063,
+          "total": 18.88
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like ramen 381",
+        "timings_ms": {
+          "embed": 12.013,
+          "fts": 4.685,
+          "vec": 0.939,
+          "entities": 0.213,
+          "load": 0.84,
+          "fuse": 0.19,
+          "graph": 0.092,
+          "format": 0.057,
+          "total": 19.036
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like photography 382",
+        "timings_ms": {
+          "embed": 11.893,
+          "fts": 4.665,
+          "vec": 0.95,
+          "entities": 0.22,
+          "load": 0.895,
+          "fuse": 0.2,
+          "graph": 0.157,
+          "format": 0.082,
+          "total": 19.068
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Austin 383",
+        "timings_ms": {
+          "embed": 13.118,
+          "fts": 3.418,
+          "vec": 1.004,
+          "entities": 0.23,
+          "load": 0.913,
+          "fuse": 0.17,
+          "graph": 0.248,
+          "format": 0.051,
+          "total": 19.159
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Alex live 384",
+        "timings_ms": {
+          "embed": 11.605,
+          "fts": 4.505,
+          "vec": 1.044,
+          "entities": 0.192,
+          "load": 0.881,
+          "fuse": 0.189,
+          "graph": 0.364,
+          "format": 0.056,
+          "total": 18.843
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like coffee 385",
+        "timings_ms": {
+          "embed": 11.764,
+          "fts": 5.613,
+          "vec": 1.054,
+          "entities": 0.215,
+          "load": 0.929,
+          "fuse": 0.173,
+          "graph": 0.097,
+          "format": 0.066,
+          "total": 19.916
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Lisbon 386",
+        "timings_ms": {
+          "embed": 13.329,
+          "fts": 2.888,
+          "vec": 0.909,
+          "entities": 0.224,
+          "load": 1.024,
+          "fuse": 0.176,
+          "graph": 0.299,
+          "format": 0.054,
+          "total": 18.911
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Leo live 387",
+        "timings_ms": {
+          "embed": 11.843,
+          "fts": 4.607,
+          "vec": 0.992,
+          "entities": 0.189,
+          "load": 0.873,
+          "fuse": 0.183,
+          "graph": 0.357,
+          "format": 0.054,
+          "total": 19.106
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Aisha live 388",
+        "timings_ms": {
+          "embed": 14.505,
+          "fts": 4.77,
+          "vec": 1.038,
+          "entities": 0.214,
+          "load": 0.898,
+          "fuse": 0.175,
+          "graph": 0.361,
+          "format": 0.055,
+          "total": 22.023
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Chen recommended 389",
+        "timings_ms": {
+          "embed": 12.937,
+          "fts": 4.766,
+          "vec": 1.022,
+          "entities": 0.216,
+          "load": 0.848,
+          "fuse": 0.167,
+          "graph": 0.365,
+          "format": 0.056,
+          "total": 20.383
+        },
+        "facts": 5
+      },
+      {
+        "query": "remind me what Chen recommended 390",
+        "timings_ms": {
+          "embed": 11.929,
+          "fts": 4.949,
+          "vec": 1.066,
+          "entities": 0.215,
+          "load": 0.859,
+          "fuse": 0.183,
+          "graph": 0.378,
+          "format": 0.056,
+          "total": 19.641
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Grace live 391",
+        "timings_ms": {
+          "embed": 13.731,
+          "fts": 4.726,
+          "vec": 1.014,
+          "entities": 0.217,
+          "load": 0.94,
+          "fuse": 0.177,
+          "graph": 2.609,
+          "format": 0.07,
+          "total": 23.492
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Austin 392",
+        "timings_ms": {
+          "embed": 13.154,
+          "fts": 2.842,
+          "vec": 1.016,
+          "entities": 0.226,
+          "load": 0.896,
+          "fuse": 0.181,
+          "graph": 0.281,
+          "format": 0.05,
+          "total": 18.653
+        },
+        "facts": 5
+      },
+      {
+        "query": "who do I know in Lisbon 393",
+        "timings_ms": {
+          "embed": 13.539,
+          "fts": 2.944,
+          "vec": 0.954,
+          "entities": 0.222,
+          "load": 0.878,
+          "fuse": 0.186,
+          "graph": 0.296,
+          "format": 0.053,
+          "total": 19.078
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does Leo live 394",
+        "timings_ms": {
+          "embed": 12.11,
+          "fts": 4.623,
+          "vec": 0.972,
+          "entities": 0.193,
+          "load": 0.879,
+          "fuse": 0.167,
+          "graph": 0.385,
+          "format": 0.056,
+          "total": 19.393
+        },
+        "facts": 5
+      },
+      {
+        "query": "what are my hobbies besides cello 395",
+        "timings_ms": {
+          "embed": 13.463,
+          "fts": 3.431,
+          "vec": 0.94,
+          "entities": 0.218,
+          "load": 0.892,
+          "fuse": 0.167,
+          "graph": 0.094,
+          "format": 0.057,
+          "total": 19.27
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Kyoto 396",
+        "timings_ms": {
+          "embed": 15.621,
+          "fts": 3.33,
+          "vec": 1.092,
+          "entities": 0.228,
+          "load": 0.979,
+          "fuse": 0.182,
+          "graph": 0.334,
+          "format": 0.065,
+          "total": 21.839
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Lisbon 397",
+        "timings_ms": {
+          "embed": 14.276,
+          "fts": 3.389,
+          "vec": 1.131,
+          "entities": 0.222,
+          "load": 0.947,
+          "fuse": 0.187,
+          "graph": 0.431,
+          "format": 0.071,
+          "total": 20.661
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Oslo 398",
+        "timings_ms": {
+          "embed": 14.529,
+          "fts": 3.164,
+          "vec": 2.012,
+          "entities": 0.25,
+          "load": 1.057,
+          "fuse": 0.186,
+          "graph": 0.353,
+          "format": 0.061,
+          "total": 21.621
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Oslo 399",
+        "timings_ms": {
+          "embed": 14.498,
+          "fts": 3.316,
+          "vec": 1.054,
+          "entities": 0.261,
+          "load": 1.048,
+          "fuse": 0.182,
+          "graph": 0.568,
+          "format": 0.087,
+          "total": 21.023
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Alex live 400",
+        "timings_ms": {
+          "embed": 15.901,
+          "fts": 5.752,
+          "vec": 1.048,
+          "entities": 0.237,
+          "load": 1.03,
+          "fuse": 0.18,
+          "graph": 0.454,
+          "format": 0.067,
+          "total": 24.675
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Kyoto 401",
+        "timings_ms": {
+          "embed": 13.989,
+          "fts": 3.177,
+          "vec": 1.104,
+          "entities": 0.244,
+          "load": 1.044,
+          "fuse": 0.196,
+          "graph": 0.33,
+          "format": 0.057,
+          "total": 20.149
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Lisbon 402",
+        "timings_ms": {
+          "embed": 13.475,
+          "fts": 3.203,
+          "vec": 1.017,
+          "entities": 0.235,
+          "load": 0.959,
+          "fuse": 0.276,
+          "graph": 0.391,
+          "format": 0.064,
+          "total": 19.627
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Seattle 403",
+        "timings_ms": {
+          "embed": 13.596,
+          "fts": 3.384,
+          "vec": 1.103,
+          "entities": 0.264,
+          "load": 0.968,
+          "fuse": 0.219,
+          "graph": 0.329,
+          "format": 0.057,
+          "total": 19.928
+        },
+        "facts": 5
+      },
+      {
+        "query": "what should I do in Seattle 404",
+        "timings_ms": {
+          "embed": 14.192,
+          "fts": 3.495,
+          "vec": 1.122,
+          "entities": 0.258,
+          "load": 1.013,
+          "fuse": 0.184,
+          "graph": 0.339,
+          "format": 0.062,
+          "total": 20.674
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Aisha live 405",
+        "timings_ms": {
+          "embed": 15.815,
+          "fts": 5.857,
+          "vec": 1.21,
+          "entities": 0.252,
+          "load": 0.957,
+          "fuse": 0.182,
+          "graph": 3.44,
+          "format": 0.096,
+          "total": 27.818
+        },
+        "facts": 5
+      },
+      {
+        "query": "what is my sibling into 406",
+        "timings_ms": {
+          "embed": 12.497,
+          "fts": 4.306,
+          "vec": 1.221,
+          "entities": 0.248,
+          "load": 0.967,
+          "fuse": 0.179,
+          "graph": 3.183,
+          "format": 0.102,
+          "total": 22.711
+        },
+        "facts": 5
+      },
+      {
+        "query": "where does my friend Grace live 407",
+        "timings_ms": {
+          "embed": 15.057,
+          "fts": 5.884,
+          "vec": 1.207,
+          "entities": 0.315,
+          "load": 1.097,
+          "fuse": 0.202,
+          "graph": 3.773,
+          "format": 0.101,
+          "total": 27.644
+        },
+        "facts": 5
+      },
+      {
+        "query": "do I like ramen 408",
+        "timings_ms": {
+          "embed": 13.448,
+          "fts": 5.992,
+          "vec": 1.239,
+          "entities": 0.234,
+          "load": 0.985,
+          "fuse": 0.199,
+          "graph": 0.113,
+          "format": 0.068,
+          "total": 22.286
+        },
+        "facts": 5
+      },
+      {
+        "query": "when did I go to Austin 409",
+        "timings_ms": {
+          "embed": 13.961,
+          "fts": 3.204,
+          "vec": 1.11,
+          "entities": 0.243,
+          "load": 0.91,
+          "fuse": 0.184,
+          "graph": 0.266,
+          "format": 0.053,
+          "total": 19.938
+        },
+        "facts": 5
+      }
+    ]
+  }
+}

@@ -99,3 +99,17 @@ def test_repo_readme_citations_hold() -> None:
     """The real README: every cited result file is committed and every cited number matches."""
     errors = cr.check((ROOT / "README.md").read_text(encoding="utf-8"), ROOT / "bench" / "results")
     assert errors == [], "\n".join(errors)
+
+
+def test_results_index_lists_every_file() -> None:
+    """bench/results/README.md is generated from the files; regenerate it after adding one."""
+    spec = importlib.util.spec_from_file_location(
+        "index_results", ROOT / "bench" / "index_results.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.main(["--check"]) == 0, "run: python bench/index_results.py"
+    index = (ROOT / "bench" / "results" / "README.md").read_text(encoding="utf-8")
+    for path in (ROOT / "bench" / "results").glob("*.json"):
+        assert f"[{path.name}]({path.name})" in index
