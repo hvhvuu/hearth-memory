@@ -1,0 +1,3497 @@
+{
+  "schema_version": 2,
+  "run_id": "3e015b9f0b954f1585df7a86c8216766",
+  "kind": "recall-compare",
+  "timestamp": "2026-12-15T04:17:56Z",
+  "command": "python bench/recall_compare.py --code d4a9ddd --code HEAD --data d4a9ddd:tests/data/recall_eval.jsonl --data HEAD:tests/data/recall_eval.jsonl --out bench/results/recall-compare-windows-20261214-201737.json",
+  "git_sha": "136660eaed68a5dfd6ece5b4e5a4044d04bc822b",
+  "git_dirty": false,
+  "allow_dirty": false,
+  "env": {
+    "hearth": "0.3.0",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16,
+    "python": "3.12.4",
+    "sqlite": "3.45.3"
+  },
+  "code": [
+    {
+      "ref": "d4a9ddd",
+      "commit": "d4a9ddd2ce4a9cded0a836981e862ccf3460d064",
+      "hearth": "0.2.2"
+    },
+    {
+      "ref": "HEAD",
+      "commit": "136660eaed68a5dfd6ece5b4e5a4044d04bc822b",
+      "hearth": "0.3.0"
+    }
+  ],
+  "datasets": [
+    {
+      "spec": "d4a9ddd:tests/data/recall_eval.jsonl",
+      "ref": "d4a9ddd",
+      "commit": "d4a9ddd2ce4a9cded0a836981e862ccf3460d064",
+      "path": "tests/data/recall_eval.jsonl",
+      "sha256": "48f0a997cb880257f0f9346d440f96ad0b1682ce5ac2cf15ed5bfcd6d3834de5",
+      "lines": 71,
+      "facts": 30,
+      "queries": 41,
+      "answerable": 31
+    },
+    {
+      "spec": "HEAD:tests/data/recall_eval.jsonl",
+      "ref": "HEAD",
+      "commit": "136660eaed68a5dfd6ece5b4e5a4044d04bc822b",
+      "path": "tests/data/recall_eval.jsonl",
+      "sha256": "9b8012c44174ca66ffddcd2b2a078821b5136ed96e4de9ca93b86fc7438d5592",
+      "lines": 78,
+      "facts": 33,
+      "queries": 45,
+      "answerable": 35
+    }
+  ],
+  "model": "BAAI/bge-small-en-v1.5 (each version's default)",
+  "cells": [
+    {
+      "code": "d4a9ddd",
+      "commit": "d4a9ddd2ce4a9cded0a836981e862ccf3460d064",
+      "hearth": "0.2.2",
+      "data": "d4a9ddd:tests/data/recall_eval.jsonl",
+      "metrics": {
+        "hit@1": 0.7742,
+        "hit@5": 0.9032,
+        "miss_rate": 0.0645,
+        "false_inject_rate": 0.1,
+        "avg_injected": 2.78,
+        "answerable": 31,
+        "should_be_empty": 10
+      },
+      "details": [
+        {
+          "query": "Hey Jarvis, what's my dog's name?",
+          "expected": [
+            "dog_name"
+          ],
+          "got": [
+            "dog_name",
+            "dog_breed",
+            "dog_vet",
+            "partner"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what is my puppy called",
+          "expected": [
+            "dog_name"
+          ],
+          "got": [
+            "dog_name",
+            "dog_breed",
+            "dog_vet"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what kind of dog is Biscuit",
+          "expected": [
+            "dog_breed"
+          ],
+          "got": [
+            "dog_breed",
+            "dog_name",
+            "dog_vet",
+            "veg"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "who is the vet for my dog",
+          "expected": [
+            "dog_vet"
+          ],
+          "got": [
+            "dog_vet",
+            "dog_name",
+            "dog_breed",
+            "team",
+            "partner"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what do I do for a living",
+          "expected": [
+            "job"
+          ],
+          "got": [
+            "shift",
+            "job",
+            "short_answers",
+            "sam_job",
+            "home"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "where do I work",
+          "expected": [
+            "job"
+          ],
+          "got": [
+            "shift",
+            "brother",
+            "mom",
+            "job",
+            "home"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "am I working this weekend",
+          "expected": [
+            "shift"
+          ],
+          "got": [
+            "shift",
+            "sleep",
+            "short_answers",
+            "hiking",
+            "wifi_rule"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what city do I live in",
+          "expected": [
+            "home"
+          ],
+          "got": [
+            "brother",
+            "mom",
+            "home",
+            "plants"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "where does my brother live",
+          "expected": [
+            "brother"
+          ],
+          "got": [
+            "brother",
+            "home",
+            "mom",
+            "team",
+            "sam_bday"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what does Sam do for work",
+          "expected": [
+            "sam_job"
+          ],
+          "got": [
+            "sam_job",
+            "brother",
+            "sam_bday",
+            "shift",
+            "job"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "when is Sam's birthday",
+          "expected": [
+            "sam_bday"
+          ],
+          "got": [
+            "sam_bday",
+            "sam_job",
+            "brother",
+            "anniv",
+            "partner"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "where is my mother these days",
+          "expected": [
+            "mom"
+          ],
+          "got": [
+            "mom",
+            "brother",
+            "book",
+            "home"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "can I eat shrimp",
+          "expected": [
+            "allergy"
+          ],
+          "got": [
+            "veg",
+            "allergy"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "find me a good restaurant for dinner tonight",
+          "expected": [
+            "allergy",
+            "veg"
+          ],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "do I eat meat",
+          "expected": [
+            "veg"
+          ],
+          "got": [
+            "veg",
+            "short_answers",
+            "allergy"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what's my usual coffee order",
+          "expected": [
+            "coffee"
+          ],
+          "got": [
+            "short_answers",
+            "sleep"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "how should you talk to me",
+          "expected": [
+            "short_answers"
+          ],
+          "got": [
+            "short_answers",
+            "spanish",
+            "partner",
+            "units",
+            "home"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "how hot is it going to be today",
+          "expected": [
+            "units"
+          ],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "play some music I like",
+          "expected": [
+            "music"
+          ],
+          "got": [
+            "music",
+            "instrument",
+            "short_answers",
+            "hiking"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what instrument am I practicing",
+          "expected": [
+            "instrument"
+          ],
+          "got": [
+            "instrument",
+            "spanish",
+            "music",
+            "short_answers",
+            "units"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "did my football team win",
+          "expected": [
+            "team"
+          ],
+          "got": [
+            "team",
+            "short_answers"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what car do I have",
+          "expected": [
+            "car"
+          ],
+          "got": [
+            "car",
+            "short_answers"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "when am I going to Portugal",
+          "expected": [
+            "trip"
+          ],
+          "got": [
+            "trip"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what's my partner's name",
+          "expected": [
+            "partner"
+          ],
+          "got": [
+            "partner",
+            "brother",
+            "anniv",
+            "sam_bday",
+            "short_answers"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what subject does Jordan teach",
+          "expected": [
+            "jordan_job"
+          ],
+          "got": [
+            "jordan_job",
+            "partner",
+            "anniv",
+            "spanish",
+            "book"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "when is our anniversary",
+          "expected": [
+            "anniv"
+          ],
+          "got": [
+            "anniv",
+            "sam_bday",
+            "book",
+            "partner",
+            "trip"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what should I do this Sunday morning",
+          "expected": [
+            "hiking"
+          ],
+          "got": [
+            "hiking",
+            "sleep",
+            "wifi_rule",
+            "short_answers",
+            "shift"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what book am I in the middle of",
+          "expected": [
+            "book"
+          ],
+          "got": [
+            "book"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "remind me what language I'm studying",
+          "expected": [
+            "spanish"
+          ],
+          "got": [
+            "spanish",
+            "short_answers",
+            "book",
+            "jordan_job"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "how often do I go climbing",
+          "expected": [
+            "gym"
+          ],
+          "got": [
+            "gym",
+            "hiking",
+            "sleep",
+            "short_answers",
+            "units"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what time do I normally go to sleep",
+          "expected": [
+            "sleep"
+          ],
+          "got": [
+            "sleep",
+            "wifi_rule"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "turn on the living room lights",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what time is it",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "set a timer for ten minutes",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what's the capital of Australia",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "tell me a joke",
+          "expected": [],
+          "got": [
+            "short_answers",
+            "allergy"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "how many ounces are in a cup",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "who won the World Cup in 2018",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "turn the volume up",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what's two plus two",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "spell the word necessary",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        }
+      ]
+    },
+    {
+      "code": "d4a9ddd",
+      "commit": "d4a9ddd2ce4a9cded0a836981e862ccf3460d064",
+      "hearth": "0.2.2",
+      "data": "HEAD:tests/data/recall_eval.jsonl",
+      "metrics": {
+        "hit@1": 0.7143,
+        "hit@5": 0.8857,
+        "miss_rate": 0.0571,
+        "false_inject_rate": 0.1,
+        "avg_injected": 3.04,
+        "answerable": 35,
+        "should_be_empty": 10
+      },
+      "details": [
+        {
+          "query": "Hey Jarvis, what's my dog's name?",
+          "expected": [
+            "dog_name"
+          ],
+          "got": [
+            "dog_name",
+            "dog_breed",
+            "dog_vet",
+            "partner",
+            "sister"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what is my puppy called",
+          "expected": [
+            "dog_name"
+          ],
+          "got": [
+            "dog_name",
+            "dog_breed",
+            "dog_vet"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what kind of dog is Biscuit",
+          "expected": [
+            "dog_breed"
+          ],
+          "got": [
+            "dog_breed",
+            "dog_name",
+            "dog_vet",
+            "veg"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "who is the vet for my dog",
+          "expected": [
+            "dog_vet"
+          ],
+          "got": [
+            "dog_vet",
+            "dog_name",
+            "dog_breed",
+            "team",
+            "partner"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what do I do for a living",
+          "expected": [
+            "job"
+          ],
+          "got": [
+            "shift",
+            "job",
+            "short_answers",
+            "sam_job",
+            "home"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "where do I work",
+          "expected": [
+            "job"
+          ],
+          "got": [
+            "shift",
+            "brother",
+            "mom",
+            "job",
+            "home"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "am I working this weekend",
+          "expected": [
+            "shift"
+          ],
+          "got": [
+            "shift",
+            "sleep",
+            "short_answers",
+            "hiking",
+            "wifi_rule"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what city do I live in",
+          "expected": [
+            "home"
+          ],
+          "got": [
+            "priya_city",
+            "brother",
+            "mom",
+            "home",
+            "plants"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "where does my brother live",
+          "expected": [
+            "brother"
+          ],
+          "got": [
+            "brother",
+            "home",
+            "mom",
+            "priya_city",
+            "team"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what does Sam do for work",
+          "expected": [
+            "sam_job"
+          ],
+          "got": [
+            "sam_job",
+            "brother",
+            "sam_bday",
+            "shift",
+            "job"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "when is Sam's birthday",
+          "expected": [
+            "sam_bday"
+          ],
+          "got": [
+            "sam_bday",
+            "sam_job",
+            "brother",
+            "anniv",
+            "partner"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "where is my mother these days",
+          "expected": [
+            "mom"
+          ],
+          "got": [
+            "mom",
+            "priya_city",
+            "brother",
+            "sister",
+            "book"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "can I eat shrimp",
+          "expected": [
+            "allergy"
+          ],
+          "got": [
+            "veg",
+            "allergy"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "find me a good restaurant for dinner tonight",
+          "expected": [
+            "allergy",
+            "veg"
+          ],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "do I eat meat",
+          "expected": [
+            "veg"
+          ],
+          "got": [
+            "veg",
+            "short_answers",
+            "allergy"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what's my usual coffee order",
+          "expected": [
+            "coffee"
+          ],
+          "got": [
+            "short_answers",
+            "sleep"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "how should you talk to me",
+          "expected": [
+            "short_answers"
+          ],
+          "got": [
+            "short_answers",
+            "spanish",
+            "partner",
+            "units",
+            "home"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "how hot is it going to be today",
+          "expected": [
+            "units"
+          ],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "play some music I like",
+          "expected": [
+            "music"
+          ],
+          "got": [
+            "music",
+            "instrument",
+            "short_answers",
+            "hiking"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what instrument am I practicing",
+          "expected": [
+            "instrument"
+          ],
+          "got": [
+            "instrument",
+            "spanish",
+            "music",
+            "short_answers",
+            "units"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "did my football team win",
+          "expected": [
+            "team"
+          ],
+          "got": [
+            "team",
+            "short_answers"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what car do I have",
+          "expected": [
+            "car"
+          ],
+          "got": [
+            "car",
+            "short_answers"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "when am I going to Portugal",
+          "expected": [
+            "trip"
+          ],
+          "got": [
+            "trip"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what's my partner's name",
+          "expected": [
+            "partner"
+          ],
+          "got": [
+            "partner",
+            "sister",
+            "brother",
+            "anniv",
+            "sam_bday"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what subject does Jordan teach",
+          "expected": [
+            "jordan_job"
+          ],
+          "got": [
+            "jordan_job",
+            "partner",
+            "anniv",
+            "spanish",
+            "book"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "when is our anniversary",
+          "expected": [
+            "anniv"
+          ],
+          "got": [
+            "anniv",
+            "sam_bday",
+            "book",
+            "partner",
+            "trip"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what should I do this Sunday morning",
+          "expected": [
+            "hiking"
+          ],
+          "got": [
+            "hiking",
+            "sleep",
+            "wifi_rule",
+            "short_answers",
+            "shift"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what book am I in the middle of",
+          "expected": [
+            "book"
+          ],
+          "got": [
+            "book"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "remind me what language I'm studying",
+          "expected": [
+            "spanish"
+          ],
+          "got": [
+            "spanish",
+            "short_answers",
+            "book",
+            "jordan_job"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "how often do I go climbing",
+          "expected": [
+            "gym"
+          ],
+          "got": [
+            "gym",
+            "hiking",
+            "sleep",
+            "short_answers",
+            "units"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what time do I normally go to sleep",
+          "expected": [
+            "sleep"
+          ],
+          "got": [
+            "sleep",
+            "wifi_rule"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "where does my sister live",
+          "expected": [
+            "priya_city"
+          ],
+          "got": [
+            "sister",
+            "mom",
+            "brother",
+            "priya_city",
+            "priya_kids"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what does my brother do for a living",
+          "expected": [
+            "sam_job"
+          ],
+          "got": [
+            "brother",
+            "shift",
+            "sam_job",
+            "sleep",
+            "partner"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "when is my brother's birthday",
+          "expected": [
+            "sam_bday"
+          ],
+          "got": [
+            "sam_bday",
+            "anniv",
+            "brother",
+            "partner",
+            "sister"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what does my partner do for work",
+          "expected": [
+            "jordan_job"
+          ],
+          "got": [
+            "shift",
+            "sam_job",
+            "partner",
+            "sleep",
+            "units"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "turn on the living room lights",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what time is it",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "set a timer for ten minutes",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what's the capital of Australia",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "tell me a joke",
+          "expected": [],
+          "got": [
+            "short_answers",
+            "allergy"
+          ],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "how many ounces are in a cup",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "who won the World Cup in 2018",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "turn the volume up",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "what's two plus two",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        },
+        {
+          "query": "spell the word necessary",
+          "expected": [],
+          "got": [],
+          "scores": null,
+          "sources": null
+        }
+      ]
+    },
+    {
+      "code": "HEAD",
+      "commit": "136660eaed68a5dfd6ece5b4e5a4044d04bc822b",
+      "hearth": "0.3.0",
+      "data": "d4a9ddd:tests/data/recall_eval.jsonl",
+      "metrics": {
+        "hit@1": 0.7742,
+        "hit@5": 0.9032,
+        "miss_rate": 0.0645,
+        "false_inject_rate": 0.1,
+        "avg_injected": 2.78,
+        "answerable": 31,
+        "should_be_empty": 10,
+        "multi_hop": {
+          "queries": 0,
+          "hit@1": 0.0,
+          "hit@5": 0.0
+        }
+      },
+      "details": [
+        {
+          "query": "Hey Jarvis, what's my dog's name?",
+          "expected": [
+            "dog_name"
+          ],
+          "got": [
+            "dog_name",
+            "dog_breed",
+            "dog_vet",
+            "partner"
+          ],
+          "scores": [
+            0.6806,
+            0.6189,
+            0.5068,
+            0.4792
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what is my puppy called",
+          "expected": [
+            "dog_name"
+          ],
+          "got": [
+            "dog_name",
+            "dog_breed",
+            "dog_vet"
+          ],
+          "scores": [
+            0.6279,
+            0.5978,
+            0.5186
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what kind of dog is Biscuit",
+          "expected": [
+            "dog_breed"
+          ],
+          "got": [
+            "dog_breed",
+            "dog_name",
+            "dog_vet",
+            "veg"
+          ],
+          "scores": [
+            0.8888,
+            0.8448,
+            0.7245,
+            0.4964
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "who is the vet for my dog",
+          "expected": [
+            "dog_vet"
+          ],
+          "got": [
+            "dog_vet",
+            "dog_name",
+            "dog_breed",
+            "team",
+            "partner"
+          ],
+          "scores": [
+            0.6856,
+            0.6302,
+            0.5985,
+            0.5227,
+            0.4996
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what do I do for a living",
+          "expected": [
+            "job"
+          ],
+          "got": [
+            "shift",
+            "job",
+            "short_answers",
+            "sam_job",
+            "home"
+          ],
+          "scores": [
+            0.5445,
+            0.5094,
+            0.5073,
+            0.5072,
+            0.4885
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "where do I work",
+          "expected": [
+            "job"
+          ],
+          "got": [
+            "shift",
+            "brother",
+            "mom",
+            "job",
+            "home"
+          ],
+          "scores": [
+            0.5664,
+            0.5437,
+            0.5336,
+            0.5254,
+            0.509
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "am I working this weekend",
+          "expected": [
+            "shift"
+          ],
+          "got": [
+            "shift",
+            "sleep",
+            "short_answers",
+            "hiking",
+            "wifi_rule"
+          ],
+          "scores": [
+            0.6995,
+            0.5679,
+            0.5401,
+            0.5283,
+            0.5128
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what city do I live in",
+          "expected": [
+            "home"
+          ],
+          "got": [
+            "brother",
+            "mom",
+            "home",
+            "plants"
+          ],
+          "scores": [
+            0.5488,
+            0.5115,
+            0.4878,
+            0.3611
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts"
+            ]
+          ]
+        },
+        {
+          "query": "where does my brother live",
+          "expected": [
+            "brother"
+          ],
+          "got": [
+            "brother",
+            "home",
+            "mom",
+            "team",
+            "sam_bday"
+          ],
+          "scores": [
+            0.7468,
+            0.5227,
+            0.5156,
+            0.5119,
+            0.4977
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what does Sam do for work",
+          "expected": [
+            "sam_job"
+          ],
+          "got": [
+            "sam_job",
+            "brother",
+            "sam_bday",
+            "shift",
+            "job"
+          ],
+          "scores": [
+            0.8884,
+            0.7029,
+            0.6942,
+            0.6175,
+            0.5282
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "when is Sam's birthday",
+          "expected": [
+            "sam_bday"
+          ],
+          "got": [
+            "sam_bday",
+            "sam_job",
+            "brother",
+            "anniv",
+            "partner"
+          ],
+          "scores": [
+            0.9869,
+            0.7407,
+            0.72,
+            0.6067,
+            0.5284
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "where is my mother these days",
+          "expected": [
+            "mom"
+          ],
+          "got": [
+            "mom",
+            "brother",
+            "book",
+            "home"
+          ],
+          "scores": [
+            0.6892,
+            0.5312,
+            0.521,
+            0.4749
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "can I eat shrimp",
+          "expected": [
+            "allergy"
+          ],
+          "got": [
+            "veg",
+            "allergy"
+          ],
+          "scores": [
+            0.581,
+            0.538
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "find me a good restaurant for dinner tonight",
+          "expected": [
+            "allergy",
+            "veg"
+          ],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "do I eat meat",
+          "expected": [
+            "veg"
+          ],
+          "got": [
+            "veg",
+            "short_answers",
+            "allergy"
+          ],
+          "scores": [
+            0.6615,
+            0.4974,
+            0.4955
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what's my usual coffee order",
+          "expected": [
+            "coffee"
+          ],
+          "got": [
+            "short_answers",
+            "sleep"
+          ],
+          "scores": [
+            0.5112,
+            0.5083
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "how should you talk to me",
+          "expected": [
+            "short_answers"
+          ],
+          "got": [
+            "short_answers",
+            "spanish",
+            "partner",
+            "units",
+            "home"
+          ],
+          "scores": [
+            0.6677,
+            0.5357,
+            0.5206,
+            0.5144,
+            0.4586
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "how hot is it going to be today",
+          "expected": [
+            "units"
+          ],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "play some music I like",
+          "expected": [
+            "music"
+          ],
+          "got": [
+            "music",
+            "instrument",
+            "short_answers",
+            "hiking"
+          ],
+          "scores": [
+            0.6588,
+            0.5774,
+            0.5067,
+            0.3904
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what instrument am I practicing",
+          "expected": [
+            "instrument"
+          ],
+          "got": [
+            "instrument",
+            "spanish",
+            "music",
+            "short_answers",
+            "units"
+          ],
+          "scores": [
+            0.6949,
+            0.5723,
+            0.5127,
+            0.5096,
+            0.498
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "did my football team win",
+          "expected": [
+            "team"
+          ],
+          "got": [
+            "team",
+            "short_answers"
+          ],
+          "scores": [
+            0.6359,
+            0.5235
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what car do I have",
+          "expected": [
+            "car"
+          ],
+          "got": [
+            "car",
+            "short_answers"
+          ],
+          "scores": [
+            0.5951,
+            0.53
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "when am I going to Portugal",
+          "expected": [
+            "trip"
+          ],
+          "got": [
+            "trip"
+          ],
+          "scores": [
+            0.6818
+          ],
+          "sources": [
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what's my partner's name",
+          "expected": [
+            "partner"
+          ],
+          "got": [
+            "partner",
+            "brother",
+            "anniv",
+            "sam_bday",
+            "short_answers"
+          ],
+          "scores": [
+            0.7178,
+            0.5847,
+            0.5774,
+            0.5766,
+            0.5576
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what subject does Jordan teach",
+          "expected": [
+            "jordan_job"
+          ],
+          "got": [
+            "jordan_job",
+            "partner",
+            "anniv",
+            "spanish",
+            "book"
+          ],
+          "scores": [
+            0.8614,
+            0.6756,
+            0.5836,
+            0.5294,
+            0.4952
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "when is our anniversary",
+          "expected": [
+            "anniv"
+          ],
+          "got": [
+            "anniv",
+            "sam_bday",
+            "book",
+            "partner",
+            "trip"
+          ],
+          "scores": [
+            0.7315,
+            0.5919,
+            0.5164,
+            0.4967,
+            0.4842
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what should I do this Sunday morning",
+          "expected": [
+            "hiking"
+          ],
+          "got": [
+            "hiking",
+            "sleep",
+            "wifi_rule",
+            "short_answers",
+            "shift"
+          ],
+          "scores": [
+            0.676,
+            0.5698,
+            0.5561,
+            0.5272,
+            0.5134
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what book am I in the middle of",
+          "expected": [
+            "book"
+          ],
+          "got": [
+            "book"
+          ],
+          "scores": [
+            0.5474
+          ],
+          "sources": [
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "remind me what language I'm studying",
+          "expected": [
+            "spanish"
+          ],
+          "got": [
+            "spanish",
+            "short_answers",
+            "book",
+            "jordan_job"
+          ],
+          "scores": [
+            0.6182,
+            0.5756,
+            0.5118,
+            0.508
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "how often do I go climbing",
+          "expected": [
+            "gym"
+          ],
+          "got": [
+            "gym",
+            "hiking",
+            "sleep",
+            "short_answers",
+            "units"
+          ],
+          "scores": [
+            0.6409,
+            0.5454,
+            0.5155,
+            0.5143,
+            0.5024
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what time do I normally go to sleep",
+          "expected": [
+            "sleep"
+          ],
+          "got": [
+            "sleep",
+            "wifi_rule"
+          ],
+          "scores": [
+            0.7274,
+            0.5291
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "turn on the living room lights",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "what time is it",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "set a timer for ten minutes",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "what's the capital of Australia",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "tell me a joke",
+          "expected": [],
+          "got": [
+            "short_answers",
+            "allergy"
+          ],
+          "scores": [
+            0.6465,
+            0.5143
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "how many ounces are in a cup",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "who won the World Cup in 2018",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "turn the volume up",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "what's two plus two",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "spell the word necessary",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        }
+      ]
+    },
+    {
+      "code": "HEAD",
+      "commit": "136660eaed68a5dfd6ece5b4e5a4044d04bc822b",
+      "hearth": "0.3.0",
+      "data": "HEAD:tests/data/recall_eval.jsonl",
+      "metrics": {
+        "hit@1": 0.7143,
+        "hit@5": 0.9143,
+        "miss_rate": 0.0571,
+        "false_inject_rate": 0.1,
+        "avg_injected": 3.07,
+        "answerable": 35,
+        "should_be_empty": 10,
+        "multi_hop": {
+          "queries": 4,
+          "hit@1": 0.25,
+          "hit@5": 1.0
+        }
+      },
+      "details": [
+        {
+          "query": "Hey Jarvis, what's my dog's name?",
+          "expected": [
+            "dog_name"
+          ],
+          "got": [
+            "dog_name",
+            "dog_breed",
+            "dog_vet",
+            "partner",
+            "sister"
+          ],
+          "scores": [
+            0.6806,
+            0.6806,
+            0.6806,
+            0.4792,
+            0.4555
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what is my puppy called",
+          "expected": [
+            "dog_name"
+          ],
+          "got": [
+            "dog_name",
+            "dog_breed",
+            "dog_vet"
+          ],
+          "scores": [
+            0.6279,
+            0.6279,
+            0.6279
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what kind of dog is Biscuit",
+          "expected": [
+            "dog_breed"
+          ],
+          "got": [
+            "dog_breed",
+            "dog_name",
+            "dog_vet",
+            "veg"
+          ],
+          "scores": [
+            0.8888,
+            0.8448,
+            0.8448,
+            0.4964
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "who is the vet for my dog",
+          "expected": [
+            "dog_vet"
+          ],
+          "got": [
+            "dog_vet",
+            "dog_name",
+            "dog_breed",
+            "team",
+            "partner"
+          ],
+          "scores": [
+            0.6856,
+            0.6302,
+            0.6302,
+            0.5227,
+            0.4996
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what do I do for a living",
+          "expected": [
+            "job"
+          ],
+          "got": [
+            "shift",
+            "job",
+            "short_answers",
+            "brother",
+            "sam_job"
+          ],
+          "scores": [
+            0.5445,
+            0.5094,
+            0.5073,
+            0.5072,
+            0.5072
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "where do I work",
+          "expected": [
+            "job"
+          ],
+          "got": [
+            "shift",
+            "brother",
+            "mom",
+            "job",
+            "home"
+          ],
+          "scores": [
+            0.5664,
+            0.5437,
+            0.5336,
+            0.5254,
+            0.509
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "am I working this weekend",
+          "expected": [
+            "shift"
+          ],
+          "got": [
+            "shift",
+            "sleep",
+            "short_answers",
+            "hiking",
+            "wifi_rule"
+          ],
+          "scores": [
+            0.6995,
+            0.5679,
+            0.5401,
+            0.5283,
+            0.5128
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what city do I live in",
+          "expected": [
+            "home"
+          ],
+          "got": [
+            "sister",
+            "priya_city",
+            "brother",
+            "mom",
+            "home"
+          ],
+          "scores": [
+            0.5489,
+            0.5489,
+            0.5488,
+            0.5115,
+            0.4878
+          ],
+          "sources": [
+            [
+              "graph"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "where does my brother live",
+          "expected": [
+            "brother"
+          ],
+          "got": [
+            "brother",
+            "sam_job",
+            "sam_bday",
+            "home",
+            "mom"
+          ],
+          "scores": [
+            0.7468,
+            0.7468,
+            0.7468,
+            0.5227,
+            0.5156
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "graph"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what does Sam do for work",
+          "expected": [
+            "sam_job"
+          ],
+          "got": [
+            "sam_job",
+            "brother",
+            "sam_bday",
+            "shift",
+            "job"
+          ],
+          "scores": [
+            0.8884,
+            0.7029,
+            0.7029,
+            0.6175,
+            0.5282
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "when is Sam's birthday",
+          "expected": [
+            "sam_bday"
+          ],
+          "got": [
+            "sam_bday",
+            "sam_job",
+            "brother",
+            "anniv",
+            "partner"
+          ],
+          "scores": [
+            0.9869,
+            0.7407,
+            0.72,
+            0.6067,
+            0.5284
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "where is my mother these days",
+          "expected": [
+            "mom"
+          ],
+          "got": [
+            "mom",
+            "priya_city",
+            "brother",
+            "sister",
+            "book"
+          ],
+          "scores": [
+            0.6892,
+            0.5356,
+            0.5312,
+            0.5279,
+            0.521
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "can I eat shrimp",
+          "expected": [
+            "allergy"
+          ],
+          "got": [
+            "veg",
+            "allergy"
+          ],
+          "scores": [
+            0.581,
+            0.538
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "find me a good restaurant for dinner tonight",
+          "expected": [
+            "allergy",
+            "veg"
+          ],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "do I eat meat",
+          "expected": [
+            "veg"
+          ],
+          "got": [
+            "veg",
+            "short_answers",
+            "allergy"
+          ],
+          "scores": [
+            0.6615,
+            0.4974,
+            0.4955
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what's my usual coffee order",
+          "expected": [
+            "coffee"
+          ],
+          "got": [
+            "short_answers",
+            "sleep"
+          ],
+          "scores": [
+            0.5112,
+            0.5083
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "how should you talk to me",
+          "expected": [
+            "short_answers"
+          ],
+          "got": [
+            "short_answers",
+            "spanish",
+            "partner",
+            "units",
+            "home"
+          ],
+          "scores": [
+            0.6677,
+            0.5357,
+            0.5206,
+            0.5144,
+            0.4586
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "how hot is it going to be today",
+          "expected": [
+            "units"
+          ],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "play some music I like",
+          "expected": [
+            "music"
+          ],
+          "got": [
+            "music",
+            "instrument",
+            "short_answers",
+            "hiking"
+          ],
+          "scores": [
+            0.6588,
+            0.5774,
+            0.5067,
+            0.3904
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what instrument am I practicing",
+          "expected": [
+            "instrument"
+          ],
+          "got": [
+            "instrument",
+            "spanish",
+            "music",
+            "short_answers",
+            "units"
+          ],
+          "scores": [
+            0.6949,
+            0.5723,
+            0.5127,
+            0.5096,
+            0.498
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "did my football team win",
+          "expected": [
+            "team"
+          ],
+          "got": [
+            "team",
+            "short_answers"
+          ],
+          "scores": [
+            0.6359,
+            0.5235
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what car do I have",
+          "expected": [
+            "car"
+          ],
+          "got": [
+            "car",
+            "short_answers"
+          ],
+          "scores": [
+            0.5951,
+            0.53
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "when am I going to Portugal",
+          "expected": [
+            "trip"
+          ],
+          "got": [
+            "trip"
+          ],
+          "scores": [
+            0.6818
+          ],
+          "sources": [
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what's my partner's name",
+          "expected": [
+            "partner"
+          ],
+          "got": [
+            "partner",
+            "sister",
+            "brother",
+            "anniv",
+            "sam_bday"
+          ],
+          "scores": [
+            0.7178,
+            0.6194,
+            0.5847,
+            0.5774,
+            0.5766
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what subject does Jordan teach",
+          "expected": [
+            "jordan_job"
+          ],
+          "got": [
+            "jordan_job",
+            "partner",
+            "anniv",
+            "spanish",
+            "book"
+          ],
+          "scores": [
+            0.8614,
+            0.6756,
+            0.5836,
+            0.5294,
+            0.4952
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "when is our anniversary",
+          "expected": [
+            "anniv"
+          ],
+          "got": [
+            "anniv",
+            "brother",
+            "sam_bday",
+            "book",
+            "partner"
+          ],
+          "scores": [
+            0.7315,
+            0.5919,
+            0.5919,
+            0.5164,
+            0.4967
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "graph"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what should I do this Sunday morning",
+          "expected": [
+            "hiking"
+          ],
+          "got": [
+            "hiking",
+            "sleep",
+            "wifi_rule",
+            "short_answers",
+            "shift"
+          ],
+          "scores": [
+            0.676,
+            0.5698,
+            0.5561,
+            0.5272,
+            0.5134
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what book am I in the middle of",
+          "expected": [
+            "book"
+          ],
+          "got": [
+            "book"
+          ],
+          "scores": [
+            0.5474
+          ],
+          "sources": [
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "remind me what language I'm studying",
+          "expected": [
+            "spanish"
+          ],
+          "got": [
+            "spanish",
+            "short_answers",
+            "book",
+            "partner",
+            "jordan_job"
+          ],
+          "scores": [
+            0.6182,
+            0.5756,
+            0.5118,
+            0.508,
+            0.508
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "graph"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "how often do I go climbing",
+          "expected": [
+            "gym"
+          ],
+          "got": [
+            "gym",
+            "hiking",
+            "sleep",
+            "short_answers",
+            "units"
+          ],
+          "scores": [
+            0.6409,
+            0.5454,
+            0.5155,
+            0.5143,
+            0.5024
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what time do I normally go to sleep",
+          "expected": [
+            "sleep"
+          ],
+          "got": [
+            "sleep",
+            "wifi_rule"
+          ],
+          "scores": [
+            0.7274,
+            0.5291
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "where does my sister live",
+          "expected": [
+            "priya_city"
+          ],
+          "got": [
+            "sister",
+            "priya_city",
+            "priya_kids",
+            "mom",
+            "brother"
+          ],
+          "scores": [
+            0.6464,
+            0.6464,
+            0.6464,
+            0.5865,
+            0.5803
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what does my brother do for a living",
+          "expected": [
+            "sam_job"
+          ],
+          "got": [
+            "brother",
+            "sam_job",
+            "sam_bday",
+            "shift",
+            "sleep"
+          ],
+          "scores": [
+            0.6975,
+            0.6975,
+            0.6975,
+            0.6055,
+            0.5652
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "when is my brother's birthday",
+          "expected": [
+            "sam_bday"
+          ],
+          "got": [
+            "sam_bday",
+            "anniv",
+            "brother",
+            "sam_job",
+            "partner"
+          ],
+          "scores": [
+            0.7001,
+            0.6414,
+            0.6369,
+            0.6369,
+            0.564
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "graph"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "what does my partner do for work",
+          "expected": [
+            "jordan_job"
+          ],
+          "got": [
+            "shift",
+            "brother",
+            "sam_job",
+            "partner",
+            "jordan_job"
+          ],
+          "scores": [
+            0.6787,
+            0.6406,
+            0.6406,
+            0.6076,
+            0.6076
+          ],
+          "sources": [
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "fts",
+              "vec"
+            ],
+            [
+              "graph"
+            ]
+          ]
+        },
+        {
+          "query": "turn on the living room lights",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "what time is it",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "set a timer for ten minutes",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "what's the capital of Australia",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "tell me a joke",
+          "expected": [],
+          "got": [
+            "short_answers",
+            "allergy"
+          ],
+          "scores": [
+            0.6465,
+            0.5143
+          ],
+          "sources": [
+            [
+              "vec"
+            ],
+            [
+              "vec"
+            ]
+          ]
+        },
+        {
+          "query": "how many ounces are in a cup",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "who won the World Cup in 2018",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "turn the volume up",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "what's two plus two",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        },
+        {
+          "query": "spell the word necessary",
+          "expected": [],
+          "got": [],
+          "scores": [],
+          "sources": []
+        }
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "data": "d4a9ddd:tests/data/recall_eval.jsonl",
+      "base": "d4a9ddd",
+      "other": "HEAD",
+      "queries": []
+    },
+    {
+      "data": "HEAD:tests/data/recall_eval.jsonl",
+      "base": "d4a9ddd",
+      "other": "HEAD",
+      "queries": [
+        {
+          "query": "what does my partner do for work",
+          "expected": [
+            "jordan_job"
+          ],
+          "base": [
+            "shift",
+            "sam_job",
+            "partner",
+            "sleep",
+            "units"
+          ],
+          "other": [
+            "shift",
+            "brother",
+            "sam_job",
+            "partner",
+            "jordan_job"
+          ],
+          "base_hit@1": false,
+          "other_hit@1": false,
+          "base_hit@5": false,
+          "other_hit@5": true
+        }
+      ]
+    }
+  ]
+}

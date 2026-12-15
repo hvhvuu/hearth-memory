@@ -567,3 +567,20 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
   - The last consolidation run, and the provider status fields that hold no host.
   - A test checks that no fact text, entity name or path appears. `--out` writes a result file (kind `field`), which is where README field notes come from (`bench/results/field-*.json`).
 - **CHANGELOG.md** has one entry per release from v0.1.0.
+
+### D-054: Recall hit@1 0.77 → 0.71 is the eval set growing, not a regression · v0.3 · accepted
+- **Question:** v0.2.2 reported hit@1 0.77 and v0.3 reports 0.71, with the graph hop on or off. Is the drop code or data?
+- **Measured:** `bench/recall_compare.py` checks out each version into its own worktree and scores it with that release's defaults on both datasets: the 41-query set at `d4a9ddd` and the 45-query set at v0.3. Real bge-small, `bench/results/recall-compare-windows-20261214-201737.json`:
+
+  | Code | v0.2.2 set: 30 facts, 31 answerable + 10 small talk | v0.3 set: 33 facts, 35 answerable + 10 small talk |
+  | --- | --- | --- |
+  | v0.2.2 (`d4a9ddd`) | hit@1 0.774 · hit@5 0.903 · small talk 10% | hit@1 0.714 · hit@5 0.886 · small talk 10% |
+  | v0.3.0 | hit@1 0.774 · hit@5 0.903 · small talk 10% | hit@1 0.714 · **hit@5 0.914** · small talk 10% |
+
+- **Where the drop comes from:**
+  - On the old set, v0.3 changes **no** query's outcome.
+  - On the new set, the 41 old queries also score exactly as before, despite the 3 added facts.
+  - The whole drop is the 4 new multi-hop queries (D-050), where only 1 of 4 is right at hit@1 (24/31 → 25/35).
+  - In 3 of those 4, the relationship fact ("The user's sister is Priya") ranks first and the answer second. Both are injected, and the model needs both. Ranking the answer above the link would mean scoring graph facts above their parent, which D-050 chose not to do: it pulled family facts into unrelated queries.
+  - The only per-query difference between the versions is "what does my partner do for work", missed by v0.2.2 and found at rank 5 by v0.3.
+- **Consequence for reporting:** hit@k is only comparable on the same set. The README's v0.3 row gives the 45-query numbers, and the v0.2.2-set numbers next to them, both cited.
