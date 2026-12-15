@@ -31,7 +31,8 @@ Upgrading migrates the database to schema v2. Hearth backs the database up to `m
 **Evidence**
 - Every bench and eval writes the same result-file schema: git commit, command, config, dataset hash, model details, and raw per-item results. Writing into `bench/results/` from an uncommitted tree is refused (D-053).
 - `bench/consolidate_bench.py` measures the consolidation job on a planted 10k-fact database.
-- `bench/check_readme.py` (run by the test suite) fails when a number in the README's results table doesn't match the result file it cites.
+- `bench/check_readme.py` (run by the test suite) fails when a number in the README's results table doesn't match the result file it cites. Hand-read numbers are recorded as `bench/results/manual-*.json` and labeled "(manual)".
+- `bench/recall_compare.py` scores several releases on several versions of the eval set. The v0.3 recall set grew from 41 to 45 queries; on the old set v0.3 scores the same as v0.2.2 (D-054).
 
 **CI**
 - `hermes plugins validate` runs against a real Hermes Agent v0.23.2 (D-052).

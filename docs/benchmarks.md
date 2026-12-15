@@ -3,7 +3,7 @@
 Every number in the README comes from a JSON file committed under [`bench/results/`](../bench/results/). The [index there](../bench/results/README.md) lists each file with its date, host, release and command. This page covers how each benchmark works, what it leaves out, and how to reproduce each number with one command.
 
 Two checks run with the test suite:
-- `bench/check_readme.py`: every number in the README's "Results by release" table must cite a result file, and match it.
+- `bench/check_readme.py`: every number in the README's "Results by release" table must cite a result file, and match it. Citations of manual measurements must be labeled "(manual)", and a "Field notes" paragraph must cite a `field-*.json` file or say "snapshot pending".
 - `bench/index_results.py --check`: the index must list every file.
 
 ## Result files
@@ -101,6 +101,13 @@ The facts are embedded with the real model, and recall runs with the release's d
 python bench/recall_eval.py --committed-only --graph-sweep
 ```
 
+**Comparing releases on the same data.** hit@k is only comparable on the same set, and the set grows. `bench/recall_compare.py` scores several commits on several datasets and lists every query whose outcome changed. Each commit is checked out into a temporary worktree and run in its own process with that release's defaults; each dataset is read from git at a given commit. For example, v0.2.2 against HEAD on both release sets (D-054):
+
+```bash
+python bench/recall_compare.py --code d4a9ddd --code HEAD \
+    --data d4a9ddd:tests/data/recall_eval.jsonl --data HEAD:tests/data/recall_eval.jsonl
+```
+
 ## Extraction quality
 
 **Measures:** whether the extractor stores the right thing for a user turn. Each turn is labelled "should store nothing" or "should store a fact matching this pattern, with one of these kinds and this durability". Reported:
@@ -185,7 +192,7 @@ python bench/index_results.py
 
 Writing straight into a `bench/results/` folder needs a clean git checkout of the code that ran (see "Result files"). The plugin as Hermes installed it may not be one, so write the report elsewhere and copy it in.
 
-Field numbers describe one household's use and aren't comparable across homes.
+Field numbers describe one household's use and aren't comparable across homes. Until a report is committed, a README field note must say "snapshot pending". Judgements such as "3 of the 7 facts were wrong" come from reading the facts (`hearth facts --all`), not from the report, and should say so.
 
 ## Reproducing the README's "Results by release" table
 
@@ -198,7 +205,7 @@ Each table cell cites its file and JSON path in the Sources list under the table
 | Recall p50 / p95, mini PC, 10k facts | `hearth bench latency --facts 10000 --out ...` on the mini PC | `scenarios.warm.total.p50`, `.p95` |
 | Extraction precision / recall | `python bench/extract_eval.py --model qwen3.5-9b --prompt v2` | `score.pipeline.store_precision`, `.store_recall` |
 
-The "Voice turn with memory" column comes from the owner's Home Assistant voice pipeline, not from a script in `bench/`, so no result file backs it yet. `bench/check_readme.py` verifies only the numbers that carry a citation.
+The "Voice turn with memory" column comes from the owner's Home Assistant voice pipeline, not from a script in `bench/`. Those numbers are **manual measurements**: read by hand from the pipeline's debug view and recorded in `bench/results/manual-*.json`. Each file has `"manual": true`, the method, the source, the date, the model and the observed values. The README cites them with a "(manual)" label, which the check enforces in both directions. A manual file has no command, commit or raw data, so treat it as an observation, not a benchmark.
 
 After adding a result file:
 

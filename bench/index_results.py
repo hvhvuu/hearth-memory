@@ -42,7 +42,9 @@ LEGACY: dict[str, tuple[str, str | None]] = {
 HEADER = """# Benchmark results
 
 Every file here is the raw output of one run of a script under `bench/` (or `hearth bench
-latency`, or `hearth report` for `field-*.json`). Nothing is edited by hand. How each benchmark
+latency`, or `hearth report` for `field-*.json`). Nothing is edited by hand, except
+`manual-*.json`: measurements read by hand (marked `"manual": true`, with method and source),
+which the README labels "(manual)". How each benchmark
 works, and how to reproduce each number in the README: [docs/benchmarks.md](../../docs/benchmarks.md).
 
 Files with schema 2 (v0.3 on) record the exact command, the git commit (and whether the tree was
@@ -92,6 +94,8 @@ def _what(kind: str, d: dict[str, Any]) -> str:
         if "no_graph" in d:
             out += f"; without graph hop hit@5 {d['no_graph'].get('hit@5')}"
         return out
+    if kind == "manual":
+        return f"{d.get('measurement')} ({d.get('queries')} queries, {d.get('model')})"
     if kind == "recall-compare":
         cells = d.get("cells") or []
         parts = [
@@ -144,6 +148,10 @@ def line(path: Path) -> str:
     d = json.loads(path.read_text(encoding="utf-8"))
     name = path.name
     env = d.get("env") or {}
+    if d.get("manual") is True:
+        source = f"manual: {d.get('source')}"
+        what = _what("manual", d)
+        return f"| [{name}]({name}) | {_date(d)} | owner's setup | {d.get('release')} | {what} | {source} |"
     legacy_release, legacy_cmd = LEGACY.get(name, (None, None))
     release = legacy_release or env.get("hearth") or "?"
     host = _host(env) if env else _host({"platform": d.get("host")})
@@ -175,7 +183,8 @@ def main(argv: list[str]) -> int:
         print("bench/results/README.md is up to date")
         return 0
     INDEX.write_bytes(text.encode("utf-8"))
-    print(f"wrote {INDEX.relative_to(ROOT).as_posix()} ({text.count(chr(10)) - 14} files)")
+    n = len(list(RESULTS.glob("*.json")))
+    print(f"wrote {INDEX.relative_to(ROOT).as_posix()} ({n} files)")
     return 0
 
 

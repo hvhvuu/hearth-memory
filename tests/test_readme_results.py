@@ -28,17 +28,18 @@ README = """# X
 
 ## Results by release
 
-| Release | Recall hit@1 / hit@5 | Small talk | p50 / p95 |
-| --- | --- | --- | --- |
-| v0.2.2 | 0.77 / 0.90 | 10% | 23.0 / 31.0 ms |
-| v0.3 | pending | pending | pending |
+| Release | Recall hit@1 / hit@5 | Small talk | p50 / p95 | Voice |
+| --- | --- | --- | --- | --- |
+| v0.2.2 | 0.77 / 0.90 | 10% | 23.0 / 31.0 ms | 0.4–0.5 s |
+| v0.3 | pending | pending | pending | pending |
 
 Sources:
 - v0.2.2: `r.json#defaults.hit@1` = 0.77, `r.json#defaults.hit@5` = 0.90,
   `r.json#defaults.false_inject_rate` = 10%
 - v0.2.2: `l.json#scenarios.warm.total.p50` = 23.0, `l.json#scenarios.warm.total.p95` = 31.0
+- v0.2.2: `m.json#stt_s.min` = 0.4 (manual), `m.json#stt_s.max` = 0.5 (manual)
 
-Field notes: `f.json#memory.facts_current` = 7 facts.
+Field notes: `field-x.json#memory.facts_current` = 7 facts.
 
 ## Quick start
 | not | a | results | table 1 |
@@ -50,7 +51,8 @@ def results_dir(tmp_path: Path) -> Path:
     files = {
         "r.json": {"defaults": {"hit@1": 0.7742, "hit@5": 0.9032, "false_inject_rate": 0.1}},
         "l.json": {"scenarios": {"warm": {"total": {"p50": 22.95, "p95": 30.952}}}},
-        "f.json": {"memory": {"facts_current": 7}, "runs": [{"ms": 1.5}]},
+        "field-x.json": {"memory": {"facts_current": 7}, "runs": [{"ms": 1.5}]},
+        "m.json": {"manual": True, "stt_s": {"min": 0.38, "max": 0.49}},
     }
     for name, data in files.items():
         (tmp_path / name).write_text(json.dumps(data), encoding="utf-8")
@@ -82,6 +84,14 @@ def test_rounding_is_half_up_on_the_decimal_value() -> None:
         ("| v0.3 | pending | pending |", "| v0.3 | 0.70 / 0.91 | pending |", "no citation"),
         ("= 7 facts", "= 8 facts", "the file says"),
         ("#memory.facts_current` = 7", "#memory` = 7", "not a number"),
+        ("= 0.4 (manual)", "= 0.4", "add '(manual)'"),
+        ("= 23.0,", "= 23.0 (manual),", "not a manual file"),
+        (
+            "Field notes: `field-x.json#memory.facts_current` = 7 facts.",
+            "Field notes: 7 facts.",
+            "snapshot pending",
+        ),
+        ("Field notes: `field-x.json", "Field notes: `l.json", "snapshot pending"),
     ],
 )
 def test_broken_citations_fail(results_dir: Path, old: str, new: str, error: str) -> None:
@@ -90,8 +100,16 @@ def test_broken_citations_fail(results_dir: Path, old: str, new: str, error: str
     assert any(error in e for e in errors), errors
 
 
+def test_field_notes_can_be_marked_pending(results_dir: Path) -> None:
+    text = README.replace(
+        "Field notes: `field-x.json#memory.facts_current` = 7 facts.",
+        "**Field notes, first month (snapshot pending):** 252 turns, 7 facts.",
+    )
+    assert cr.check(text, results_dir) == []
+
+
 def test_list_index_paths(results_dir: Path) -> None:
-    text = README.replace("= 7 facts.", "= 7 facts, `f.json#runs.0.ms` = 1.5 ms.")
+    text = README.replace("= 7 facts.", "= 7 facts, `field-x.json#runs.0.ms` = 1.5 ms.")
     assert cr.check(text, results_dir) == []
 
 

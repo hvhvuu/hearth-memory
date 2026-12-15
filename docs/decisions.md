@@ -567,6 +567,10 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
   - The last consolidation run, and the provider status fields that hold no host.
   - A test checks that no fact text, entity name or path appears. `--out` writes a result file (kind `field`), which is where README field notes come from (`bench/results/field-*.json`).
 - **CHANGELOG.md** has one entry per release from v0.1.0.
+- **Manual measurements and field notes** (added after review): some README numbers aren't produced by a script, such as the voice-pipeline timings read from Home Assistant's debug view.
+  - They live in `bench/results/manual-*.json` with `"manual": true`, the method, source, date, model and values, and are cited with a "(manual)" label.
+  - The check fails on a manual file cited without the label, and on the label used for a scripted file.
+  - A "Field notes" paragraph must cite a `field-*.json` file (`hearth report`) or say "snapshot pending". That's an explicit marker instead of a silent skip.
 
 ### D-054: Recall hit@1 0.77 → 0.71 is the eval set growing, not a regression · v0.3 · accepted
 - **Question:** v0.2.2 reported hit@1 0.77 and v0.3 reports 0.71, with the graph hop on or off. Is the drop code or data?
