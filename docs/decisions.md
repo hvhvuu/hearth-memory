@@ -588,3 +588,56 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
   - In 3 of those 4, the relationship fact ("The user's sister is Priya") ranks first and the answer second. Both are injected, and the model needs both. Ranking the answer above the link would mean scoring graph facts above their parent, which D-050 chose not to do: it pulled family facts into unrelated queries.
   - The only per-query difference between the versions is "what does my partner do for work", missed by v0.2.2 and found at rank 5 by v0.3.
 - **Consequence for reporting:** hit@k is only comparable on the same set. The README's v0.3 row gives the 45-query numbers, and the v0.2.2-set numbers next to them, both cited.
+
+### D-055: Facts only from the user's words; the user is one entity · v0.3.1 · accepted
+- **Bug (v0.3.0, first night live):** "can you tell me something about myself", asked twice, stored Jarvis's answer as 4 new facts: "The user is Ishaan", "CU Boulder senior", "from Seattle", "marathon 2023". All 4 repeated facts about the user but were filed under a new entity "Ishaan". Nightly dedupe refused every pair because the texts differ in a name (D-049's guard).
+- **Where the text came from** (Hermes v0.23.2 source, `run_agent._sync_external_memory_for_turn`, `agent/memory_context.py`, `agent/turn_context.py`):
+  - `sync_turn` gets the user's original message and the final reply.
+  - The `<memory-context>` block from `prefetch` is appended only to the copy sent to the model, so it never reached Hearth.
+  - The reply did reach Hearth, and v0.3.0 sent it to the extractor as "context only". The model, which on Hermes is the main model, took facts from it anyway.
+- **Fix, in four layers:**
+  1. **Source.**
+     - The extractor gets the user's words, with any recalled-memory block removed (Hermes's fence, Hearth's recall and profile blocks), and the assistant message *before* the turn, labelled as never a source of facts.
+     - It no longer gets the reply to the turn, which is where memory gets recited. The message before the turn is the one that gives a short answer like "yes, Tuesdays" its meaning.
+     - A candidate whose names or numbers appear only in that context is dropped (`ungrounded`).
+     - The stored episode is stripped of injected blocks too.
+  2. **Gate.** A turn whose sentences are all questions about the user or about memory, with no assertion, is skipped before any model call ("question, nothing asserted"). A question followed by a statement still goes through. Instructions ("could you always call me Ish?") are never question-only.
+  3. **Known facts.**
+     - Before an ADD, each candidate is compared with current facts of any subject: same subject, the facts recalled for that turn (kept in memory for 10 minutes, never written), and the nearest by vector and FTS.
+     - A leading owner name is rewritten to "The user" first. With bge-small, "Ishaan is from Seattle" against "The user is from Seattle" is cosine 0.77, but 0.97–0.99 once rewritten.
+     - It is a restatement, so NONE with no model call, when cosine ≥ `dedupe_threshold` (0.92) and `restatement_blocker` finds nothing: no change in negation, no new name or number, the same people and pets.
+     - Otherwise the close recalled facts are added to the decision step's candidates, so a change becomes UPDATE.
+  4. **One self entity.**
+     - "user", "the user", "me", `owner_names` from config, and names learned from facts ("The user's name is X", "goes by X", "call the user X") are aliases of the user entity.
+     - Dedupe drops a subject's own names before looking for differing names.
+     - **Subject rule:** a fact worded "The user ..." is filed under the user, whatever subject the model gave. "The user's sister ..." and other role words stay with the model's choice. Qwen gives these the object's subject ("The user is from Seattle" under Seattle, "The user's name is Ishaan" under Ishaan). In v0.3.0 that meant no same-subject facts were found, the decision step was skipped and the fact was ADDed.
+- **Repair of existing databases:**
+  - Entities whose name or alias is a self name are folded into the user: their names become aliases, and their facts and relations move.
+  - A moved fact that repeats a fact about the user (same normalized text, or cosine ≥ 0.92 with no blocker) is merged into it, with the usual `merge` audit row.
+  - One transaction, idempotent, after an online backup to `memory.db.bak-repair-<UTC>`. It runs on open and whenever a new owner name is learned. `hearth repair --dry-run` reports it without writing.
+  - No schema change. Rolling back to v0.3.0 means reinstalling it. The folded database still opens, and the backup has the state before the fold.
+- **Rejected: prompt v3.**
+  - An extra paragraph ("use only the user's own words ...") and a subject line made Qwen drop real facts: recall 0.88, missing `keys_office` and `instr_no_lists`. Result: `bench/results/extract-eval-qwen3.5-9b-v3-20261214-224145.json`.
+  - The prompt stays at v2, word for word. The fix lives in what the model is shown and in the code after it.
+- **Measured** (Qwen3.5-9B, llama.cpp, temperature 0, 60 turns):
+  - End to end (`bench/extract_compare.py`), two runs on the final code. v0.3.0 is `bfd4c6c` and v0.3.1 is `dc7c69e`. Results: `bench/results/extract-compare-qwen3.5-9b-20261215-120305.json` and `-120445.json`:
+
+      | | v0.3.0 | v0.3.1 |
+      | --- | --- | --- |
+      | rows right (of 60) | 55, 54 | 60, 59 |
+      | known facts: restatement → NONE, change → UPDATE (of 7) | 3, 3 | 7, 7 |
+      | updates right (of 3) | 1, 1 | 3, 3 |
+      | user facts filed under another entity | 9, 10 | 0, 0 |
+      | recited memory stored (of 5 recital rows) | 0, 0 | 0, 0 |
+      | model calls | 51, 51 | 41, 41 |
+
+    - Four rows flip in both runs: `known_restate_from` and `known_restate_name` (v0.3.0 stored a duplicate), and `known_update_moved` and `known_update_job` (v0.3.0 added where it should update).
+    - Two earlier runs at `b5fa1a0`, before the subject rule (`-20261214-224625.json`, `-224825.json`), give the same picture: v0.3.0 54 and 54, v0.3.1 59 and 60.
+    - Across all four runs, `parked_airport` is model noise on both releases: it fails 3 times on v0.3.0 and once on v0.3.1. `instr_no_lists` fails all 4 times on v0.3.0 and once on v0.3.1.
+    - The 10 fewer calls are the question-only gate and the known-fact check. On the 14 recital, injected-block and question rows, v0.3.0 calls the model on 13 and v0.3.1 on 3: the 3 that also state something new.
+  - Prompt level (`bench/extract_eval.py`, the 48 rows without `known`): store precision 1.00, recall 1.00, durability 0.96 (`mq_ask_and_assert` marked temporary), 21 of 48 gated, median 0.87 s per turn sent (`bench/results/extract-eval-qwen3.5-9b-v2-20261215-120520.json`).
+  - Real bge-small (`tests/test_slow_fastembed.py`): the four live duplicates, stored the way v0.3.0 stored them, are all found as restatements, and the repair merges all four.
+- **Caveats:**
+  - Qwen on v0.3.0 does **not** reproduce the live failure: it stores nothing from the recited replies. The live extractor was the Hermes main model, which wasn't re-run. That layer is proven by the FakeLLM tests, where a model that does copy the reply stores nothing, and by v0.3.1 making no model call on recital and question turns that state nothing new.
+  - llama.cpp at temperature 0 is not fully deterministic, so a row can flip between runs.
+- **Still open:** a forget deletes the source turn's episode, but an assistant reply that later recited the fact is a separate episode and stays. It is never extracted, because replies aren't a source now, but it is still in the episode log.

@@ -2,7 +2,33 @@
 
 One entry per release. Numbers come from committed files under [`bench/results/`](bench/results/) (see [docs/benchmarks.md](docs/benchmarks.md)); design decisions are in [docs/decisions.md](docs/decisions.md).
 
-## v0.3.0 (unreleased)
+## v0.3.1 (unreleased)
+
+Fixes a v0.3.0 bug seen on the first night live: asking "can you tell me something about myself" twice stored Jarvis's answer, recited from memory, as four new facts. They were filed under a new "Ishaan" entity, duplicated facts about the user, and nightly dedupe refused to merge them (D-055). No schema change, so v0.3.0 can still open the database.
+
+**Facts come only from the user's words**
+- The extractor no longer sees the assistant's reply to the turn, which is where recalled memory gets recited. For context it gets the assistant's message *before* the turn, which may be the question the user is answering.
+- A recalled-memory block a host pasted into a turn (Hermes's `<memory-context>` fence, or Hearth's own recall and profile blocks) is removed before the turn is stored or extracted.
+- A candidate fact whose names or numbers appear only in the assistant's message is dropped.
+
+**Gate**
+- A turn that only asks and asserts nothing ("tell me about myself", "what do you know about me", "where am I from?") is skipped with no model call. "where am I from? I moved to Portland" is still extracted.
+
+**Known facts**
+- Before an ADD, each candidate is checked against current facts, whatever their subject, and against the facts recalled for that turn. A restatement becomes NONE without a model call.
+- Recalled facts close to a candidate go to the decision step, so a real change becomes an UPDATE.
+
+**The user is one entity**
+- "user", "the user", "me", the new `owner_names` setting, and names learned from facts ("The user's name is Ishaan") all resolve to the user. A fact that starts with one of those names is stored as "The user ...".
+- A fact worded "The user ..." is filed under the user, whatever subject the model gave it.
+- Dedupe ignores a subject's own names and aliases when it looks for differing names.
+- On open, entities that are really the user are folded into it, once and in one transaction, after a backup to `memory.db.bak-repair-<timestamp>`. Their facts that only repeat a fact about the user are merged into it. `hearth repair [--dry-run]` shows or runs the same repair.
+
+**Evals**
+- `tests/data/extract_eval.jsonl` grows from 43 to 60 turns: memory recited back, question-only turns, restatements of known facts, real updates.
+- `bench/extract_compare.py` runs every turn through the whole write path of several releases, on a real model.
+
+## v0.3.0
 
 Upgrading migrates the database to schema v2. Hearth backs the database up to `memory.db.bak-v1-<timestamp>` first. See [docs/hermes.md](docs/hermes.md) for upgrade and rollback steps. v0.2.x refuses a v2 database, so rolling back means restoring that backup.
 

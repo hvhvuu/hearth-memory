@@ -67,11 +67,12 @@ Quality is tracked on `tests/data/recall_eval.jsonl` with `bench/recall_eval.py`
 
 **Direct** (`remember`, CLI, MCP `memory_remember`): resolve or create the subject entity, check for an exact duplicate (D-011), embed, `add_fact`. With an LLM configured, the candidate instead goes through the same decide/commit step as extraction (D-031). `add_fact` is one transaction covering the fact row, FTS (via trigger), the BLOB, vec0 if enabled, the audit row and the `vec_gen` bump. After commit it patches the NumPy index under the write lock (D-021).
 
-**Conversation** (`observe_turn`, Hermes `sync_turn`): one short transaction logs the user and assistant turns (`add_turn`), then the user episode id goes on the writer queue. Never blocks the reply. On the writer thread, `Extractor.process` runs (§10.1, D-031):
+**Conversation** (`observe_turn`, Hermes `sync_turn`): one short transaction logs the user and assistant turns (`add_turn`), with any recalled-memory block a host pasted into them removed first (`strip_injected_memory`, D-055). Then the user episode id goes on the writer queue. Never blocks the reply. On the writer thread, `Extractor.process` runs (§10.1, D-031):
 1. **Scrub** secrets; a turn that's mostly secret is skipped (`extracted = 2`).
-2. **Gate** (on the wake-stripped turn, D-032): too short, a device command, whole-utterance chit-chat, or nothing personal → skipped, with no LLM call. Over the hourly cap (D-034) the turn stays pending.
-3. **Extract**: one JSON LLM call returns candidate facts with subjects, kinds, dates and relations.
-4. **Compare**: up to 5 current facts about the same subject, from FTS and vector hits.
+2. **Gate** (on the wake-stripped turn, D-032): too short, a device command, whole-utterance chit-chat, nothing personal, or a question that asserts nothing ("tell me about myself", D-055) → skipped, with no LLM call. Over the hourly cap (D-034) the turn stays pending.
+3. **Extract**: one JSON LLM call returns candidate facts with subjects, kinds, dates and relations. The model sees the user's words and, as context only, the assistant's message *before* the turn, never its reply (which can recite memory). A candidate whose names or numbers appear only in that context is dropped (D-055).
+4. **Compare**: up to 5 current facts about the same subject, from FTS and vector hits. Any name for the user (`user`, `me`, `owner_names`, learned names) is the user, and such a fact is worded "The user ..." (D-055).
+4b. **Known facts** (D-055): a candidate that only restates a current fact, about any subject or recalled for this turn, is NONE with no LLM call. It counts as a restatement when its words are the same, or when it is at least `dedupe_threshold` similar with no new name or number, the same people, and the same negation. Recalled facts close to a candidate also go to step 5, so a change can become an UPDATE.
 5. **Decide**: one JSON LLM call for the batch returns ADD / UPDATE(id) / DELETE(id) / NONE per candidate. The call is skipped when nothing similar exists. Invalid decisions are dropped.
 6. **Commit**: `add_fact` / `supersede` / `retract` plus relations, each in its own transaction.
 7. **Profile**: rebuild if a user instruction, preference or attribute changed.

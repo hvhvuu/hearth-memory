@@ -118,13 +118,24 @@ python bench/recall_compare.py --code d4a9ddd --code HEAD \
 
 There are two views:
 - `llm`: the prompt alone, every turn sent to the model;
-- `pipeline`: what Hearth would store. The write gate runs first, then the model, then the device-action filter. The README uses `pipeline`.
+- `pipeline`: what Hearth would store. The write gate runs first, then the model, then the filters for device actions and for facts taken from the assistant's words. The README uses `pipeline`.
 
-**Data:** [`tests/data/extract_eval.jsonl`](../tests/data/extract_eval.jsonl), 43 synthetic turns:
+**Data:** [`tests/data/extract_eval.jsonl`](../tests/data/extract_eval.jsonl), 60 synthetic turns (43 until v0.3.0):
 - durable facts and temporary facts;
 - standing instructions and retractions;
 - device commands, questions, small talk;
-- ambient speech, such as a TV in the background.
+- ambient speech, such as a TV in the background;
+- since v0.3.1 (D-055):
+  - the assistant reciting memory back, as the reply, as the earlier message, or as a pasted `<memory-context>` block;
+  - questions about the user that assert nothing;
+  - restatements of known facts, and real changes to them.
+
+A row can carry:
+- `context`: the assistant's message before the turn;
+- `forbid`: a pattern no stored fact may match;
+- `known`: facts already stored.
+
+`expect` can be `update`. The 12 rows with `known` facts need a store and the decision step, so `bench/extract_eval.py` scores the other 48 and `bench/extract_compare.py` scores all 60.
 
 Only the prompt and these turns are sent to the endpoint.
 
@@ -134,13 +145,34 @@ Only the prompt and these turns are sent to the endpoint.
 - the prompt version and the prompt's SHA-256;
 - per-turn latency, request count and token counts.
 
-**Leaves out:** the decision step (update or retract against existing facts), which the scripted conversation tests cover with a fake model. Also any effect of the LLM server being busy with other requests.
+**Leaves out:** the decision step (update or retract against existing facts); `bench/extract_compare.py` covers it. Also any effect of the LLM server being busy with other requests.
 
 **Reproduce:**
 
 ```bash
-EXTRACT_EVAL_BASE_URL=http://<llama.cpp host>:8080/v1 python bench/extract_eval.py --model qwen3.5-9b --prompt v2
+EXTRACT_EVAL_BASE_URL=http://<llama.cpp host>:8080/v1 python bench/extract_eval.py --model qwen3.5-9b
 # --prompt v1 scores the v0.2 prompt; --api-key-env NAME for hosted endpoints
+```
+
+**End to end, across releases** (`bench/extract_compare.py`, D-055). Measures what each release actually *stores*. Every turn runs through a fresh engine with the row's `known` facts stored, then:
+- the turn's prefetch recall;
+- `observe_turn` with the reply (and with the earlier message when the row has `context`);
+- extraction, the filters, the known-fact check, the decision step, and the commit.
+
+Each `--code` commit runs from its own temporary worktree, in its own process, using only engine APIs every release has. Reported per release:
+- rows right;
+- precision and recall on "should store";
+- updates right;
+- rows where recited memory was stored;
+- new facts worded "The user ..." but filed under another entity;
+- model calls;
+- which rows changed between releases.
+
+Unlike `extract_eval.py`, the prompt carries the real date and time, not a fixed one. With llama.cpp at temperature 0, a turn's outcome can still change between runs (across four runs, two of the 60 turns did: `parked_airport` and `instr_no_lists`), so run it more than once.
+
+```bash
+EXTRACT_EVAL_BASE_URL=http://<llama.cpp host>:8080/v1 python bench/extract_compare.py \
+    --code bfd4c6c --code HEAD --data HEAD:tests/data/extract_eval.jsonl
 ```
 
 ## Consolidation
@@ -203,7 +235,7 @@ Each table cell cites its file and JSON path in the Sources list under the table
 | Recall hit@1 / hit@5 | `python bench/recall_eval.py --committed-only` | `defaults.hit@1`, `defaults.hit@5` |
 | Small talk that injected memory | same file | `defaults.false_inject_rate` |
 | Recall p50 / p95, mini PC, 10k facts | `hearth bench latency --facts 10000 --out ...` on the mini PC | `scenarios.warm.total.p50`, `.p95` |
-| Extraction precision / recall | `python bench/extract_eval.py --model qwen3.5-9b --prompt v2` | `score.pipeline.store_precision`, `.store_recall` |
+| Extraction precision / recall | `python bench/extract_eval.py --model qwen3.5-9b` | `score.pipeline.store_precision`, `.store_recall` |
 
 The "Voice turn with memory" column comes from the owner's Home Assistant voice pipeline, not from a script in `bench/`. Those numbers are **manual measurements**: read by hand from the pipeline's debug view and recorded in `bench/results/manual-*.json`. Each file has `"manual": true`, the method, the source, the date, the model and the observed values. The README cites them with a "(manual)" label, which the check enforces in both directions. A manual file has no command, commit or raw data, so treat it as an observation, not a benchmark.
 

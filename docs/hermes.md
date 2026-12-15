@@ -10,7 +10,7 @@ Hearth plugs into [Hermes Agent](https://github.com/NousResearch/hermes-agent) a
 | --- | --- |
 | `system_prompt_block()` | The core profile: your instructions, preferences and attributes, at most about 300 tokens. No LLM call. |
 | `prefetch(query)` | Hybrid recall, before the model call. It runs only when the query is about you (a first-person word or a known name); device commands and small talk skip it. Returns `""` when nothing is relevant. |
-| `sync_turn(user, assistant)` | Logs the exchange in one short insert, then queues extraction on a background thread. Never blocks the reply. |
+| `sync_turn(user, assistant)` | Logs the exchange in one short insert, then queues extraction on a background thread. Never blocks the reply. Facts come only from your words: the reply is never shown to the extractor (it may recite recalled memory), and any `<memory-context>` block in the turn is dropped before it's stored (v0.3.1, D-055). |
 | `queue_prefetch(query)` | Warms the query-embedding cache in the background. |
 | `on_memory_write(...)` | Mirrors Hermes's built-in memory writes as facts. Secrets are skipped. |
 | `on_session_end` | Waits a bounded 5 s for queued extraction. |
@@ -66,6 +66,7 @@ Since v0.2.2 a pip-installed copy also loads (through its `hermes_agent.memory_p
    - To use *only* that endpoint, also set `"llm_mode": "openai_compat"`.
    - An API key goes in Hermes's `.env` as `HEARTH_LLM_API_KEY`, never in `hearth.json`.
    - Any other Hearth setting (see the README's Configuration section) can go in the same file.
+   - `"owner_names": ["Ishaan", "Ish"]` (optional): names you go by. Hearth also learns them from facts like "my name is ...". A fact about any of them is a fact about *you*, never about a separate person (v0.3.1).
 3. **Restart the Hermes gateway,** then check `hermes memory status`.
 
 Data lives in `<hermes_home>/hearth/memory.db`. The embedding model downloads to `<hermes_home>/hearth/models` on first start (about 130 MB, once). The database is listed in `backup_paths`, so Hermes backups include it.
@@ -99,7 +100,7 @@ model:
 - **Give llama-server two slots.** Start it with `-np 2`, and a `-c` big enough that each slot keeps Hermes's 64k minimum (`-c 131072`). Hearth's extraction is a background `json_schema` call that can arrive while the server is still speaking the reply to the next turn. Hermes's own docs warn that a single-slot llama.cpp server receiving a `json_schema` request mid-reply can answer the *reply* with that JSON; Hermes delays its own title calls for this reason. Hearth hasn't reproduced this, but a second slot rules it out and keeps extraction from queueing ahead of a reply.
 - **Or keep extraction off the main slot entirely:** route the `hearth_extraction` auxiliary task elsewhere, or set `llm_base_url` / `llm_model` / `"llm_mode": "openai_compat"` in `hearth.json` to call a second server directly.
 - **`--jinja`** is needed for Hermes's tool calls; Hearth's extraction doesn't need it.
-- **Quality:** the extraction eval was run against Qwen3.5-9B on llama.cpp in JSON mode through the `openai_compat` path (decisions D-046): store precision 1.00 and recall 0.96 on 43 turns, a median 0.86 s of model time per turn sent (`bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json`). Through Hermes the request goes as `json_schema` instead; Hearth tolerates a leading `<think>` block either way.
+- **Quality:** the extraction eval was run against Qwen3.5-9B on llama.cpp in JSON mode through the `openai_compat` path (decisions D-046): store precision 1.00 and recall 0.96 on 43 turns, a median 0.86 s of model time per turn sent (`bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json`). With v0.3.1's 48 prompt-level turns (memory recitals and question-only turns added), precision and recall are both 1.00, with a median 0.87 s (`bench/results/extract-eval-qwen3.5-9b-v2-20261215-120520.json`). Through Hermes the request goes as `json_schema` instead; Hearth tolerates a leading `<think>` block either way.
 
 ## Looking at and maintaining memory
 
@@ -111,6 +112,7 @@ hearth --data-dir <hermes_home>/hearth consolidate --dry-run  # what the nightly
 hearth --data-dir <hermes_home>/hearth consolidate            # run it now
 hearth --data-dir <hermes_home>/hearth export-obsidian <vault_dir>
 hearth --data-dir <hermes_home>/hearth report               # counts and timings of live use, no text
+hearth --data-dir <hermes_home>/hearth repair --dry-run     # entities that are really you, and what would merge
 ```
 
 - **Nightly consolidation** runs inside Hermes, on the first activity after 03:00 local time, at most once a day. It:
@@ -174,6 +176,21 @@ The same two lines also go to Hermes's logs through the `hermes_plugins.hearth` 
 If `logging.level` in `config.yaml` is above INFO, only the failures appear.
 
 After a few voice turns, `hearth --data-dir <hermes_home>/hearth extract --show` lists turns still pending, and `stats` shows `facts_current` growing.
+
+## Upgrading to v0.3.1
+
+v0.3.1 fixes the v0.3.0 bug where asking "tell me something about myself" stored Jarvis's answer as new facts about a separate "<your name>" entity (D-055). There's no schema change, so v0.3.0 can still open the database.
+
+1. Install it pinned to its commit, then restart the gateway (same command as below, with the v0.3.1 SHA).
+2. On its first start Hearth repairs the damage once. It learns your name from facts like "The user's name is ...", or from `owner_names`, and finds entities that are really you. It backs the database up as `memory.db.bak-repair-<UTC time>`, then in one transaction:
+   - moves their facts and links onto you;
+   - merges the facts that only repeat one already stored about you, keeping the original;
+   - deletes the duplicate entity.
+
+   When there's nothing to repair, it writes nothing and makes no backup. `agent.log` shows `hearth: folded N entities into the user ...`.
+3. To see it first: stop the gateway, run `hearth --data-dir <hermes_home>/hearth repair --dry-run`, then start the gateway.
+
+**Rollback to v0.3.0:** reinstall the v0.3.0 commit. The repaired database works there as it is. To also undo the repair, stop the gateway, move `memory.db`, `-wal` and `-shm` aside and copy `memory.db.bak-repair-<UTC time>` to `memory.db`, as in step 4 of Rollback below.
 
 ## Upgrading to v0.3
 
