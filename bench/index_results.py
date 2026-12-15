@@ -109,6 +109,11 @@ def _what(kind: str, d: dict[str, Any]) -> str:
             f"v{r.get('hearth')} {r['score'].get('correct')}/{r['score'].get('rows')} correct, "
             f"updates {r['score'].get('updates_correct')}, recited memory stored in "
             f"{r['score'].get('recited_memory_stored')}"
+            + (
+                f", user facts filed elsewhere {r['score']['facts_about_user_filed_elsewhere']}"
+                if "facts_about_user_filed_elsewhere" in r["score"]
+                else ""
+            )
             for r in d.get("runs") or []
         ]
         return f"extraction end to end, {d.get('model')}, code x one dataset: " + "; ".join(parts)

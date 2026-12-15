@@ -59,6 +59,22 @@ def test_score_the_live_bug_and_the_fix() -> None:
     assert fixed["correct"] == 3 and fixed["updates_correct"] == "1/1"
     assert fixed["store_precision"] == 1.0 and fixed["store_recall"] == 1.0
     assert fixed["by_category"] == {"known": "1/1", "recital": "2/2"}
+    assert fixed["facts_about_user_filed_elsewhere"] == 0
+
+
+def test_score_counts_user_facts_filed_under_another_entity() -> None:
+    score = _load().score
+    s = score(
+        ROWS[2:],
+        [
+            res(
+                "u",
+                updated=[["The user lives in Seattle.", "The user moved to Portland."]],
+                subjects={"The user moved to Portland.": "Portland"},
+            )
+        ],
+    )
+    assert s["correct"] == 1 and s["facts_about_user_filed_elsewhere"] == 1
 
 
 def test_eval_set_has_the_v031_cases() -> None:

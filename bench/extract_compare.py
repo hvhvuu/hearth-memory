@@ -95,6 +95,8 @@ def run_row(row: dict[str, Any], base: Any, emb: Any, llm: Any, engine_cls: Any)
             res = eng.process_episode(uid)
             ms = round((time.perf_counter() - t0) * 1000, 1)
             facts = {f.id: f for f in eng.store.all_facts()}
+            names = {e.id: e.name for e in eng.store.all_entities()}
+            written = [*res.added, *(n for _, n in res.updated)]
             out = {
                 "id": row["id"],
                 "status": res.status,
@@ -108,7 +110,11 @@ def run_row(row: dict[str, Any], base: Any, emb: Any, llm: Any, engine_cls: Any)
                 "unchanged": len(res.unchanged),
                 "llm_calls": res.llm_calls,
                 "ms": ms,
-                "new_entities": sorted({e.name for e in eng.store.all_entities()} - before),
+                "new_entities": sorted(set(names.values()) - before),
+                # which entity each new fact was filed under
+                "subjects": {
+                    facts[i].text: names.get(facts[i].subject_id) for i in written if i in facts
+                },
                 "known_ids": known,
             }
             eng.set_llm(None)
@@ -123,7 +129,9 @@ def score(rows: list[dict[str, Any]], results: list[dict[str, Any]]) -> dict[str
     matching replacement for ``update``. Any stored text or new entity matching ``forbid`` (memory
     recited back) makes the row wrong."""
     by_id = {r["id"]: r for r in rows}
-    tp = fp = fn = tn = leaked = updates_ok = updates = calls = 0
+    from hearthmem.identity import is_about_user
+
+    tp = fp = fn = tn = leaked = updates_ok = updates = calls = misfiled = 0
     cats: dict[str, list[int]] = {}
     wrong: list[dict[str, Any]] = []
     per_row: dict[str, bool] = {}
@@ -169,6 +177,12 @@ def score(rows: list[dict[str, Any]], results: list[dict[str, Any]]) -> dict[str
             problem = (
                 (problem + "; " if problem else "") + "recited memory stored: " + "; ".join(leak)
             )
+        # a fact about the user filed under another entity (older result files lack "subjects")
+        misfiled += sum(
+            1
+            for text, subj in (res.get("subjects") or {}).items()
+            if is_about_user(text) and subj != "user"
+        )
         per_row[res["id"]] = correct
         cat = cats.setdefault(row.get("category", "?"), [0, 0])
         cat[0] += correct
@@ -188,6 +202,7 @@ def score(rows: list[dict[str, Any]], results: list[dict[str, Any]]) -> dict[str
         "tn": tn,
         "updates_correct": f"{updates_ok}/{updates}",
         "recited_memory_stored": leaked,
+        "facts_about_user_filed_elsewhere": misfiled,
         "llm_calls": calls,
         "by_category": {c: f"{ok}/{n}" for c, (ok, n) in sorted(cats.items())},
         "wrong": wrong,
@@ -262,6 +277,7 @@ def main() -> int:
                     f"{ref:<8} v{res['hearth']:<8} correct {s['correct']}/{s['rows']}  "
                     f"P {s['store_precision']:.2f} R {s['store_recall']:.2f}  updates "
                     f"{s['updates_correct']}  recited stored {s['recited_memory_stored']}  "
+                    f"user facts filed elsewhere {s['facts_about_user_filed_elsewhere']}  "
                     f"calls {s['llm_calls']}  ({time.perf_counter() - t0:.0f} s)\n"
                     f"         {s['by_category']}"
                 )
