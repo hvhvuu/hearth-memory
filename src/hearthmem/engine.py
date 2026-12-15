@@ -415,6 +415,11 @@ class HearthEngine:
         if ids:
             self.store.forget(ids, reason)
             self.rebuild_profile()
+            if self.config.obsidian_vault is not None:
+                # the vault is a copy: re-export so the forgotten text leaves it too (D-051)
+                from .obsidian import export_if_configured
+
+                self.writer.submit(lambda: export_if_configured(self))
         return targets
 
     # ------------------------------------------------------------------ consolidation

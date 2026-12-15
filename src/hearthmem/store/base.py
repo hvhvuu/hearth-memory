@@ -80,6 +80,14 @@ class MemoryStore(ABC):
     ) -> list[tuple[Relation, Entity]]: ...
 
     @abstractmethod
+    def all_entities(self) -> list[Entity]:
+        """*Extension (v0.3).* Every entity, in id order (exports)."""
+
+    @abstractmethod
+    def all_relations(self, current_only: bool = True) -> list[Relation]:
+        """*Extension (v0.3).* Every (current) relation, in id order (exports)."""
+
+    @abstractmethod
     def relations_for_facts(self, fact_ids: Sequence[int]) -> list[Relation]:
         """*Extension (v0.3).* Current relations backed by any of these facts."""
 

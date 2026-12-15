@@ -660,6 +660,18 @@ class SQLiteStore(MemoryStore):
             out.extend(_row_to_entity(r) for r in rows)
         return out
 
+    def all_entities(self) -> list[Entity]:
+        rows = self._r().execute("SELECT id, name, type, aliases FROM entities ORDER BY id")
+        return [_row_to_entity(r) for r in rows.fetchall()]
+
+    def all_relations(self, current_only: bool = True) -> list[Relation]:
+        cond = f"WHERE {_CURRENT_REL}" if current_only else ""
+        rows = self._r().execute(
+            "SELECT r.id, r.src_id, r.rel, r.dst_id, r.fact_id, r.valid_from, r.valid_to "
+            f"FROM relations r {cond} ORDER BY r.id"
+        )
+        return [Relation(*r) for r in rows.fetchall()]
+
     def upsert_relation(
         self, src_id: int, rel: str, dst_id: int, fact_id: int | None = None
     ) -> int:

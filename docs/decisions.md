@@ -495,3 +495,20 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
   - The graph step is p50 0.36 ms and p95 3.1–3.5 ms.
   - Total p95 is 27–29 ms against 25 ms for v0.2.2, run back-to-back in both orders (`bench/results/latency-windows-v0.*-20261214-185436.json` and `-185521.json`).
   - Most of the step is loading up to 8 neighbors' current facts to rank them by cosine.
+
+### D-051: Obsidian export is one-way and only touches its own notes · v0.3 · accepted
+- **What** (`hearth export-obsidian <vault_dir>`, `hearthmem/obsidian.py`): one note per entity in `<vault>/Hearth/`, plus `Index.md` (entities by type, with current-fact counts). Each note has:
+  - front-matter (`hearth: managed`, id, type, aliases);
+  - current facts as bullets (kind, since, "temporary until", noted date, id);
+  - relations as `[[links]]`;
+  - a History section with replaced, expired and ended facts.
+  - The user's note is `Me.md` (alias `user`). Episode text is never exported.
+- **Safety:**
+  - The vault folder must already exist (a typo doesn't create a vault), and nothing outside `Hearth/` is written.
+  - A file is overwritten or removed only if its front-matter has `hearth: managed`. If one of the owner's own notes already has an entity's name, Hearth writes `Sam (person 2).md` instead and links to that.
+  - File names are safe on Windows: reserved names, `<>:"/\|?*`, and Obsidian's `[]#^` are handled; names are unique case-insensitively.
+  - Writes are atomic (temp file, then rename) and skipped when nothing changed, so Obsidian Sync and git see no churn.
+- **Forget reaches the vault:** with `obsidian_vault` set, `forget` queues a re-export on the writer thread. Managed notes for entities left with no facts and no current relations are **removed**, so forgotten text doesn't live on in a copy. They are Hearth's files by the marker rule; the owner's files are never deleted.
+- **Automatic export:** after each consolidation run when `obsidian_vault` is set; the run record counts the notes written. A failed export logs one WARNING and never breaks consolidation or forget.
+- **`hearth facts [--all] [--entity NAME] [--json]`** lists ids, kind, durability, expiry (UTC), since, noted date and state (current, replaced by #n, ended, expired), replacing the owner's raw-SQL one-liner.
+- One-way for v0.3: edits made in Obsidian are overwritten. Reading them back would make the vault a second write path with its own forget semantics; deferred.

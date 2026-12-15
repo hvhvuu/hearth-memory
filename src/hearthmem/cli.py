@@ -346,6 +346,65 @@ def cmd_consolidate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fact_row(f: Fact, subject: str) -> str:
+    if f.superseded_by is not None:
+        state = f"replaced by #{f.superseded_by} {(f.valid_to or '')[:10]}"
+    elif f.is_expired() and f.valid_to is None:
+        state = "expired (open until consolidation)"
+    elif f.valid_to is not None:
+        state = f"ended {f.valid_to[:10]}" + (" (expired)" if f.expires_at else "")
+    else:
+        state = "current"
+    expires = (f.expires_at or "")[:16].replace("T", " ")
+    return (
+        f"#{f.id:<5} {f.kind:<12} {f.durability:<9} {expires:<16} {(f.valid_from or '')[:10]:<10} "
+        f"{f.created_at[:10]:<10} {state:<24} {subject}: {f.text}"
+    )
+
+
+def cmd_facts(args: argparse.Namespace) -> int:
+    """List facts with ids, kind, durability, expiry and dates (current only by default)."""
+    with _engine(args) as eng:
+        if args.entity:
+            ent = eng.resolve_entity(args.entity)
+            if ent is None or ent.id is None:
+                print(f"no entity named {args.entity!r}", file=sys.stderr)
+                return 1
+            facts = eng.store.facts_about(ent.id, current_only=not args.all)
+        else:
+            facts = eng.store.all_facts(current_only=not args.all)
+        ids = {f.subject_id for f in facts if f.subject_id is not None}
+        names = {e.id: e.name for e in eng.store.get_entities(list(ids))}
+    if args.json:
+        _print_json([{**f.to_dict(), "subject": names.get(f.subject_id or -1)} for f in facts])
+        return 0
+    print(
+        f"{'id':<6} {'kind':<12} {'durable?':<9} {'expires (UTC)':<16} {'since':<10} "
+        f"{'noted':<10} {'state':<24} subject: text"
+    )
+    for f in facts:
+        print(_fact_row(f, names.get(f.subject_id or -1, "?")))
+    print(f"{len(facts)} {'facts' if args.all else 'current facts'}")
+    return 0
+
+
+def cmd_export_obsidian(args: argparse.Namespace) -> int:
+    from .obsidian import MARKER, export_obsidian
+
+    with _engine(args) as eng:
+        report = export_obsidian(eng, Path(args.vault_dir))
+    if args.json:
+        _print_json(report.to_dict())
+        return 0
+    print(
+        f"{report.folder}: {report.notes} notes, {report.written} written, "
+        f"{report.unchanged} unchanged, {report.removed} stale notes removed"
+    )
+    for name in report.skipped:
+        print(f"  left alone (no '{MARKER}' marker): {name}")
+    return 0
+
+
 def cmd_import_hermes(args: argparse.Namespace) -> int:
     from .importers import find_hermes_files, read_hermes_memory
 
@@ -519,6 +578,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true", help="report what would change; write nothing")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_consolidate)
+
+    s = sub.add_parser("facts", help="list facts with ids, kind, durability, expiry and dates")
+    s.add_argument("--all", action="store_true", help="include replaced and expired facts")
+    s.add_argument("--entity", metavar="NAME", help="only facts about this entity")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_facts)
+
+    s = sub.add_parser(
+        "export-obsidian",
+        help="write one note per entity into <vault_dir>/Hearth/ (one-way)",
+    )
+    s.add_argument("vault_dir", help="the Obsidian vault folder (must exist)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_export_obsidian)
 
     s = sub.add_parser("import-hermes", help="seed from Hermes USER.md / MEMORY.md")
     s.add_argument("--hermes-home", required=True, help="Hermes home (contains memories/)")

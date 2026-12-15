@@ -15,6 +15,7 @@ One pass, in this order:
    by a one-line summary of the facts they produced, or deleted when they produced none.
    Pending episodes are never touched; redacted (``[forgotten]``) ones stay redacted.
 4. **Core profile** rebuilt (written only if its text changed).
+5. **Obsidian export** when ``obsidian_vault`` is set (:mod:`.obsidian`).
 
 Running it twice changes nothing the second time. It runs on the engine's writer thread
 (:meth:`HearthEngine.maybe_consolidate`) or on demand (``hearth consolidate``).
@@ -238,6 +239,13 @@ def consolidate(
     else:
         before = store.get_profile() or ""
         report.profile_changed = engine.rebuild_profile() != before
+
+    # 5. Obsidian (D-051), when configured; a failed export is logged, never raised
+    if not dry_run and cfg.obsidian_vault is not None:
+        from .obsidian import export_if_configured
+
+        exported = export_if_configured(engine)
+        report.exported = exported.written if exported is not None else None
 
     report.duration_ms = round((time.perf_counter() - t0) * 1000, 1)
     if not dry_run:
