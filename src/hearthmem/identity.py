@@ -1,13 +1,18 @@
 """The user's own entity (v0.3.1, D-055): "user", "the user", "me" and the owner's names are one.
 
 Names for the user come from three places: ``Config.owner_names``, the aliases stored on the
-``user`` entity, and the user's own facts ("The user's name is Ishaan", "The user wants to be
-called Ish"). Any of them, used as a subject, resolves to the ``user`` entity; a fact that starts
-with one is stored as "The user ..."; and dedupe ignores them when it compares two facts.
+``user`` entity, and the user's own facts, only when the fact starts with the user and states
+their name ("The user's name is Ishaan", "The user goes by Ish", "The user wants to be called
+Ish"). The store keeps which facts taught each learned name, so ``hearth names --remove`` and
+forgetting the fact can take it back. Any of them, used as a subject, resolves to the ``user``
+entity; a fact that starts with one is stored as "The user ..."; and dedupe ignores them when it
+compares two facts.
 
 :func:`plan_self_repair` finds the damage done before this existed: entities named after the user
-(the live case was "Ishaan", holding word-for-word copies of facts about "user"), which
-:meth:`HearthEngine.repair_self_entity` folds back into ``user`` after backing the file up.
+(the live case was "Ishaan", holding copies of facts about "user"), which
+:meth:`HearthEngine.repair_self_entity` folds back into ``user`` after backing the file up. It
+folds on its own only what is clearly the user: a person entity whose every fact is worded about
+the user or restates one. Anything else is held for ``hearth repair --fold``.
 """
 
 from __future__ import annotations
@@ -31,34 +36,50 @@ SELF_WORDS = frozenset({"user", "the user", "me", "myself", "i", "self", "the us
 
 #: A name: one to three capitalized words ("Ish", "Ishaan", "Ishaan Verma").
 _NAME = r"([A-Z][\w'\-]*(?:\s+[A-Z][\w'\-]*){0,2})"
-#: Facts that state the user's name. Prefixes are case-insensitive; the name must be capitalized.
+#: Facts that state the user's name. Each starts with the user as the subject; a name mentioned
+#: anywhere else ("The user's sister wants people to call her Priya") is someone else's. Prefixes
+#: are case-insensitive; the name must be capitalized.
+_WANTS = r"(?:wants|would\s+like|likes|prefers|asked|asks)"
 _NAME_FACTS = (
+    # The user's (first/full/preferred ...) name is X
     re.compile(
-        r"^(?i:(?:the\s+)?user(?:'s)?\s+(?:(?:first|full|real|given|preferred)\s+)?"
+        r"^(?i:(?:the\s+)?user(?:'s)?\s+(?:(?:first|full|real|given|preferred|legal)\s+)?"
         r"(?:name|nickname)\s+is\s+)" + _NAME
     ),
+    # The user goes by X / is called X / is named X
+    re.compile(r"^(?i:(?:the\s+)?user\s+(?:is\s+(?:called|named)|goes\s+by)\s+)" + _NAME),
+    # The user wants to be called X
+    re.compile(r"^(?i:(?:the\s+)?user\s+" + _WANTS + r"\s+to\s+be\s+called\s+)" + _NAME),
+    # The user wants the assistant to call the user (them/him/her) X
     re.compile(
-        r"^(?i:(?:the\s+)?user\s+(?:is\s+(?:called|named)|goes\s+by|(?:wants|likes|prefers|"
-        r"asked)\s+(?:the\s+assistant\s+)?to\s+(?:be\s+)?call(?:ed)?(?:\s+(?:them|him|her))?\s+))"
-        + _NAME
+        r"^(?i:(?:the\s+)?user\s+" + _WANTS + r"\s+(?:the\s+assistant|you|everyone|people)\s+"
+        r"to\s+call\s+(?:the\s+user|them|him|her)\s+)" + _NAME
     ),
-    re.compile(r"(?i:\bcall\s+(?:the\s+user|them|him|her)\s+)" + _NAME),
 )
+
+
+def self_name_in(text: str) -> str | None:
+    """The name a fact about the user says they go by, or None."""
+    clean = " ".join(text.split())
+    if not is_about_user(clean):
+        return None
+    for pat in _NAME_FACTS:
+        m = pat.match(clean)
+        if m is not None:
+            name = m.group(1).strip(" .,'\"")
+            if name and norm_name(name) not in SELF_WORDS:
+                return name
+            return None
+    return None
 
 
 def learned_self_names(texts: Iterable[str]) -> list[str]:
     """Names the user goes by, from the text of facts about the user."""
     out: list[str] = []
     for text in texts:
-        clean = " ".join(text.split())
-        for pat in _NAME_FACTS:
-            m = pat.search(clean)
-            if m is None:
-                continue
-            name = m.group(1).strip(" .,'\"")
-            if name and norm_name(name) not in SELF_WORDS and name not in out:
-                out.append(name)
-            break
+        name = self_name_in(text)
+        if name and name not in out:
+            out.append(name)
     return out
 
 
@@ -69,16 +90,15 @@ _USERS = re.compile(r"^(?:the\s+)?user's\s+((?:[\w'-]+\s+){0,2}[\w'-]+)", re.IGN
 def is_about_user(text: str) -> bool:
     """A fact worded about the user, whatever subject the model gave it (v0.3.1, D-055):
     "The user moved to Portland." (Qwen says subject "Portland"), "The user's name is Ishaan."
-    (subject "Ishaan"), "The user's favorite band is Radiohead.". Not "The user's sister Priya
-    lives in Denver.": that one is about the sister, filed under her name."""
+    (subject "Ishaan"), "The user's favorite band is Radiohead.". Never "The user's sister
+    ...", "The user's dog ..." or "The user's coworker ...": those are about someone else, and
+    are checked first, before anything else could read a name in them as the user's."""
     clean = " ".join(text.split())
-    if _USER_SUBJECT.match(clean) or learned_self_names([clean]):
-        return True
     m = _USERS.match(clean)
-    if m is None:
-        return False
-    words = [w.lower().removesuffix("'s") for w in m.group(1).split()]
-    return not any(w in ROLE_WORDS or w.removesuffix("s") in ROLE_WORDS for w in words)
+    if m is not None:
+        words = [w.lower().removesuffix("'s") for w in m.group(1).split()]
+        return not any(w in ROLE_WORDS or w.removesuffix("s") in ROLE_WORDS for w in words)
+    return _USER_SUBJECT.match(clean) is not None
 
 
 def name_tokens(names: Iterable[str]) -> frozenset[str]:
@@ -112,12 +132,22 @@ def comparable(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------- repair
+#: Entity types that can be the user. A pet, place, org or device that shares a name never is.
+FOLDABLE_TYPES = frozenset({"person", "self"})
+
+
 @dataclass(slots=True)
 class SelfRepairReport:
-    """What :meth:`HearthEngine.repair_self_entity` did, or would do. Ids and counts only."""
+    """What :meth:`HearthEngine.repair_self_entity` did, or would do. Ids, names and counts."""
 
     dry_run: bool = False
+    #: names of the user learned (or, in a dry run, that would be learned) from facts: fact ids
+    learned: dict[str, list[int]] = field(default_factory=dict)
     entities: list[int] = field(default_factory=list)  # entity ids folded into "user"
+    #: per folded entity: {"id", "name", "type", "facts"}
+    folds: list[dict[str, Any]] = field(default_factory=list)
+    #: entities that share a name with the user but were left alone: also "reason"
+    held: list[dict[str, Any]] = field(default_factory=list)
     facts_moved: int = 0  # current facts re-pointed at "user"
     merges: list[tuple[int, int]] = field(default_factory=list)  # (duplicate id, kept id)
     backup: str | None = None
@@ -132,36 +162,77 @@ class SelfRepairReport:
         return out
 
 
-def plan_self_repair(engine: HearthEngine) -> SelfRepairReport:
+def plan_self_repair(
+    engine: HearthEngine,
+    *,
+    extra_names: Iterable[str] = (),
+    fold: Iterable[int] = (),
+) -> SelfRepairReport:
     """Read-only plan: which entities are really the user, and which of their facts restate a
-    fact already stored about the user (those are merged into it; the rest just move)."""
+    fact already stored about the user (those are merged into it; the rest just move).
+
+    ``extra_names`` are names not stored yet (a dry run plans with the names a real run would
+    learn first). An entity is folded on its own only if it is a person, and every current fact
+    under it is worded about the user or restates a fact about the user; one with no facts
+    only if no relation names it. Anything else is held, unless its id is in ``fold`` (the
+    owner chose it with ``hearth repair --fold``)."""
     store = engine.store
     self_id = engine.self_entity_id()
-    names = engine.self_names()
+    names = list(dict.fromkeys([*engine.self_names(), *extra_names]))
     keys = {norm_name(n) for n in names} | SELF_WORDS
+    forced = {int(i) for i in fold}
     report = SelfRepairReport()
-    dups = [
+    cands = [
         e
         for e in store.all_entities()
         if e.id is not None
         and e.id != self_id
         and any(norm_name(n) in keys for n in (e.name, *e.aliases))
     ]
-    if not dups:
+    if not cands:
         return report
-    report.entities = [int(e.id) for e in dups if e.id is not None]
-    moved = store.current_facts_for(report.entities)
-    report.facts_moved = len(moved)
+    facts = store.current_facts_for([int(e.id or 0) for e in cands])
+    merges = _plan_restatements(engine, facts, names)
+    restates = {old for old, _ in merges}
+    linked = {i for rel in store.all_relations() for i in (rel.src_id, rel.dst_id)}
+    fold_ids: list[int] = []
+    for ent in cands:
+        eid = int(ent.id or 0)
+        mine = [f for f in facts if f.subject_id == eid]
+        info = {"id": eid, "name": ent.name, "type": ent.type, "facts": len(mine)}
+        reason = None
+        if ent.type not in FOLDABLE_TYPES and norm_name(ent.name) not in SELF_WORDS:
+            reason = f"it is a {ent.type}, not a person"
+        elif any(not is_about_user(f.text) and f.id not in restates for f in mine):
+            reason = "it has facts not worded about the user"
+        elif not mine and eid in linked:
+            reason = "it is linked to other entities but has no facts about the user"
+        if reason is not None and eid not in forced:
+            report.held.append({**info, "reason": reason})
+            continue
+        report.folds.append(info)
+        fold_ids.append(eid)
+    report.entities = fold_ids
+    report.facts_moved = sum(f["facts"] for f in report.folds)
+    folded = set(fold_ids)
+    by_id = {f.id: f for f in facts}
+    report.merges = [(old, keep) for old, keep in merges if by_id[old].subject_id in folded]
+    return report
+
+
+def _plan_restatements(
+    engine: HearthEngine, moved: list[Fact], names: list[str]
+) -> list[tuple[int, int]]:
+    """(fact, kept fact about the user) for each of ``moved`` that only restates one."""
+    store = engine.store
     if not moved:
-        return report
-    own = store.facts_about(self_id, current_only=True)
-    if not own:
-        return report
-    ignore = name_tokens(names)
+        return []
+    own = store.facts_about(engine.self_entity_id(), current_only=True)
     own_vecs = store.get_embeddings([f.id for f in own if f.id is not None])
     own = [f for f in own if f.id in own_vecs]
     if not own:
-        return report
+        return []
+    ignore = name_tokens(names)
     by_text = {comparable(to_user_subject(f.text, names)): f for f in own}
     mat = np.asarray([own_vecs[f.id or 0] for f in own], dtype=np.float32)
     mat /= np.maximum(np.linalg.norm(mat, axis=1, keepdims=True), 1e-9)
@@ -169,6 +240,7 @@ def plan_self_repair(engine: HearthEngine) -> SelfRepairReport:
     vecs = np.asarray(engine.embedder.embed_passages(texts), dtype=np.float32)
     vecs /= np.maximum(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-9)
     threshold = engine.config.dedupe_threshold
+    out: list[tuple[int, int]] = []
     for fact, text, vec in zip(moved, texts, vecs, strict=True):
         keep = by_text.get(comparable(text))
         if keep is None:
@@ -181,8 +253,8 @@ def plan_self_repair(engine: HearthEngine) -> SelfRepairReport:
                     keep = cand
                     break
         if keep is not None and keep.id is not None and fact.id is not None:
-            report.merges.append((fact.id, keep.id))
-    return report
+            out.append((fact.id, keep.id))
+    return out
 
 
 def restated_by(

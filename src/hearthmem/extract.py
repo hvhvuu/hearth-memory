@@ -872,7 +872,7 @@ class Extractor:
 
         # 6. commit, each decision in its own transaction
         profile_dirty = False
-        about_self: list[str] = []
+        about_self: list[tuple[int, str]] = []
         for i, cand in enumerate(candidates):
             d = decisions.get(i)
             if d is None or d.action == "NONE":
@@ -916,7 +916,7 @@ class Extractor:
                 obj = self.engine.subject_id_for(r.object, r.object_type)[0]
                 store.upsert_relation(sid, r.rel, obj, fact_id=fact.id)
             if sid == self_id:
-                about_self.append(fact.text)
+                about_self.append((int(fact.id or 0), fact.text))
                 profile_dirty = profile_dirty or cand.kind in _PROFILE_KINDS
 
         # 7. profile  8. mark done

@@ -180,6 +180,18 @@ class MemoryStore(ABC):
         """Fold entities that are really the user into ``self_id`` (v0.3.1, D-055)."""
 
     @abstractmethod
+    def self_name_sources(self) -> dict[str, Any]:
+        """Learned names of the user and the fact ids that taught them (v0.3.1, D-055)."""
+
+    @abstractmethod
+    def learn_self_names(self, self_id: int, found: Mapping[str, Sequence[int]]) -> list[str]:
+        """Record names taught by facts as aliases of ``self_id``; returns the new aliases."""
+
+    @abstractmethod
+    def remove_self_name(self, self_id: int, name: str) -> bool:
+        """Drop a name of the user, and keep the facts that taught it from teaching it again."""
+
+    @abstractmethod
     def merge_fact(self, old_id: int, into_id: int, reason: str) -> bool:
         """*Extension.* Supersede ``old_id`` by the existing current fact ``into_id``."""
 

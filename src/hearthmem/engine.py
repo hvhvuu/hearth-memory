@@ -20,8 +20,8 @@ from .extract import ExtractedFact, ExtractionOutcome, Extractor
 from .identity import (
     SELF_WORDS,
     SelfRepairReport,
-    learned_self_names,
     plan_self_repair,
+    self_name_in,
     to_user_subject,
 )
 from .llm import LLMClient, llm_from_config
@@ -129,6 +129,7 @@ class HearthEngine:
         self._consolidated_window: datetime | None = None  # window known to be done
         self._consolidate_queued = False
         self._self_names: tuple[str, ...] | None = None
+        self._self_names_at = 0.0
         self._wake = WakePhrases(cfg.wake_phrases)
         self._recalls: OrderedDict[str, tuple[float, tuple[int, ...]]] = OrderedDict()
         self._recalls_lock = threading.Lock()
@@ -167,10 +168,15 @@ class HearthEngine:
         return self._clock() if self._clock is not None else datetime.now(UTC)
 
     # ------------------------------------------------------------------ entities
+    #: How long ``self_names`` is cached: another process (``hearth names --remove``, a repair)
+    #: may change the aliases under a running engine.
+    _SELF_NAMES_TTL_S = 10.0
+
     def self_names(self) -> tuple[str, ...]:
         """Names the user goes by (v0.3.1, D-055): ``owner_names`` from the config, the aliases
         on the ``user`` entity (learned from facts like "The user's name is Ishaan"). Cached."""
-        if self._self_names is None:
+        now = time.monotonic()
+        if self._self_names is None or now - self._self_names_at > self._SELF_NAMES_TTL_S:
             names: list[str] = []
             ents = self.store.get_entities([self.self_entity_id()])
             for name in [*self.config.owner_names, *(ents[0].aliases if ents else [])]:
@@ -178,6 +184,7 @@ class HearthEngine:
                 if clean and _norm_name(clean) not in {_norm_name(n) for n in names}:
                     names.append(clean)
             self._self_names = tuple(names)
+            self._self_names_at = now
         return self._self_names
 
     def is_self_name(self, name: str) -> bool:
@@ -187,34 +194,115 @@ class HearthEngine:
             key in SELF_WORDS or key in {_norm_name(n) for n in self.self_names()}
         )
 
-    def learn_self_names(self, texts: Iterable[str]) -> list[str]:
-        """Store names the user goes by, found in facts about the user, as aliases of the
-        ``user`` entity. Returns the new ones (if any, entities named after the user are folded
-        into it by :meth:`repair_self_entity`)."""
-        known = {_norm_name(n) for n in self.self_names()}
-        new = [n for n in learned_self_names(texts) if _norm_name(n) not in known]
+    def _names_taught(self, facts: Iterable[tuple[int, str]]) -> dict[str, list[int]]:
+        """Names the user goes by, from (fact id, text) pairs about the user, with their ids;
+        minus the ones the owner removed (``hearth names --remove``) for those facts."""
+        ignored = {
+            _norm_name(k): set(v) for k, v in self.store.self_name_sources()["ignored"].items()
+        }
+        out: dict[str, list[int]] = {}
+        for fid, text in facts:
+            name = self_name_in(text)
+            if name is None or fid in ignored.get(_norm_name(name), set()):
+                continue
+            label = next((k for k in out if _norm_name(k) == _norm_name(name)), name)
+            out.setdefault(label, []).append(fid)
+        return out
+
+    def pending_self_names(self) -> dict[str, list[int]]:
+        """Names that current facts about the user teach and that aren't known yet: what the
+        next open (or ``hearth repair``) would learn. Read-only."""
+        facts = self.store.facts_about(self.self_entity_id(), current_only=True)
+        found = self._names_taught((int(f.id), f.text) for f in facts if f.id is not None)
+        return {n: ids for n, ids in found.items() if not self.is_self_name(n)}
+
+    def learn_self_names(self, facts: Iterable[tuple[int, str]]) -> list[str]:
+        """Store names the user goes by, stated in facts about the user ((id, text) pairs), as
+        aliases of the ``user`` entity, remembering which fact taught each. Returns the new ones
+        (if any, entities named after the user may be folded in by :meth:`repair_self_entity`)."""
+        found = self._names_taught(facts)
+        if not found:
+            return []
+        new = self.store.learn_self_names(self.self_entity_id(), found)
         if new:
-            self.store.upsert_entity(SELF_ENTITY, "self", aliases=new)
             self._self_names = None
+            log.info("hearth: learned %d new name(s) for the user", len(new))
         return new
 
-    def note_self_facts(self, texts: Iterable[str]) -> None:
+    def remove_self_name(self, name: str) -> bool:
+        """Take a learned name away from the user (``hearth names --remove``). Facts already
+        filed under the user stay there. Names from ``owner_names`` live in the config."""
+        removed = self.store.remove_self_name(self.self_entity_id(), name)
+        self._self_names = None
+        return removed
+
+    def self_name_report(self) -> list[dict[str, Any]]:
+        """Every name of the user and where it came from: ``config``, ``fact`` (with the ids
+        that taught it), ``alias`` (an entity folded in), or ``pending`` (the next open learns
+        it). For ``hearth names``."""
+        sources = self.store.self_name_sources()["names"]
+        ents = self.store.get_entities([self.self_entity_id()])
+        out: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for name in self.config.owner_names:
+            if _norm_name(name) not in seen:
+                seen.add(_norm_name(name))
+                out.append({"name": name, "source": "config", "facts": []})
+        for name in ents[0].aliases if ents else []:
+            key = _norm_name(name)
+            if key in seen:
+                continue
+            seen.add(key)
+            taught: list[int] = next((v for k, v in sources.items() if _norm_name(k) == key), [])
+            out.append(
+                {"name": name, "source": "fact" if taught else "alias", "facts": list(taught)}
+            )
+        for name, ids in self.pending_self_names().items():
+            if _norm_name(name) not in seen:
+                out.append({"name": name, "source": "pending", "facts": ids})
+        return out
+
+    def note_self_facts(self, facts: Iterable[tuple[int, str]]) -> None:
         """After facts about the user were written: learn any name they state, and if one is
-        new, fold entities with that name into the user (writer thread or caller's thread)."""
-        if self.learn_self_names(texts):
+        new, fold entities with that name into the user when that is clearly safe (writer
+        thread or caller's thread)."""
+        if self.learn_self_names(facts):
             try:
                 self.repair_self_entity()
             except Exception:
                 log.warning("hearth: self-entity repair failed; nothing was changed", exc_info=True)
 
-    def repair_self_entity(self, *, dry_run: bool = False) -> SelfRepairReport:
+    def repair_self_entity(
+        self, *, dry_run: bool = False, fold: Iterable[int] = ()
+    ) -> SelfRepairReport:
         """Fold entities that are really the user ("Ishaan", "me", "the user") into the ``user``
         entity, and merge their facts that only restate a fact already about the user (v0.3.1,
-        D-055). Backs the database up first (``memory.db.bak-repair-<ts>``), only when there is
-        something to change; one transaction; a second run finds nothing to do."""
-        report = plan_self_repair(self)
-        report.dry_run = dry_run
-        if dry_run or not report.changed:
+        D-055). First learns the names current facts teach (a dry run only plans with them).
+        Folds on its own only what is clearly the user (:func:`plan_self_repair`); the rest is
+        held and logged, unless its id is in ``fold``. Backs the database up first
+        (``memory.db.bak-repair-<ts>``), only when there is something to change; one
+        transaction; a second run finds nothing to do."""
+        pending = self.pending_self_names()
+        if dry_run:
+            report = plan_self_repair(self, extra_names=list(pending), fold=fold)
+            report.learned = pending
+            report.dry_run = True
+            return report
+        if pending:
+            sid = self.self_entity_id()
+            self.store.learn_self_names(sid, pending)
+            self._self_names = None
+        report = plan_self_repair(self, fold=fold)
+        report.learned = pending
+        for held in report.held:
+            log.warning(
+                "hearth: entity %d (%s) shares a name with the user but %s; left alone. "
+                "Run `hearth repair --dry-run` to review it",
+                held["id"],
+                held["name"],
+                held["reason"],
+            )
+        if not report.changed:
             return report
         report.backup = str(self.store.backup("repair"))
         done = self.store.repair_self_entity(
@@ -228,6 +316,7 @@ class HearthEngine:
             done["facts_moved"],
             done["merges"],
         )
+        report.folds = [f for f in report.folds if f["id"] in set(report.entities)]
         self._self_names = None
         if report.entities:
             log.info(
@@ -242,11 +331,9 @@ class HearthEngine:
         return report
 
     def _startup_self_repair(self) -> None:
-        """On open: learn names from facts stored before v0.3.1, then repair if needed. A failure
-        is logged and changes nothing; memory keeps working."""
+        """On open: learn names from facts stored before v0.3.1, then repair what is clearly
+        safe. A failure is logged and changes nothing; memory keeps working."""
         try:
-            facts = self.store.facts_about(self.self_entity_id(), current_only=True)
-            self.learn_self_names(f.text for f in facts)
             self.repair_self_entity()
         except Exception:
             log.warning(
@@ -349,7 +436,7 @@ class HearthEngine:
         if subject_id == self.self_entity_id():
             if kind in _PROFILE_KINDS:
                 self.rebuild_profile()
-            self.note_self_facts([clean])
+            self.note_self_facts([(int(fact.id or 0), clean)])
         return RememberResult(fact, "added", subject_name)
 
     def _remember_with_decision(
@@ -569,6 +656,7 @@ class HearthEngine:
         ids = [f.id for f in targets if f.id is not None]
         if ids:
             self.store.forget(ids, reason)
+            self._self_names = None  # a name taught only by a forgotten fact is gone
             self.rebuild_profile()
             if self.config.obsidian_vault is not None:
                 # the vault is a copy: re-export so the forgotten text leaves it too (D-051)

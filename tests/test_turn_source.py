@@ -362,7 +362,8 @@ def test_learned_self_names() -> None:
             "The user's full name is Ishaan Verma.",
             "The user is a senior at CU Boulder.",
             "The user's brother is named Sam.",  # someone else's name
-            "Call the user Captain.",
+            "Call the user Captain.",  # doesn't start with the user (review of v0.3.1)
+            "The user goes by Captain.",
         ]
     ) == ["Ishaan", "Ish", "Ishaan Verma", "Captain"]
 
@@ -459,11 +460,15 @@ def make_bug_state(db_dir: Path, emb: FakeEmbedder) -> dict[str, Any]:
     cfg = Config.load(data_dir=db_dir, env={})
     eng = HearthEngine(cfg, embedder=emb, llm=None, self_repair=False)
     try:
-        own = seed(eng)
         store = eng.store
+        own = []
+        for text in KNOWN:  # as v0.3.0 stored them: no aliases learned, no name sources
+            f = Fact(None, text, eng.self_entity_id())
+            store.add_fact(f, emb.embed_passages([text])[0])
+            own.append(int(f.id or 0))
         dup = store.upsert_entity("Ishaan", "person")
         dups = []
-        for text in [*LIVE_DUPLICATES, "Ishaan plays the cello."]:
+        for text in [*LIVE_DUPLICATES, "The user plays the cello."]:
             f = Fact(None, text, dup)
             store.add_fact(f, emb.embed_passages([text])[0])
             dups.append(int(f.id or 0))
@@ -520,11 +525,12 @@ def test_repair_folds_the_live_duplicates_into_the_user(tmp_path: Path) -> None:
 
 def test_repair_dry_run_writes_nothing(tmp_path: Path) -> None:
     emb = FakeEmbedder(dim=64)
-    make_bug_state(tmp_path, emb)
+    state = make_bug_state(tmp_path, emb)
     cfg = Config.load(data_dir=tmp_path, env={})
     with HearthEngine(cfg, embedder=emb, llm=None, self_repair=False) as eng:
-        eng.learn_self_names(["The user's name is Ishaan."])  # alias only; nothing folded yet
-        report = eng.repair_self_entity(dry_run=True)
+        report = eng.repair_self_entity(dry_run=True)  # plans with the name it would learn
+        assert report.learned == {"Ishaan": [state["own"][0]]}
+        assert eng.self_names() == ()  # ...without storing it
         assert report.dry_run and len(report.entities) == 1 and report.facts_moved == 5
         assert len(report.merges) == 3 and report.backup is None
         assert "Ishaan" in [e.name for e in eng.store.all_entities()]
@@ -555,7 +561,6 @@ def test_repair_is_safe_to_run_twice_concurrently(tmp_path: Path) -> None:
     make_bug_state(tmp_path, emb)
     cfg = Config.load(data_dir=tmp_path, env={})
     with HearthEngine(cfg, embedder=emb, llm=None, self_repair=False) as eng:
-        eng.learn_self_names(["The user's name is Ishaan."])
         plan = eng.repair_self_entity(dry_run=True)
         sid = eng.self_entity_id()
         first = eng.store.repair_self_entity(sid, plan.entities, plan.merges, "r")
@@ -568,7 +573,7 @@ def test_learning_a_name_later_folds_the_entity_in(make: Any, tmp_path: Path) ->
     eng = make(None)
     dup = eng.store.upsert_entity("Ishaan", "person")
     eng.store.add_fact(
-        Fact(None, "Ishaan plays the cello.", dup), eng.embedder.embed_passages(["x"])[0]
+        Fact(None, "The user plays the cello.", dup), eng.embedder.embed_passages(["x"])[0]
     )
     eng.remember("The user's name is Ishaan.")  # learns the alias -> repair runs
     assert [e.name for e in eng.store.all_entities()] == ["user"]
