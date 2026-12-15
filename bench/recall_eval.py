@@ -5,6 +5,8 @@ and writes everything to bench/results/recall-eval-<os>-<timestamp>.json.
 
     python bench/recall_eval.py                 # sweep + diagnostic
     python bench/recall_eval.py --defaults-only # just score the current defaults
+
+Defaults are scored twice, with and without the graph hop (v0.3 ablation, D-050).
 """
 
 from __future__ import annotations
@@ -64,6 +66,11 @@ def main() -> int:
     ap.add_argument("--defaults-only", action="store_true")
     ap.add_argument("--top", type=int, default=12)
     ap.add_argument(
+        "--graph-sweep",
+        action="store_true",
+        help="also score graph_decay x graph_facts_per_entity x graph_min_cos (D-050)",
+    )
+    ap.add_argument(
         "--committed-only",
         action="store_true",
         help="ignore tests/data/recall_eval.local.jsonl even if present",
@@ -93,7 +100,38 @@ def main() -> int:
         defaults = score_recall(engine, evalset, labels)
         out["defaults"] = {k: v for k, v in defaults.items() if k != "details"}
         out["defaults_details"] = defaults["details"]
-        print("defaults:", json.dumps(out["defaults"]))
+        print("defaults (graph hop on): ", json.dumps(out["defaults"]))
+        engine.retriever.config = engine.config = cfg.merged({"graph_hop": False})
+        ablation = score_recall(engine, evalset, labels)
+        out["no_graph"] = {k: v for k, v in ablation.items() if k != "details"}
+        out["no_graph_details"] = ablation["details"]
+        print("defaults (graph hop off):", json.dumps(out["no_graph"]))
+        engine.retriever.config = engine.config = cfg
+        if args.graph_sweep:
+            graph_rows = []
+            print(
+                f"{'decay':>5} {'per':>3} {'gcos':>5} | hit@1  hit@5  miss   FIR   avg  | mh@1  mh@5"
+            )
+            for decay, per, gcos in itertools.product(
+                (0.8, 0.9, 0.95, 1.0), (1, 2), (0.0, 0.35, 0.4, 0.45)
+            ):
+                params = {
+                    "graph_decay": decay,
+                    "graph_facts_per_entity": per,
+                    "graph_min_cos": gcos,
+                }
+                engine.retriever.config = engine.config = cfg.merged(params)
+                m = score_recall(engine, evalset, labels)
+                row = {**params, **{k: v for k, v in m.items() if k != "details"}}
+                graph_rows.append(row)
+                mh = m["multi_hop"]
+                print(
+                    f"{decay:>5} {per:>3} {gcos:>5} | {m['hit@1']:.3f} {m['hit@5']:.3f} "
+                    f"{m['miss_rate']:.3f} {m['false_inject_rate']:.2f} {m['avg_injected']:>5} "
+                    f"| {mh['hit@1']:.2f}  {mh['hit@5']:.2f}"
+                )
+            out["graph_sweep"] = graph_rows
+            engine.retriever.config = engine.config = cfg
         if not args.defaults_only:
             out["diagnostic"] = diagnostic(engine, evalset, labels)
             print("cosine diagnostic:", json.dumps(out["diagnostic"], indent=2))

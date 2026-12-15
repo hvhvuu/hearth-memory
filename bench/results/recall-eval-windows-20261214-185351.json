@@ -1,0 +1,1521 @@
+{
+  "dataset": "tests\\data\\recall_eval.jsonl",
+  "local_additions": false,
+  "facts": 33,
+  "queries": 45,
+  "model": "BAAI/bge-small-en-v1.5",
+  "timestamp": "2026-12-15T02:53:49Z",
+  "defaults": {
+    "hit@1": 0.7143,
+    "hit@5": 0.9143,
+    "miss_rate": 0.0571,
+    "false_inject_rate": 0.1,
+    "avg_injected": 3.07,
+    "answerable": 35,
+    "should_be_empty": 10,
+    "multi_hop": {
+      "queries": 4,
+      "hit@1": 0.25,
+      "hit@5": 1.0
+    }
+  },
+  "defaults_details": [
+    {
+      "query": "Hey Jarvis, what's my dog's name?",
+      "expected": [
+        "dog_name"
+      ],
+      "got": [
+        "dog_name",
+        "dog_breed",
+        "dog_vet",
+        "partner",
+        "sister"
+      ]
+    },
+    {
+      "query": "what is my puppy called",
+      "expected": [
+        "dog_name"
+      ],
+      "got": [
+        "dog_name",
+        "dog_breed",
+        "dog_vet"
+      ]
+    },
+    {
+      "query": "what kind of dog is Biscuit",
+      "expected": [
+        "dog_breed"
+      ],
+      "got": [
+        "dog_breed",
+        "dog_name",
+        "dog_vet",
+        "veg"
+      ]
+    },
+    {
+      "query": "who is the vet for my dog",
+      "expected": [
+        "dog_vet"
+      ],
+      "got": [
+        "dog_vet",
+        "dog_name",
+        "dog_breed",
+        "team",
+        "partner"
+      ]
+    },
+    {
+      "query": "what do I do for a living",
+      "expected": [
+        "job"
+      ],
+      "got": [
+        "shift",
+        "job",
+        "short_answers",
+        "brother",
+        "sam_job"
+      ]
+    },
+    {
+      "query": "where do I work",
+      "expected": [
+        "job"
+      ],
+      "got": [
+        "shift",
+        "brother",
+        "mom",
+        "job",
+        "home"
+      ]
+    },
+    {
+      "query": "am I working this weekend",
+      "expected": [
+        "shift"
+      ],
+      "got": [
+        "shift",
+        "sleep",
+        "short_answers",
+        "hiking",
+        "wifi_rule"
+      ]
+    },
+    {
+      "query": "what city do I live in",
+      "expected": [
+        "home"
+      ],
+      "got": [
+        "sister",
+        "priya_city",
+        "brother",
+        "mom",
+        "home"
+      ]
+    },
+    {
+      "query": "where does my brother live",
+      "expected": [
+        "brother"
+      ],
+      "got": [
+        "brother",
+        "sam_job",
+        "sam_bday",
+        "home",
+        "mom"
+      ]
+    },
+    {
+      "query": "what does Sam do for work",
+      "expected": [
+        "sam_job"
+      ],
+      "got": [
+        "sam_job",
+        "brother",
+        "sam_bday",
+        "shift",
+        "job"
+      ]
+    },
+    {
+      "query": "when is Sam's birthday",
+      "expected": [
+        "sam_bday"
+      ],
+      "got": [
+        "sam_bday",
+        "sam_job",
+        "brother",
+        "anniv",
+        "partner"
+      ]
+    },
+    {
+      "query": "where is my mother these days",
+      "expected": [
+        "mom"
+      ],
+      "got": [
+        "mom",
+        "priya_city",
+        "brother",
+        "sister",
+        "book"
+      ]
+    },
+    {
+      "query": "can I eat shrimp",
+      "expected": [
+        "allergy"
+      ],
+      "got": [
+        "veg",
+        "allergy"
+      ]
+    },
+    {
+      "query": "find me a good restaurant for dinner tonight",
+      "expected": [
+        "allergy",
+        "veg"
+      ],
+      "got": []
+    },
+    {
+      "query": "do I eat meat",
+      "expected": [
+        "veg"
+      ],
+      "got": [
+        "veg",
+        "short_answers",
+        "allergy"
+      ]
+    },
+    {
+      "query": "what's my usual coffee order",
+      "expected": [
+        "coffee"
+      ],
+      "got": [
+        "short_answers",
+        "sleep"
+      ]
+    },
+    {
+      "query": "how should you talk to me",
+      "expected": [
+        "short_answers"
+      ],
+      "got": [
+        "short_answers",
+        "spanish",
+        "partner",
+        "units",
+        "home"
+      ]
+    },
+    {
+      "query": "how hot is it going to be today",
+      "expected": [
+        "units"
+      ],
+      "got": []
+    },
+    {
+      "query": "play some music I like",
+      "expected": [
+        "music"
+      ],
+      "got": [
+        "music",
+        "instrument",
+        "short_answers",
+        "hiking"
+      ]
+    },
+    {
+      "query": "what instrument am I practicing",
+      "expected": [
+        "instrument"
+      ],
+      "got": [
+        "instrument",
+        "spanish",
+        "music",
+        "short_answers",
+        "units"
+      ]
+    },
+    {
+      "query": "did my football team win",
+      "expected": [
+        "team"
+      ],
+      "got": [
+        "team",
+        "short_answers"
+      ]
+    },
+    {
+      "query": "what car do I have",
+      "expected": [
+        "car"
+      ],
+      "got": [
+        "car",
+        "short_answers"
+      ]
+    },
+    {
+      "query": "when am I going to Portugal",
+      "expected": [
+        "trip"
+      ],
+      "got": [
+        "trip"
+      ]
+    },
+    {
+      "query": "what's my partner's name",
+      "expected": [
+        "partner"
+      ],
+      "got": [
+        "partner",
+        "sister",
+        "brother",
+        "anniv",
+        "sam_bday"
+      ]
+    },
+    {
+      "query": "what subject does Jordan teach",
+      "expected": [
+        "jordan_job"
+      ],
+      "got": [
+        "jordan_job",
+        "partner",
+        "anniv",
+        "spanish",
+        "book"
+      ]
+    },
+    {
+      "query": "when is our anniversary",
+      "expected": [
+        "anniv"
+      ],
+      "got": [
+        "anniv",
+        "brother",
+        "sam_bday",
+        "book",
+        "partner"
+      ]
+    },
+    {
+      "query": "what should I do this Sunday morning",
+      "expected": [
+        "hiking"
+      ],
+      "got": [
+        "hiking",
+        "sleep",
+        "wifi_rule",
+        "short_answers",
+        "shift"
+      ]
+    },
+    {
+      "query": "what book am I in the middle of",
+      "expected": [
+        "book"
+      ],
+      "got": [
+        "book"
+      ]
+    },
+    {
+      "query": "remind me what language I'm studying",
+      "expected": [
+        "spanish"
+      ],
+      "got": [
+        "spanish",
+        "short_answers",
+        "book",
+        "partner",
+        "jordan_job"
+      ]
+    },
+    {
+      "query": "how often do I go climbing",
+      "expected": [
+        "gym"
+      ],
+      "got": [
+        "gym",
+        "hiking",
+        "sleep",
+        "short_answers",
+        "units"
+      ]
+    },
+    {
+      "query": "what time do I normally go to sleep",
+      "expected": [
+        "sleep"
+      ],
+      "got": [
+        "sleep",
+        "wifi_rule"
+      ]
+    },
+    {
+      "query": "where does my sister live",
+      "expected": [
+        "priya_city"
+      ],
+      "got": [
+        "sister",
+        "priya_city",
+        "priya_kids",
+        "mom",
+        "brother"
+      ]
+    },
+    {
+      "query": "what does my brother do for a living",
+      "expected": [
+        "sam_job"
+      ],
+      "got": [
+        "brother",
+        "sam_job",
+        "sam_bday",
+        "shift",
+        "sleep"
+      ]
+    },
+    {
+      "query": "when is my brother's birthday",
+      "expected": [
+        "sam_bday"
+      ],
+      "got": [
+        "sam_bday",
+        "anniv",
+        "brother",
+        "sam_job",
+        "partner"
+      ]
+    },
+    {
+      "query": "what does my partner do for work",
+      "expected": [
+        "jordan_job"
+      ],
+      "got": [
+        "shift",
+        "brother",
+        "sam_job",
+        "partner",
+        "jordan_job"
+      ]
+    },
+    {
+      "query": "turn on the living room lights",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "what time is it",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "set a timer for ten minutes",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "what's the capital of Australia",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "tell me a joke",
+      "expected": [],
+      "got": [
+        "short_answers",
+        "allergy"
+      ]
+    },
+    {
+      "query": "how many ounces are in a cup",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "who won the World Cup in 2018",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "turn the volume up",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "what's two plus two",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "spell the word necessary",
+      "expected": [],
+      "got": []
+    }
+  ],
+  "no_graph": {
+    "hit@1": 0.7143,
+    "hit@5": 0.8857,
+    "miss_rate": 0.0571,
+    "false_inject_rate": 0.1,
+    "avg_injected": 3.04,
+    "answerable": 35,
+    "should_be_empty": 10,
+    "multi_hop": {
+      "queries": 4,
+      "hit@1": 0.25,
+      "hit@5": 0.75
+    }
+  },
+  "no_graph_details": [
+    {
+      "query": "Hey Jarvis, what's my dog's name?",
+      "expected": [
+        "dog_name"
+      ],
+      "got": [
+        "dog_name",
+        "dog_breed",
+        "dog_vet",
+        "partner",
+        "sister"
+      ]
+    },
+    {
+      "query": "what is my puppy called",
+      "expected": [
+        "dog_name"
+      ],
+      "got": [
+        "dog_name",
+        "dog_breed",
+        "dog_vet"
+      ]
+    },
+    {
+      "query": "what kind of dog is Biscuit",
+      "expected": [
+        "dog_breed"
+      ],
+      "got": [
+        "dog_breed",
+        "dog_name",
+        "dog_vet",
+        "veg"
+      ]
+    },
+    {
+      "query": "who is the vet for my dog",
+      "expected": [
+        "dog_vet"
+      ],
+      "got": [
+        "dog_vet",
+        "dog_name",
+        "dog_breed",
+        "team",
+        "partner"
+      ]
+    },
+    {
+      "query": "what do I do for a living",
+      "expected": [
+        "job"
+      ],
+      "got": [
+        "shift",
+        "job",
+        "short_answers",
+        "sam_job",
+        "home"
+      ]
+    },
+    {
+      "query": "where do I work",
+      "expected": [
+        "job"
+      ],
+      "got": [
+        "shift",
+        "brother",
+        "mom",
+        "job",
+        "home"
+      ]
+    },
+    {
+      "query": "am I working this weekend",
+      "expected": [
+        "shift"
+      ],
+      "got": [
+        "shift",
+        "sleep",
+        "short_answers",
+        "hiking",
+        "wifi_rule"
+      ]
+    },
+    {
+      "query": "what city do I live in",
+      "expected": [
+        "home"
+      ],
+      "got": [
+        "priya_city",
+        "brother",
+        "mom",
+        "home",
+        "plants"
+      ]
+    },
+    {
+      "query": "where does my brother live",
+      "expected": [
+        "brother"
+      ],
+      "got": [
+        "brother",
+        "home",
+        "mom",
+        "priya_city",
+        "team"
+      ]
+    },
+    {
+      "query": "what does Sam do for work",
+      "expected": [
+        "sam_job"
+      ],
+      "got": [
+        "sam_job",
+        "brother",
+        "sam_bday",
+        "shift",
+        "job"
+      ]
+    },
+    {
+      "query": "when is Sam's birthday",
+      "expected": [
+        "sam_bday"
+      ],
+      "got": [
+        "sam_bday",
+        "sam_job",
+        "brother",
+        "anniv",
+        "partner"
+      ]
+    },
+    {
+      "query": "where is my mother these days",
+      "expected": [
+        "mom"
+      ],
+      "got": [
+        "mom",
+        "priya_city",
+        "brother",
+        "sister",
+        "book"
+      ]
+    },
+    {
+      "query": "can I eat shrimp",
+      "expected": [
+        "allergy"
+      ],
+      "got": [
+        "veg",
+        "allergy"
+      ]
+    },
+    {
+      "query": "find me a good restaurant for dinner tonight",
+      "expected": [
+        "allergy",
+        "veg"
+      ],
+      "got": []
+    },
+    {
+      "query": "do I eat meat",
+      "expected": [
+        "veg"
+      ],
+      "got": [
+        "veg",
+        "short_answers",
+        "allergy"
+      ]
+    },
+    {
+      "query": "what's my usual coffee order",
+      "expected": [
+        "coffee"
+      ],
+      "got": [
+        "short_answers",
+        "sleep"
+      ]
+    },
+    {
+      "query": "how should you talk to me",
+      "expected": [
+        "short_answers"
+      ],
+      "got": [
+        "short_answers",
+        "spanish",
+        "partner",
+        "units",
+        "home"
+      ]
+    },
+    {
+      "query": "how hot is it going to be today",
+      "expected": [
+        "units"
+      ],
+      "got": []
+    },
+    {
+      "query": "play some music I like",
+      "expected": [
+        "music"
+      ],
+      "got": [
+        "music",
+        "instrument",
+        "short_answers",
+        "hiking"
+      ]
+    },
+    {
+      "query": "what instrument am I practicing",
+      "expected": [
+        "instrument"
+      ],
+      "got": [
+        "instrument",
+        "spanish",
+        "music",
+        "short_answers",
+        "units"
+      ]
+    },
+    {
+      "query": "did my football team win",
+      "expected": [
+        "team"
+      ],
+      "got": [
+        "team",
+        "short_answers"
+      ]
+    },
+    {
+      "query": "what car do I have",
+      "expected": [
+        "car"
+      ],
+      "got": [
+        "car",
+        "short_answers"
+      ]
+    },
+    {
+      "query": "when am I going to Portugal",
+      "expected": [
+        "trip"
+      ],
+      "got": [
+        "trip"
+      ]
+    },
+    {
+      "query": "what's my partner's name",
+      "expected": [
+        "partner"
+      ],
+      "got": [
+        "partner",
+        "sister",
+        "brother",
+        "anniv",
+        "sam_bday"
+      ]
+    },
+    {
+      "query": "what subject does Jordan teach",
+      "expected": [
+        "jordan_job"
+      ],
+      "got": [
+        "jordan_job",
+        "partner",
+        "anniv",
+        "spanish",
+        "book"
+      ]
+    },
+    {
+      "query": "when is our anniversary",
+      "expected": [
+        "anniv"
+      ],
+      "got": [
+        "anniv",
+        "sam_bday",
+        "book",
+        "partner",
+        "trip"
+      ]
+    },
+    {
+      "query": "what should I do this Sunday morning",
+      "expected": [
+        "hiking"
+      ],
+      "got": [
+        "hiking",
+        "sleep",
+        "wifi_rule",
+        "short_answers",
+        "shift"
+      ]
+    },
+    {
+      "query": "what book am I in the middle of",
+      "expected": [
+        "book"
+      ],
+      "got": [
+        "book"
+      ]
+    },
+    {
+      "query": "remind me what language I'm studying",
+      "expected": [
+        "spanish"
+      ],
+      "got": [
+        "spanish",
+        "short_answers",
+        "book",
+        "jordan_job"
+      ]
+    },
+    {
+      "query": "how often do I go climbing",
+      "expected": [
+        "gym"
+      ],
+      "got": [
+        "gym",
+        "hiking",
+        "sleep",
+        "short_answers",
+        "units"
+      ]
+    },
+    {
+      "query": "what time do I normally go to sleep",
+      "expected": [
+        "sleep"
+      ],
+      "got": [
+        "sleep",
+        "wifi_rule"
+      ]
+    },
+    {
+      "query": "where does my sister live",
+      "expected": [
+        "priya_city"
+      ],
+      "got": [
+        "sister",
+        "mom",
+        "brother",
+        "priya_city",
+        "priya_kids"
+      ]
+    },
+    {
+      "query": "what does my brother do for a living",
+      "expected": [
+        "sam_job"
+      ],
+      "got": [
+        "brother",
+        "shift",
+        "sam_job",
+        "sleep",
+        "partner"
+      ]
+    },
+    {
+      "query": "when is my brother's birthday",
+      "expected": [
+        "sam_bday"
+      ],
+      "got": [
+        "sam_bday",
+        "anniv",
+        "brother",
+        "partner",
+        "sister"
+      ]
+    },
+    {
+      "query": "what does my partner do for work",
+      "expected": [
+        "jordan_job"
+      ],
+      "got": [
+        "shift",
+        "sam_job",
+        "partner",
+        "sleep",
+        "units"
+      ]
+    },
+    {
+      "query": "turn on the living room lights",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "what time is it",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "set a timer for ten minutes",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "what's the capital of Australia",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "tell me a joke",
+      "expected": [],
+      "got": [
+        "short_answers",
+        "allergy"
+      ]
+    },
+    {
+      "query": "how many ounces are in a cup",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "who won the World Cup in 2018",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "turn the volume up",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "what's two plus two",
+      "expected": [],
+      "got": []
+    },
+    {
+      "query": "spell the word necessary",
+      "expected": [],
+      "got": []
+    }
+  ],
+  "graph_sweep": [
+    {
+      "graph_decay": 0.8,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.0,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.8,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.35,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.8,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.4,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.8,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.45,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.04,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.8,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.0,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.8,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.35,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.8,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.4,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.8,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.45,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.04,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.9,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.0,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.9,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.35,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.9,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.4,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.9,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.45,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.04,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.9,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.0,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.9,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.35,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.9,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.4,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.9,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.45,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.04,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.95,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.0,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.95,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.35,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.95,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.4,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.95,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.45,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.04,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.95,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.0,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.95,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.35,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.95,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.4,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 0.95,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.45,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.04,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 1.0,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.0,
+      "hit@1": 0.7143,
+      "hit@5": 0.9143,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 1.0
+      }
+    },
+    {
+      "graph_decay": 1.0,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.35,
+      "hit@1": 0.7143,
+      "hit@5": 0.9143,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 1.0
+      }
+    },
+    {
+      "graph_decay": 1.0,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.4,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 1.0,
+      "graph_facts_per_entity": 1,
+      "graph_min_cos": 0.45,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.04,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 1.0,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.0,
+      "hit@1": 0.7143,
+      "hit@5": 0.9143,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 1.0
+      }
+    },
+    {
+      "graph_decay": 1.0,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.35,
+      "hit@1": 0.7143,
+      "hit@5": 0.9143,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 1.0
+      }
+    },
+    {
+      "graph_decay": 1.0,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.4,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.07,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    },
+    {
+      "graph_decay": 1.0,
+      "graph_facts_per_entity": 2,
+      "graph_min_cos": 0.45,
+      "hit@1": 0.7143,
+      "hit@5": 0.8857,
+      "miss_rate": 0.0571,
+      "false_inject_rate": 0.1,
+      "avg_injected": 3.04,
+      "answerable": 35,
+      "should_be_empty": 10,
+      "multi_hop": {
+        "queries": 4,
+        "hit@1": 0.25,
+        "hit@5": 0.75
+      }
+    }
+  ]
+}

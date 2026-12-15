@@ -79,6 +79,14 @@ class MemoryStore(ABC):
         self, entity_id: int, depth: int = 1, current_only: bool = True
     ) -> list[tuple[Relation, Entity]]: ...
 
+    @abstractmethod
+    def relations_for_facts(self, fact_ids: Sequence[int]) -> list[Relation]:
+        """*Extension (v0.3).* Current relations backed by any of these facts."""
+
+    @abstractmethod
+    def current_facts_for(self, entity_ids: Sequence[int]) -> list[Fact]:
+        """*Extension (v0.3).* Current facts whose subject is any of these entities."""
+
     # facts
     @abstractmethod
     def add_fact(self, fact: Fact, embedding: Vector) -> int: ...

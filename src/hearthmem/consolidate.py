@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .models import Fact, format_ts, parse_ts
+from .text import role_words
 
 if TYPE_CHECKING:
     from .engine import HearthEngine
@@ -48,16 +49,6 @@ SUMMARY_MAX_CHARS = 300
 _NUMBER = re.compile(r"\d+(?:[.:,]\d+)*")
 _WORD = re.compile(r"[A-Za-z][A-Za-z'\-]*")
 _NEGATION = re.compile(r"\b(?:not|never|no|no longer|nobody|none|nothing)\b|n't\b", re.I)
-#: People and pets: "brother lives in Denver" vs "sister lives in Denver" share every name.
-ROLE_WORDS = frozenset(
-    """
-    mom mum mother dad father parent parents brother sister sibling son daughter kid kids child
-    children baby wife husband partner spouse girlfriend boyfriend fiance fiancee grandma
-    grandpa grandmother grandfather aunt uncle cousin niece nephew friend roommate neighbor
-    neighbour boss coworker colleague manager doctor dentist therapist teacher dog cat puppy
-    kitten pet horse bird fish
-    """.split()
-)
 #: Capitalized words that aren't names: the subject word and sentence starters.
 _NOT_NAMES = frozenset({"user", "user's", "i", "the", "a", "an", "he", "she", "they", "their"})
 
@@ -105,11 +96,6 @@ def key_tokens(text: str) -> set[str]:
             continue
         tokens.add(word.lower().removesuffix("'s"))
     return tokens
-
-
-def role_words(text: str) -> set[str]:
-    words = (m.group(0).lower().removesuffix("'s") for m in _WORD.finditer(text))
-    return {w for w in words if w in ROLE_WORDS}
 
 
 def is_negated(text: str) -> bool:

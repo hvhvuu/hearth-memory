@@ -466,3 +466,32 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
   - On the v1 test fixture the first run deleted 243 old gate-skipped episodes. The pre-migration backup (D-044) still has them.
 - **Record:** meta key `consolidation`: last run, trigger, counts, duration. Ids and counts only, never fact text. Shown by `hearth stats`.
 - The profile is now written only when its text changes, so an idle run touches nothing.
+
+### D-050: Graph hop in recall: follow a relationship only when asked, at the parent's score · v0.3 · accepted
+- **Store:** `neighbors(entity, depth)` is one recursive CTE.
+  - Depth is capped at 2 (the brief; HANDOFF said 3). It never walks back through the start entity.
+  - "Current" also requires the relation's backing fact to be current, so a relation to "Lisbon" from an expired "is in Lisbon right now" stops linking before consolidation closes it.
+  - New: `relations_for_facts` and `current_facts_for`.
+- **The hop** (retrieve step 7; `graph_hop`, on by default):
+  - Seeds: the entities the query names, plus the top 3 subjects of the fused results. Each seed's 1-hop neighbors contribute their `graph_facts_per_entity` (2) best facts by cosine. Those facts join at `graph_decay` × the parent's score, with source `graph`, deduped (a fact keeps its higher score), then cut to `top_k` and `max_tokens` as usual.
+  - **The user entity is never a seed**: it's the hub of nearly every relation. Instead, a ranked fact that backs a relation ("The user's brother is named Sam", user -brother-> Sam) leads to Sam's facts.
+  - **That link is followed only when the query names the relationship** ("my brother", using shared people and pet words with mom = mother, etc.) or names the entity. Without this gate, relationship facts that rank for unrelated queries pulled family facts in: "what city do I live in" lost its answer.
+  - The user's own facts are never added through a neighbor. Nothing is written.
+- **Deviation: `graph_decay` 1.0 (not 0.8) and `graph_min_cos` 0.35.**
+  - 0.8 × parent was written for RRF scores, which sit close together. Under score fusion (D-016) it lands below the generic user facts that fill the top 5. At 0.8, 0.9 and 0.95 the hop changed **no** result on the eval set, whatever the other settings.
+  - The relevance floor matters as much: the answer to "what does my partner do for work" ("Jordan teaches high school chemistry") is only 0.40 from the query, below `min_cos` 0.45.
+  - `python bench/recall_eval.py --defaults-only --committed-only --graph-sweep` (real bge-small, `bench/results/recall-eval-windows-20261214-185351.json`):
+
+    | Setting | hit@1 | hit@5 | miss | false inject | facts/query | multi-hop hit@5 |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | graph off | 0.714 | 0.886 | 0.057 | 0.10 | 3.04 | 0.75 (3/4) |
+    | brief: decay 0.8, floor 0.45 | 0.714 | 0.886 | 0.057 | 0.10 | 3.04 | 0.75 |
+    | **default: decay 1.0, floor 0.35** | 0.714 | **0.914** | 0.057 | 0.10 | 3.07 | **1.00 (4/4)** |
+
+  - The gain is **one query** ("what does my partner do for work"), on a 4-item multi-hop set I wrote. Dense retrieval already answers most of them, because "Sam's birthday" mentions Sam. Treat it as "works and costs nothing on the existing queries", not as a measured improvement in general.
+  - Multi-hop hit@1 stays 0.25: the relationship fact ranks first and the answer second, by design.
+- **Eval set:** relations were added to the existing relationship facts the way extraction makes them, plus a sister/Priya pair and 4 multi-hop queries (`"multi_hop": true`, scored separately). The 31 v0.2 queries score as before. The slow test's floors were moved to the 35-query set, with the same one-query slack.
+- **Latency** (`hearth bench latency --facts 10000`, laptop, real model, NumPy backend; the synthetic DB now has relations):
+  - The graph step is p50 0.36 ms and p95 3.1–3.5 ms.
+  - Total p95 is 27–29 ms against 25 ms for v0.2.2, run back-to-back in both orders (`bench/results/latency-windows-v0.*-20261214-185436.json` and `-185521.json`).
+  - Most of the step is loading up to 8 neighbors' current facts to rank them by cosine.

@@ -70,6 +70,8 @@ _QUERIES = [
     "remind me what {person} recommended",
     "what are my hobbies besides {thing}",
     "who do I know in {place}",
+    "what is my sibling into",
+    "where does my friend {person} live",
 ]
 
 
@@ -168,6 +170,7 @@ def populate(
     nrng = np.random.default_rng(seed)
     user = store.upsert_entity("user", "self")
     ents = {p: store.upsert_entity(p, "person") for p in _PEOPLE}
+    places = {p: store.upsert_entity(p, "place") for p in _PLACES}
     batch = 256
     for start in range(0, n, batch):
         texts = [_fill(rng.choice(_TEMPLATES), rng, i) for i in range(start, min(n, start + batch))]
@@ -178,7 +181,17 @@ def populate(
             vecs = raw / np.linalg.norm(raw, axis=1, keepdims=True)
         for text, vec in zip(texts, vecs, strict=True):
             subject = next((ents[p] for p in _PEOPLE if text.startswith(p)), user)
-            store.add_fact(Fact(id=None, text=text, subject_id=subject), vec)
+            fact = Fact(id=None, text=text, subject_id=subject)
+            store.add_fact(fact, vec)
+            # Relations the way extraction links them (v0.3 graph hop): from the subject, backed
+            # by the fact, one open relation per (src, rel, dst) however many facts repeat it.
+            person = next((p for p in _PEOPLE if p in text), None)
+            if subject == user and person is not None:
+                rel = "sibling" if "sibling" in text else "friend" if "friend" in text else "knows"
+                store.upsert_relation(user, rel, ents[person], fact_id=fact.id)
+            place = next((p for p in _PLACES if p in text), None)
+            if place is not None and "visited" in text:
+                store.upsert_relation(subject, "visited", places[place], fact_id=fact.id)
 
 
 def run_latency(
@@ -326,7 +339,10 @@ def load_eval(path: Path, *, include_local: bool = False) -> EvalSet:
 def build_eval_engine(
     evalset: EvalSet, embedder: Embedder, config: Config
 ) -> tuple[HearthEngine, dict[int, str]]:
-    """Load the labeled facts into a fresh engine. Returns (engine, fact_id -> label)."""
+    """Load the labeled facts into a fresh engine. Returns (engine, fact_id -> label).
+
+    A fact's optional ``relations`` (``[{"rel", "object", "object_type"}]``) are linked from
+    its subject the way extraction links them, backed by that fact (v0.3 graph hop)."""
     engine = HearthEngine(config, embedder=embedder)
     labels: dict[int, str] = {}
     for f in evalset.facts:
@@ -337,8 +353,11 @@ def build_eval_engine(
             subject_type=f.get("subject_type"),
             valid_from=f.get("valid_from"),
         )
-        assert res.fact.id is not None
+        assert res.fact.id is not None and res.fact.subject_id is not None
         labels[res.fact.id] = f["id"]
+        for r in f.get("relations", []):
+            obj = engine.subject_id_for(r["object"], r.get("object_type"))[0]
+            engine.store.upsert_relation(res.fact.subject_id, r["rel"], obj, fact_id=res.fact.id)
     return engine, labels
 
 
@@ -347,6 +366,7 @@ def score_recall(
 ) -> dict[str, Any]:
     """hit@1 / hit@k over answerable queries, false-inject rate over the should-be-empty ones."""
     answerable = hit1 = hitk = missed = 0
+    mh_total = mh_hit1 = mh_hitk = 0
     empty_q = false_inject = injected = 0
     details: list[dict[str, Any]] = []
     for q in evalset.queries:
@@ -359,6 +379,10 @@ def score_recall(
             hit1 += bool(got) and got[0] in expected
             hitk += bool(expected & set(got))
             missed += not got
+            if q.get("multi_hop"):
+                mh_total += 1
+                mh_hit1 += bool(got) and got[0] in expected
+                mh_hitk += bool(expected & set(got))
         else:
             empty_q += 1
             false_inject += bool(got)
@@ -371,5 +395,10 @@ def score_recall(
         "avg_injected": round(injected / max(1, len(evalset.queries)), 2),
         "answerable": answerable,
         "should_be_empty": empty_q,
+        "multi_hop": {
+            "queries": mh_total,
+            "hit@1": round(mh_hit1 / mh_total, 4) if mh_total else 0.0,
+            f"hit@{top_k}": round(mh_hitk / mh_total, 4) if mh_total else 0.0,
+        },
         "details": details,
     }

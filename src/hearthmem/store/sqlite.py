@@ -45,6 +45,11 @@ _CURRENT = (
     "f.valid_to IS NULL AND f.superseded_by IS NULL "
     f"AND (f.expires_at IS NULL OR f.expires_at > {_NOW_SQL})"
 )
+#: An open relation whose backing fact, if it has one, is current.
+_CURRENT_REL = (
+    "r.valid_to IS NULL AND (r.fact_id IS NULL OR EXISTS "
+    f"(SELECT 1 FROM facts f WHERE f.id = r.fact_id AND {_CURRENT}))"
+)
 _FACT_COLS = (
     "f.id, f.text, f.subject_id, f.kind, f.confidence, f.valid_from, f.valid_to, "
     "f.superseded_by, f.source_episode, f.created_at, f.last_recalled, f.recall_count, "
@@ -684,39 +689,69 @@ class SQLiteStore(MemoryStore):
     def neighbors(
         self, entity_id: int, depth: int = 1, current_only: bool = True
     ) -> list[tuple[Relation, Entity]]:
-        """Relations reachable within ``depth`` hops (capped at 3), each with its far-end entity."""
-        depth = max(1, min(depth, 3))
-        cond = "AND r.valid_to IS NULL" if current_only else ""
-        conn = self._r()
-        seen_rel: set[int] = set()
-        visited = {entity_id}
-        frontier = [entity_id]
-        out: list[tuple[Relation, Entity]] = []
-        for _ in range(depth):
-            nxt: list[int] = []
-            for chunk in _chunks(frontier):
-                q = _qmarks(len(chunk))
-                rows = conn.execute(
-                    f"SELECT r.id, r.src_id, r.rel, r.dst_id, r.fact_id, r.valid_from, r.valid_to "
-                    f"FROM relations r WHERE (r.src_id IN ({q}) OR r.dst_id IN ({q})) {cond} "
-                    f"ORDER BY r.id",
-                    chunk + chunk,
-                ).fetchall()
-                for row in rows:
-                    rel = Relation(*row)
-                    if rel.id in seen_rel:
-                        continue
-                    seen_rel.add(int(rel.id or 0))
-                    other = rel.dst_id if rel.src_id in chunk else rel.src_id
-                    out.append((rel, Entity(id=other, name="")))  # filled below
-                    if other not in visited:
-                        visited.add(other)
-                        nxt.append(other)
-            frontier = nxt
-            if not frontier:
-                break
-        ents = {e.id: e for e in self.get_entities([e.id for _, e in out if e.id is not None])}
-        return [(rel, ents[e.id]) for rel, e in out if e.id in ents]
+        """Relations reachable within ``depth`` hops (1 or 2), nearest first, each with its
+        far-end entity. One recursive CTE (v0.3). ``current_only``: open relations whose backing
+        fact (if any) is still current, so an expired "is in Lisbon right now" stops linking
+        before consolidation closes it."""
+        depth = max(1, min(depth, 2))
+        cond = f"AND {_CURRENT_REL}" if current_only else ""
+        rows = (
+            self._r()
+            .execute(
+                f"""
+                WITH RECURSIVE walk(rid, node, other, depth) AS (
+                    SELECT r.id, :e, CASE WHEN r.src_id = :e THEN r.dst_id ELSE r.src_id END, 1
+                    FROM relations r WHERE (r.src_id = :e OR r.dst_id = :e) {cond}
+                    UNION
+                    SELECT r.id, w.other,
+                           CASE WHEN r.src_id = w.other THEN r.dst_id ELSE r.src_id END,
+                           w.depth + 1
+                    FROM walk w JOIN relations r ON (r.src_id = w.other OR r.dst_id = w.other)
+                    WHERE w.depth < :depth AND w.other != :e {cond}
+                )
+                SELECT r.id, r.src_id, r.rel, r.dst_id, r.fact_id, r.valid_from, r.valid_to,
+                       w.other, MIN(w.depth) AS d
+                FROM walk w JOIN relations r ON r.id = w.rid
+                GROUP BY r.id ORDER BY d, r.id
+                """,
+                {"e": entity_id, "depth": depth},
+            )
+            .fetchall()
+        )
+        rels = [(Relation(*row[:7]), int(row[7])) for row in rows]
+        ents = {e.id: e for e in self.get_entities([other for _, other in rels])}
+        return [(rel, ents[other]) for rel, other in rels if other in ents]
+
+    def relations_for_facts(self, fact_ids: Sequence[int]) -> list[Relation]:
+        """Current relations backed by any of these facts (the graph hop's links)."""
+        ids = list(dict.fromkeys(int(i) for i in fact_ids))
+        out: list[Relation] = []
+        for chunk in _chunks(ids):
+            out += [
+                Relation(*row)
+                for row in self._r().execute(
+                    "SELECT r.id, r.src_id, r.rel, r.dst_id, r.fact_id, r.valid_from, r.valid_to "
+                    f"FROM relations r WHERE r.fact_id IN ({_qmarks(len(chunk))}) "
+                    f"AND {_CURRENT_REL} ORDER BY r.id",
+                    chunk,
+                )
+            ]
+        return out
+
+    def current_facts_for(self, entity_ids: Sequence[int]) -> list[Fact]:
+        """Current facts about any of these entities, in id order (one query per 500 ids)."""
+        ids = list(dict.fromkeys(int(i) for i in entity_ids))
+        out: list[Fact] = []
+        for chunk in _chunks(ids):
+            out += [
+                _row_to_fact(row)
+                for row in self._r().execute(
+                    f"SELECT {_FACT_COLS} FROM facts f WHERE f.subject_id IN "
+                    f"({_qmarks(len(chunk))}) AND {_CURRENT} ORDER BY f.id",
+                    chunk,
+                )
+            ]
+        return out
 
     # ================================================================== facts: writes
     def _insert_fact(self, conn: sqlite3.Connection, fact: Fact, vec: Vector) -> int:

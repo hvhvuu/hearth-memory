@@ -89,11 +89,15 @@ class Config:
     #: Dedupe merges current facts about the same subject above this cosine, unless the older
     #: one has a name or number the newer one lacks, or only one of them is negated (D-049).
     dedupe_threshold: float = 0.92
-    #: Graph hop in recall (v0.3, step 7, D-050): facts linked through 1-hop relations of the
-    #: query's entities and the top results, at ``graph_decay`` x the parent's score.
+    #: Graph hop in recall (v0.3, step 7, D-050): current facts one relation away from the
+    #: query's entities, at ``graph_decay`` x the parent's score. The brief's 0.8 was written for
+    #: RRF scores; under score fusion it never changed a result on the eval set, 1.0 did.
     graph_hop: bool = True
-    graph_decay: float = 0.8
-    graph_facts_per_entity: int = 3
+    graph_decay: float = 1.0
+    graph_facts_per_entity: int = 2
+    #: A graph-added fact must still be this close to the query. Lower than ``min_cos``: the
+    #: answer to "what does my partner do" sat at 0.40 from the query.
+    graph_min_cos: float = 0.35
     #: Obsidian vault to export into (``<vault>/Hearth/``) after each consolidation and forget;
     #: unset = never exported automatically (D-051).
     obsidian_vault: Path | None = None
