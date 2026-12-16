@@ -100,7 +100,7 @@ model:
 - **Give llama-server two slots.** Start it with `-np 2`, and a `-c` big enough that each slot keeps Hermes's 64k minimum (`-c 131072`). Hearth's extraction is a background `json_schema` call that can arrive while the server is still speaking the reply to the next turn. Hermes's own docs warn that a single-slot llama.cpp server receiving a `json_schema` request mid-reply can answer the *reply* with that JSON; Hermes delays its own title calls for this reason. Hearth hasn't reproduced this, but a second slot rules it out and keeps extraction from queueing ahead of a reply.
 - **Or keep extraction off the main slot entirely:** route the `hearth_extraction` auxiliary task elsewhere, or set `llm_base_url` / `llm_model` / `"llm_mode": "openai_compat"` in `hearth.json` to call a second server directly.
 - **`--jinja`** is needed for Hermes's tool calls; Hearth's extraction doesn't need it.
-- **Quality:** the extraction eval was run against Qwen3.5-9B on llama.cpp in JSON mode through the `openai_compat` path (decisions D-046): store precision 1.00 and recall 0.96 on 43 turns, a median 0.86 s of model time per turn sent (`bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json`). With v0.3.1's 49 prompt-level turns (memory recitals, question-only turns and a bare "yes" added), precision and recall are both 1.00 (`bench/results/extract-eval-qwen3.5-9b-v2-20261215-130454.json`). Through Hermes the request is shaped differently: Hearth's prompt goes in the user message, the format is `json_schema`, and no temperature is sent, so the server's sampling applies. In that shape v0.3.1 got 61 of 65 end-to-end turns right in each of 3 runs, against 65 in the evals' shape (`bench/results/extract-compare-qwen3.5-9b-hermes-20261215-125431.json`, D-055). Hearth tolerates a leading `<think>` block either way.
+- **Quality:** the extraction eval was run against Qwen3.5-9B on llama.cpp in JSON mode through the `openai_compat` path (decisions D-046): store precision 1.00 and recall 0.96 on 43 turns, a median 0.86 s of model time per turn sent (`bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json`). With v0.3.1's 49 prompt-level turns (memory recitals, question-only turns and a bare "yes" added), precision and recall are both 1.00 (`bench/results/extract-eval-qwen3.5-9b-v2-20261215-130454.json`). Through Hermes the request is shaped differently: Hearth's prompt goes in the user message and the format is `json_schema`. Since v0.3.1 Hearth asks for temperature 0 there too; without it the server's sampling applied. In that shape v0.3.1 gets 64 of 65 end-to-end turns right in each of 3 runs, against 61 without a temperature and 65 in the evals' shape (`bench/results/extract-compare-qwen3.5-9b-hermes-20261215-204102.json`, D-055). Hearth tolerates a leading `<think>` block either way.
 
 ## Looking at and maintaining memory
 
@@ -183,20 +183,25 @@ After a few voice turns, `hearth --data-dir <hermes_home>/hearth extract --show`
 
 v0.3.1 fixes the v0.3.0 bug where asking "tell me something about myself" stored Jarvis's answer as new facts about a separate "<your name>" entity (D-055). There's no schema change, so v0.3.0 can still open the database.
 
-1. **See it first.** Stop the gateway. From a separate environment (for example a throwaway venv with `pip install "git+https://github.com/hvhvuu/hearth-memory@<v0.3.1 full commit SHA>"`), run `hearth --data-dir <hermes_home>/hearth repair --dry-run`. It writes nothing and lists:
+1. **Tell Hearth your name.** Stop the gateway and write your name to `<hermes_home>/hearth/hearth.toml`:
+   ```toml
+   owner_names = ["Ishaan"]
+   ```
+   Hearth can also learn it from your facts ("The user's name is ..."), but a configured name doesn't depend on that. If `<hermes_home>/hearth.json` exists, Hermes reads that file instead and ignores `hearth.toml`. In that case add `"owner_names": ["Ishaan"]` to `hearth.json`, and give the commands below `--config <hermes_home>/hearth.json`.
+2. **See it first.** From a separate environment (for example a throwaway venv with `pip install "git+https://github.com/hvhvuu/hearth-memory@<v0.3.1 full commit SHA>"`), run `hearth --data-dir <hermes_home>/hearth repair --dry-run`. It writes nothing and lists:
    - the names it would learn for you, and the fact each comes from;
-   - each entity it would fold into you, with its number of facts;
-   - each entity it would leave alone, and why.
+   - under folds, each entity it would fold into you, with its number of facts. **Expect the entity named after you** (the live case: `fold entity #N 'Ishaan' (person, 5 current facts)`);
+   - under held, each entity it would leave alone, and why: a pet that shares your nickname, a person with other facts, or any entity holding facts worded about you whose name isn't yours.
 
-   Only an entity named after you, and holding only facts about you, should be folded (the live case: "Ishaan").
-2. Install the plugin pinned to the same commit, then start the gateway (the same command as in "Upgrading to v0.3" below, with the v0.3.1 SHA).
-3. On its first start Hearth repairs the damage once. It learns your name from facts like "The user's name is ...", or from `owner_names`, and folds entities that are clearly you: a person whose every fact is worded about you or repeats one. It backs the database up as `memory.db.bak-repair-<UTC time>`, then in one transaction:
+   If the entity named after you isn't under folds, stop here: check `owner_names` and the config file.
+3. **Install** the plugin pinned to the same commit, then start the gateway (the same command as in "Upgrading to v0.3" below, with the v0.3.1 SHA).
+4. On its first start Hearth repairs the damage once. It folds the entities the dry run listed under folds. It backs the database up as `memory.db.bak-repair-<UTC time>`, then in one transaction:
    - moves their facts and links onto you;
    - merges the facts that only repeat one already stored about you, keeping the original;
    - deletes the duplicate entity.
 
-   When there's nothing to repair, it writes nothing and makes no backup. `agent.log` shows `hearth: folded N entities into the user ...`. An entity it leaves alone (a pet that shares your nickname, a person with other facts) gets a warning in `agent.log` on each start; fold it with `hearth repair --fold <id>` if it really is you.
-4. Run `hearth --data-dir <hermes_home>/hearth facts`: every fact about you should now be under `user`.
+   When there's nothing to repair, it writes nothing and makes no backup. `agent.log` shows `hearth: folded N entities into the user ...`. A held entity gets one warning in `agent.log` (again only if the held set changes). Fold a held person with `hearth repair --fold <id>` if it really is you; a pet, place or thing is never folded.
+5. Run `hearth --data-dir <hermes_home>/hearth facts`: every fact about you should now be under `user`.
 
 **Rollback to v0.3.0:** reinstall the v0.3.0 commit. The repaired database works there as it is. To also undo the repair, stop the gateway, move `memory.db`, `-wal` and `-shm` aside and copy `memory.db.bak-repair-<UTC time>` to `memory.db`, as in step 4 of Rollback below.
 

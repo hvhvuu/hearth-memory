@@ -180,13 +180,14 @@ EXTRACT_EVAL_BASE_URL=http://<llama.cpp host>:8080/v1 python bench/extract_compa
 - the system message is only Hermes's "Respond with a single JSON object ..." line;
 - Hearth's prompt is in the user message, followed by `Schema name:`, the whole JSON schema, and then the turn;
 - `response_format` is `json_schema` (`strict: false`);
-- no `temperature` and no `max_tokens` are sent, so the server's own sampling settings apply.
+- `temperature` and `max_tokens` only if the caller passes them. v0.3.0 passes neither, so the server's own sampling settings apply; v0.3.1 passes temperature 0.
 
-In this mode each release runs through its own Hermes adapter, over a stand-in for `PluginLlm` that builds that request. It can't reproduce an `extra_body` set on the custom provider in the owner's Hermes config. Replies are sampled, so `--repeat N` runs each release N times, and `--rows REGEX` picks rows. The result records the shape and a per-release summary across runs.
+In this mode each release runs through its own Hermes adapter, over a stand-in for `PluginLlm` that builds that request. It can't reproduce an `extra_body` set on the custom provider in the owner's Hermes config. Without a temperature replies are sampled, so `--repeat N` runs each release N times, and `--rows REGEX` picks rows. The result records the shape and a per-release summary across runs.
 
 Results, Qwen3.5-9B (D-055):
 - On the 15 recital and question turns, 10 runs each (`extract-compare-qwen3.5-9b-hermes-20261215-130208.json`), v0.3.0 stored recited memory in 3 to 6 rows of every run, mostly filed under a new "Ishaan" entity: the live bug. v0.3.1 stored none.
 - On all 65 turns, 3 runs each (`extract-compare-qwen3.5-9b-hermes-20261215-125431.json`), v0.3.1 got 61 right in every run, against 65 in the evals' own shape (`extract-compare-qwen3.5-9b-20261215-130416.json`). The misses are real facts not stored, and v0.3.0 has the same kind: Hermes's request costs some quality whatever the release.
+- With v0.3.1 sending temperature 0 through Hermes (`extract-compare-qwen3.5-9b-hermes-20261215-204102.json`, `-204920.json`): 64 of 65 right in each of 3 runs, and all 15 recital and question turns right in all 10 runs. The one miss left, `instr_no_lists`, passes in the evals' shape.
 
 ```bash
 EXTRACT_EVAL_BASE_URL=http://<llama.cpp host>:8080/v1 python bench/extract_compare.py \

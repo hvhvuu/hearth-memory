@@ -20,12 +20,16 @@ Fixes a v0.3.0 bug seen on the first night live: asking "can you tell me somethi
 
 **The user is one entity**
 - "user", "the user", "me", the new `owner_names` setting, and names learned from facts all resolve to the user. A fact that starts with one of those names is stored as "The user ...".
-- A name is learned only from a fact that starts with the user and states their name ("The user's name is Ishaan", "The user goes by Ish", "The user wants to be called Ish"). "The user's sister wants people to call her Priya" teaches nothing.
+- A name is learned only from a fact that starts with the user and states their name ("The user's name is Ishaan", "The user goes by Ish", "The user wants to be called Ish"). "The user's sister wants people to call her Priya" teaches nothing. "The user's name is Ishaan." filed under an entity named Ishaan, as v0.3.0 stored it, teaches it too.
 - `hearth names` lists the user's names and where each came from. `hearth names --remove X` drops a learned one. Forgetting the only fact that taught a name drops it too.
 - A fact worded "The user ..." is filed under the user, whatever subject the model gave it.
 - Dedupe ignores a subject's own names and aliases when it looks for differing names.
 - On open, entities that are clearly the user are folded into it, once and in one transaction, after a backup to `memory.db.bak-repair-<timestamp>`. "Clearly" means a person entity whose every fact is worded about the user or repeats one. Their facts that only repeat a fact about the user are merged into it.
-- Any other entity that shares a name with the user (a pet, or a person with other facts) is left alone, with a warning in the log. `hearth repair --dry-run` lists the names it would learn, the entities it would fold and the ones it holds; `hearth repair --fold ID` folds a held one.
+- Any other entity that shares a name with the user (a pet, or a person with other facts), or that holds facts worded about the user, is left alone, with a warning in the log when that list changes. `hearth repair --dry-run` lists the names it would learn, the entities it would fold and the ones it holds; `hearth repair --fold ID` folds a held person.
+- Set `owner_names` before upgrading (see [docs/hermes.md](docs/hermes.md)).
+
+**Extraction through Hermes**
+- Hearth now asks Hermes's plugin LLM for temperature 0, as its own OpenAI-compatible client always did. Before, the server's sampling settings applied. In Hermes's request shape on Qwen3.5-9B that took v0.3.1 from 61 to 64 of 65 turns right in each of 3 runs (`bench/results/extract-compare-qwen3.5-9b-hermes-20261215-204102.json`).
 
 **Evals**
 - `tests/data/extract_eval.jsonl` grows from 43 to 65 turns: memory recited back (as Jarvis actually says it), question-only turns, restatements of known facts, real updates, a bare "yes".
