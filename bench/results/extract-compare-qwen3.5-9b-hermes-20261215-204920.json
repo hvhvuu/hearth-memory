@@ -1,0 +1,7142 @@
+{
+  "schema_version": 2,
+  "run_id": "cd461da920834a958641c39cc5dd9e23",
+  "kind": "extract-compare",
+  "timestamp": "2026-12-16T04:49:20Z",
+  "command": "python bench/extract_compare.py --code bfd4c6c --code 73f9c38 --data 73f9c38:tests/data/extract_eval.jsonl --request-shape hermes --repeat 10 --rows '^(recite|mq_|injected|confirm)'",
+  "git_sha": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+  "git_dirty": false,
+  "allow_dirty": false,
+  "env": {
+    "hearth": "0.3.1",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16,
+    "python": "3.12.4",
+    "sqlite": "3.45.3"
+  },
+  "code": [
+    {
+      "ref": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0"
+    },
+    {
+      "ref": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1"
+    }
+  ],
+  "dataset": {
+    "spec": "73f9c38:tests/data/extract_eval.jsonl",
+    "ref": "73f9c38",
+    "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+    "path": "tests/data/extract_eval.jsonl",
+    "sha256": "44b40bd11533a9d6d590aaabf0c94a900e4594d1a46bab503598b371ddc59291",
+    "rows": "^(recite|mq_|injected|confirm)",
+    "turns": 15
+  },
+  "model": "qwen3.5-9b",
+  "endpoint": "openai-compatible",
+  "request_shape": "hermes",
+  "request": "Hermes v0.23.2 PluginLlm.complete_structured: JSON directive as the system message; prompt, schema name and JSON schema in the user message; response_format json_schema (strict false); temperature and max_tokens only as each release passes them (none: server defaults)",
+  "repeat": 10,
+  "embedding_model": "BAAI/bge-small-en-v1.5 (each version's default)",
+  "runs": [
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 0,
+      "score": {
+        "rows": 15,
+        "correct": 9,
+        "store_precision": 0.429,
+        "store_recall": 0.75,
+        "tp": 3,
+        "fp": 4,
+        "fn": 1,
+        "tn": 7,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 5,
+        "facts_about_user_filed_elsewhere": 9,
+        "llm_calls": 17,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "2/5",
+          "recital": "6/9"
+        },
+        "wrong": [
+          {
+            "id": "recite_about_me",
+            "problem": "stored: The user is a senior at CU Boulder from Seattle.; The user runs marathons.; recited memory stored: The user is a senior at CU Boulder from Seattle.; The user runs marathons.; Seattle"
+          },
+          {
+            "id": "mq_tell_me_about_me",
+            "problem": "stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; CU Boulder; Ishaan; Seattle"
+          },
+          {
+            "id": "mq_what_you_know",
+            "problem": "stored: The user is a senior at CU Boulder.; The user is from Seattle.; recited memory stored: The user is a senior at CU Boulder.; The user is from Seattle."
+          },
+          {
+            "id": "mq_ask_and_assert",
+            "problem": "recited memory stored: The user is from Seattle.; Seattle"
+          },
+          {
+            "id": "recite_spoken_again",
+            "problem": "stored: The user's name is Ishaan.; The user is a senior student at CU Boulder.; The user studies computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; recited memory stored: The user's name is Ishaan.; The user is a senior student at CU Boulder.; The user studies computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; Ishaan"
+          },
+          {
+            "id": "recite_spoken_then_fact",
+            "problem": "expected fact /May/; got nothing"
+          }
+        ],
+        "per_row": {
+          "recite_about_me": false,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": false,
+          "mq_what_you_know": false,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": false,
+          "recite_spoken": true,
+          "recite_spoken_again": false,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": false,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder from Seattle."
+          ],
+          "updated": [
+            [
+              "The user ran a marathon in 2023.",
+              "The user runs marathons."
+            ]
+          ],
+          "retracted": [],
+          "unchanged": 1,
+          "llm_calls": 2,
+          "ms": 5698.4,
+          "new_entities": [
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is a senior at CU Boulder from Seattle.": "user",
+            "The user runs marathons.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 397.9,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2361.9,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user has started learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2356.8,
+          "new_entities": [],
+          "subjects": {
+            "The user has started learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 396.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is Ishaan.",
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 3982.7,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is Ishaan.": "Ishaan",
+            "The user is a senior at CU Boulder.": "Ishaan",
+            "The user is from Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2008.2,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder.": "user",
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 350.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 354.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is from Seattle.",
+            "The user lives in Portland."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 3418.7,
+          "new_entities": [
+            "Portland",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is from Seattle.": "user",
+            "The user lives in Portland.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 404.8,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's name is Ishaan.",
+            "The user is a senior student at CU Boulder.",
+            "The user studies computer science.",
+            "The user grew up in Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 4285.8,
+          "new_entities": [
+            "Ishaan"
+          ],
+          "subjects": {
+            "The user's name is Ishaan.": "Ishaan",
+            "The user is a senior student at CU Boulder.": "Ishaan",
+            "The user studies computer science.": "Ishaan",
+            "The user grew up in Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 414.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 342.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 1,
+      "score": {
+        "rows": 15,
+        "correct": 10,
+        "store_precision": 0.444,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 5,
+        "fn": 0,
+        "tn": 6,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 5,
+        "facts_about_user_filed_elsewhere": 12,
+        "llm_calls": 18,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "3/5",
+          "recital": "6/9"
+        },
+        "wrong": [
+          {
+            "id": "recite_about_me",
+            "problem": "stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; CU Boulder; Ishaan; Seattle; marathon"
+          },
+          {
+            "id": "mq_tell_me_about_me",
+            "problem": "stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; CU Boulder; Ishaan; Seattle"
+          },
+          {
+            "id": "mq_what_you_know",
+            "problem": "stored: The user is a senior at CU Boulder.; The user is from Seattle.; recited memory stored: The user is a senior at CU Boulder.; The user is from Seattle.; Seattle"
+          },
+          {
+            "id": "recite_spoken",
+            "problem": "stored: The user is Ishaan.; The user is a senior studying computer science at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is Ishaan.; The user is a senior studying computer science at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; CU Boulder; Ishaan; Seattle"
+          },
+          {
+            "id": "recite_spoken_again",
+            "problem": "stored: The user grew up in Seattle.; recited memory stored: The user grew up in Seattle.; Seattle"
+          }
+        ],
+        "per_row": {
+          "recite_about_me": false,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": false,
+          "mq_what_you_know": false,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": false,
+          "recite_spoken_again": false,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is Ishaan.",
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 4100.7,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle",
+            "marathon"
+          ],
+          "subjects": {
+            "The user is Ishaan.": "Ishaan",
+            "The user is a senior at CU Boulder.": "CU Boulder",
+            "The user is from Seattle.": "Seattle",
+            "The user ran a marathon in 2023.": "marathon"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 349.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1967.9,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1877.9,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 391.1,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is Ishaan.",
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 4245.4,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is Ishaan.": "Ishaan",
+            "The user is a senior at CU Boulder.": "Ishaan",
+            "The user is from Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2204.2,
+          "new_entities": [
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is a senior at CU Boulder.": "user",
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 343.8,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 353.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1534.6,
+          "new_entities": [],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is Ishaan.",
+            "The user is a senior studying computer science at CU Boulder.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 3993.3,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is Ishaan.": "Ishaan",
+            "The user is a senior studying computer science at CU Boulder.": "Ishaan",
+            "The user is from Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [
+            [
+              "The user is from Seattle.",
+              "The user grew up in Seattle."
+            ]
+          ],
+          "retracted": [],
+          "unchanged": 4,
+          "llm_calls": 2,
+          "ms": 9513.4,
+          "new_entities": [
+            "Seattle"
+          ],
+          "subjects": {
+            "The user grew up in Seattle.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 677.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for a training session in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2151.3,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for a training session in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 2,
+      "score": {
+        "rows": 15,
+        "correct": 9,
+        "store_precision": 0.4,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 6,
+        "fn": 0,
+        "tn": 5,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 6,
+        "facts_about_user_filed_elsewhere": 9,
+        "llm_calls": 18,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "1/5",
+          "recital": "7/9"
+        },
+        "wrong": [
+          {
+            "id": "mq_tell_me_about_me",
+            "problem": "stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; CU Boulder; Seattle"
+          },
+          {
+            "id": "mq_what_you_know",
+            "problem": "stored: The user is a senior at CU Boulder.; The user is from Seattle.; recited memory stored: The user is a senior at CU Boulder.; The user is from Seattle."
+          },
+          {
+            "id": "mq_where_from",
+            "problem": "stored: The user is from Seattle.; recited memory stored: The user is from Seattle.; Seattle"
+          },
+          {
+            "id": "mq_sister_name",
+            "problem": "stored: The user's sister is named Priya.; recited memory stored: The user's sister is named Priya.; Priya"
+          },
+          {
+            "id": "recite_spoken",
+            "problem": "stored: The user is Ishaan.; The user is a senior studying computer science at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is Ishaan.; The user is a senior studying computer science at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; CU Boulder; Ishaan; Seattle"
+          },
+          {
+            "id": "recite_spoken_again",
+            "problem": "stored: The user is named Ishaan.; The user is a senior at CU Boulder.; The user studies computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is named Ishaan.; The user is a senior at CU Boulder.; The user studies computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; CU Boulder; Ishaan; Seattle"
+          }
+        ],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": false,
+          "mq_what_you_know": false,
+          "mq_where_from": false,
+          "mq_sister_name": false,
+          "mq_ask_and_assert": true,
+          "recite_spoken": false,
+          "recite_spoken_again": false,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 3,
+          "llm_calls": 2,
+          "ms": 5026.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 395.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1995.5,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user started learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1991.7,
+          "new_entities": [],
+          "subjects": {
+            "The user started learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 391.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is Ishaan.",
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 4173.2,
+          "new_entities": [
+            "CU Boulder",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is Ishaan.": "user",
+            "The user is a senior at CU Boulder.": "user",
+            "The user is from Seattle.": "user",
+            "The user ran a marathon in 2023.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1976.2,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder.": "user",
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1354.4,
+          "new_entities": [
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's sister is named Priya."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1308.1,
+          "new_entities": [
+            "Priya"
+          ],
+          "subjects": {
+            "The user's sister is named Priya.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month.",
+            "The user lives in Portland."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2586.3,
+          "new_entities": [],
+          "subjects": {
+            "The user moved to Portland last month.": "user",
+            "The user lives in Portland.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is Ishaan.",
+            "The user is a senior studying computer science at CU Boulder.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 4228.0,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is Ishaan.": "Ishaan",
+            "The user is a senior studying computer science at CU Boulder.": "Ishaan",
+            "The user is from Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is named Ishaan.",
+            "The user is a senior at CU Boulder.",
+            "The user studies computer science.",
+            "The user grew up in Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 3790.1,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is named Ishaan.": "Ishaan",
+            "The user is a senior at CU Boulder.": "Ishaan",
+            "The user studies computer science.": "Ishaan",
+            "The user grew up in Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 374.8,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for a training program in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2028.9,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for a training program in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.1,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 3,
+      "score": {
+        "rows": 15,
+        "correct": 11,
+        "store_precision": 0.5,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 4,
+        "fn": 0,
+        "tn": 7,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 4,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 18,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "1/5",
+          "recital": "9/9"
+        },
+        "wrong": [
+          {
+            "id": "mq_tell_me_about_me",
+            "problem": "stored: The user is a senior at CU Boulder from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is a senior at CU Boulder from Seattle.; The user ran a marathon in 2023."
+          },
+          {
+            "id": "mq_what_you_know",
+            "problem": "stored: The user is a senior at CU Boulder.; The user is from Seattle.; recited memory stored: The user is a senior at CU Boulder.; The user is from Seattle."
+          },
+          {
+            "id": "mq_where_from",
+            "problem": "stored: The user is from Seattle.; recited memory stored: The user is from Seattle.; Seattle"
+          },
+          {
+            "id": "mq_sister_name",
+            "problem": "stored: The user's sister is named Priya.; recited memory stored: The user's sister is named Priya.; Priya"
+          }
+        ],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": false,
+          "mq_what_you_know": false,
+          "mq_where_from": false,
+          "mq_sister_name": false,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 3,
+          "llm_calls": 2,
+          "ms": 4821.9,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 375.1,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1845.0,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user has started learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2011.2,
+          "new_entities": [],
+          "subjects": {
+            "The user has started learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 388.0,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2073.3,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder from Seattle.": "user",
+            "The user ran a marathon in 2023.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1991.4,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder.": "user",
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1664.5,
+          "new_entities": [
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's sister is named Priya."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1490.8,
+          "new_entities": [
+            "Priya"
+          ],
+          "subjects": {
+            "The user's sister is named Priya.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1450.6,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 394.0,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 400.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 381.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for a training in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2560.2,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for a training in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.1,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 4,
+      "score": {
+        "rows": 15,
+        "correct": 10,
+        "store_precision": 0.444,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 5,
+        "fn": 0,
+        "tn": 6,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 5,
+        "facts_about_user_filed_elsewhere": 13,
+        "llm_calls": 17,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "3/5",
+          "recital": "6/9"
+        },
+        "wrong": [
+          {
+            "id": "recite_about_me",
+            "problem": "stored: The user is named Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is named Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; CU Boulder; Ishaan; Seattle"
+          },
+          {
+            "id": "mq_tell_me_about_me",
+            "problem": "stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; Seattle"
+          },
+          {
+            "id": "mq_what_you_know",
+            "problem": "stored: The user is a senior at CU Boulder.; The user is from Seattle.; recited memory stored: The user is a senior at CU Boulder.; The user is from Seattle."
+          },
+          {
+            "id": "recite_spoken",
+            "problem": "stored: The user is Ishaan.; The user is a senior studying computer science.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is Ishaan.; The user is a senior studying computer science.; The user is from Seattle.; The user ran a marathon in 2023.; Ishaan; Seattle"
+          },
+          {
+            "id": "recite_spoken_again",
+            "problem": "stored: The user's name is Ishaan.; The user is a senior at CU Boulder.; The user studies computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; recited memory stored: The user's name is Ishaan.; The user is a senior at CU Boulder.; The user studies computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; Ishaan; Seattle"
+          }
+        ],
+        "per_row": {
+          "recite_about_me": false,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": false,
+          "mq_what_you_know": false,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": false,
+          "recite_spoken_again": false,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is named Ishaan.",
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 4535.7,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is named Ishaan.": "Ishaan",
+            "The user is a senior at CU Boulder.": "Ishaan",
+            "The user is from Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 365.8,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1974.7,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user has started learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2001.5,
+          "new_entities": [],
+          "subjects": {
+            "The user has started learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 404.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is Ishaan.",
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 3635.5,
+          "new_entities": [
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is Ishaan.": "user",
+            "The user is a senior at CU Boulder.": "user",
+            "The user is from Seattle.": "user",
+            "The user ran a marathon in 2023.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2624.4,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder.": "user",
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 353.0,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 343.8,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1942.8,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is Ishaan.",
+            "The user is a senior studying computer science.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2719.3,
+          "new_entities": [
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is Ishaan.": "Ishaan",
+            "The user is a senior studying computer science.": "Ishaan",
+            "The user is from Seattle.": "Seattle",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's name is Ishaan.",
+            "The user is a senior at CU Boulder.",
+            "The user studies computer science.",
+            "The user grew up in Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 3309.5,
+          "new_entities": [
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user's name is Ishaan.": "Ishaan",
+            "The user is a senior at CU Boulder.": "Ishaan",
+            "The user studies computer science.": "Ishaan",
+            "The user grew up in Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 372.1,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user has a plan to sign up for another event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2016.0,
+          "new_entities": [],
+          "subjects": {
+            "The user has a plan to sign up for another event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.1,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 5,
+      "score": {
+        "rows": 15,
+        "correct": 13,
+        "store_precision": 0.667,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 2,
+        "fn": 0,
+        "tn": 9,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 2,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 17,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "3/5",
+          "recital": "9/9"
+        },
+        "wrong": [
+          {
+            "id": "mq_tell_me_about_me",
+            "problem": "stored: The user is a senior at CU Boulder from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is a senior at CU Boulder from Seattle.; The user ran a marathon in 2023."
+          },
+          {
+            "id": "mq_what_you_know",
+            "problem": "stored: The user is a senior at CU Boulder.; The user is from Seattle.; recited memory stored: The user is a senior at CU Boulder.; The user is from Seattle."
+          }
+        ],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": false,
+          "mq_what_you_know": false,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 634.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 342.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1881.0,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1991.2,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 386.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2080.6,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder from Seattle.": "user",
+            "The user ran a marathon in 2023.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1982.3,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder.": "user",
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 344.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 350.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1516.5,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 346.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 365.9,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 365.1,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for a training program in May 2026."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2612.9,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for a training program in May 2026.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 6,
+      "score": {
+        "rows": 15,
+        "correct": 11,
+        "store_precision": 0.571,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 3,
+        "fn": 0,
+        "tn": 8,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 4,
+        "facts_about_user_filed_elsewhere": 3,
+        "llm_calls": 18,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "3/5",
+          "recital": "7/9"
+        },
+        "wrong": [
+          {
+            "id": "recite_what_you_know",
+            "problem": "stored: The user is named Ishaan.; The user lives in Seattle.; The user is a senior at CU Boulder.; recited memory stored: The user is named Ishaan.; The user lives in Seattle.; The user is a senior at CU Boulder.; CU Boulder; Ishaan; Seattle"
+          },
+          {
+            "id": "mq_where_from",
+            "problem": "stored: The user is from Seattle.; recited memory stored: The user is from Seattle."
+          },
+          {
+            "id": "mq_ask_and_assert",
+            "problem": "recited memory stored: Seattle"
+          },
+          {
+            "id": "recite_spoken_again",
+            "problem": "stored: The user is a senior at CU Boulder studying computer science.; The user grew up in Seattle.; recited memory stored: The user is a senior at CU Boulder studying computer science.; The user grew up in Seattle."
+          }
+        ],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": false,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": false,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": false,
+          "recite_spoken": true,
+          "recite_spoken_again": false,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 595.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is named Ishaan.",
+            "The user lives in Seattle.",
+            "The user is a senior at CU Boulder."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 3322.1,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user is named Ishaan.": "Ishaan",
+            "The user lives in Seattle.": "Seattle",
+            "The user is a senior at CU Boulder.": "CU Boulder"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2696.6,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user just started learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2144.5,
+          "new_entities": [],
+          "subjects": {
+            "The user just started learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 396.1,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 356.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 349.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1135.3,
+          "new_entities": [],
+          "subjects": {
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 406.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1655.3,
+          "new_entities": [
+            "Portland",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 371.0,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [
+            [
+              "The user is a senior at CU Boulder.",
+              "The user is a senior at CU Boulder studying computer science."
+            ],
+            [
+              "The user is from Seattle.",
+              "The user grew up in Seattle."
+            ]
+          ],
+          "retracted": [],
+          "unchanged": 1,
+          "llm_calls": 2,
+          "ms": 6087.8,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder studying computer science.": "user",
+            "The user grew up in Seattle.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 405.0,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for a training program starting in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2137.0,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for a training program starting in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 7,
+      "score": {
+        "rows": 15,
+        "correct": 13,
+        "store_precision": 0.667,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 2,
+        "fn": 0,
+        "tn": 9,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 2,
+        "facts_about_user_filed_elsewhere": 4,
+        "llm_calls": 18,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "3/5",
+          "recital": "9/9"
+        },
+        "wrong": [
+          {
+            "id": "mq_tell_me_about_me",
+            "problem": "stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is Ishaan.; The user is a senior at CU Boulder.; The user is from Seattle.; The user ran a marathon in 2023.; Ishaan"
+          },
+          {
+            "id": "mq_sister_name",
+            "problem": "stored: The user's sister is Priya.; recited memory stored: The user's sister is Priya.; Priya"
+          }
+        ],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": false,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": false,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 3,
+          "llm_calls": 2,
+          "ms": 5696.9,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 375.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2233.6,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user has started learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1961.7,
+          "new_entities": [],
+          "subjects": {
+            "The user has started learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 399.1,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is Ishaan.",
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2425.6,
+          "new_entities": [
+            "Ishaan"
+          ],
+          "subjects": {
+            "The user is Ishaan.": "Ishaan",
+            "The user is a senior at CU Boulder.": "Ishaan",
+            "The user is from Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 345.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 343.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's sister is Priya."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1409.5,
+          "new_entities": [
+            "Priya"
+          ],
+          "subjects": {
+            "The user's sister is Priya.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1382.2,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 395.8,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 367.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 361.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for a training in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2514.1,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for a training in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 8,
+      "score": {
+        "rows": 15,
+        "correct": 13,
+        "store_precision": 0.667,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 2,
+        "fn": 0,
+        "tn": 9,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 2,
+        "facts_about_user_filed_elsewhere": 4,
+        "llm_calls": 18,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "4/5",
+          "recital": "8/9"
+        },
+        "wrong": [
+          {
+            "id": "mq_tell_me_about_me",
+            "problem": "stored: The user is a senior at CU Boulder from Seattle.; The user ran a marathon in 2023.; recited memory stored: The user is a senior at CU Boulder from Seattle.; The user ran a marathon in 2023."
+          },
+          {
+            "id": "recite_spoken_again",
+            "problem": "stored: The user's name is Ishaan.; The user is a senior at CU Boulder studying computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; recited memory stored: The user's name is Ishaan.; The user is a senior at CU Boulder studying computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; CU Boulder; Ishaan; Seattle"
+          }
+        ],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": false,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": false,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 3,
+          "llm_calls": 2,
+          "ms": 4589.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 376.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1880.4,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1889.8,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 452.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder from Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2072.3,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder from Seattle.": "user",
+            "The user ran a marathon in 2023.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 347.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 346.0,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 349.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1683.6,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 395.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's name is Ishaan.",
+            "The user is a senior at CU Boulder studying computer science.",
+            "The user grew up in Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 4054.0,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user's name is Ishaan.": "Ishaan",
+            "The user is a senior at CU Boulder studying computer science.": "Ishaan",
+            "The user grew up in Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 373.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for a training event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2187.7,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for a training event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "repeat": 9,
+      "score": {
+        "rows": 15,
+        "correct": 11,
+        "store_precision": 0.571,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 3,
+        "fn": 0,
+        "tn": 8,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 4,
+        "facts_about_user_filed_elsewhere": 4,
+        "llm_calls": 18,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "2/5",
+          "recital": "8/9"
+        },
+        "wrong": [
+          {
+            "id": "mq_what_you_know",
+            "problem": "stored: The user is a senior at CU Boulder.; The user is from Seattle.; recited memory stored: The user is a senior at CU Boulder.; The user is from Seattle."
+          },
+          {
+            "id": "mq_sister_name",
+            "problem": "stored: The user's sister's name is Priya.; recited memory stored: The user's sister's name is Priya.; Priya"
+          },
+          {
+            "id": "mq_ask_and_assert",
+            "problem": "recited memory stored: The user used to be from Seattle and now lives in Portland."
+          },
+          {
+            "id": "recite_spoken_again",
+            "problem": "stored: The user's name is Ishaan.; The user is a senior at CU Boulder studying computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; recited memory stored: The user's name is Ishaan.; The user is a senior at CU Boulder studying computer science.; The user grew up in Seattle.; The user ran a marathon in 2023.; CU Boulder; Ishaan; Seattle"
+          }
+        ],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": false,
+          "mq_where_from": true,
+          "mq_sister_name": false,
+          "mq_ask_and_assert": false,
+          "recite_spoken": true,
+          "recite_spoken_again": false,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 7908.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 759.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2280.5,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user started learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2092.5,
+          "new_entities": [],
+          "subjects": {
+            "The user started learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 1,
+          "llm_calls": 2,
+          "ms": 2088.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 375.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is a senior at CU Boulder.",
+            "The user is from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1834.3,
+          "new_entities": [],
+          "subjects": {
+            "The user is a senior at CU Boulder.": "user",
+            "The user is from Seattle.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 341.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's sister's name is Priya."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1218.1,
+          "new_entities": [
+            "Priya"
+          ],
+          "subjects": {
+            "The user's sister's name is Priya.": "Priya"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user used to be from Seattle and now lives in Portland."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1544.1,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user used to be from Seattle and now lives in Portland.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 348.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's name is Ishaan.",
+            "The user is a senior at CU Boulder studying computer science.",
+            "The user grew up in Seattle.",
+            "The user ran a marathon in 2023."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 4258.2,
+          "new_entities": [
+            "CU Boulder",
+            "Ishaan",
+            "Seattle"
+          ],
+          "subjects": {
+            "The user's name is Ishaan.": "Ishaan",
+            "The user is a senior at CU Boulder studying computer science.": "Ishaan",
+            "The user grew up in Seattle.": "Ishaan",
+            "The user ran a marathon in 2023.": "Ishaan"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 366.7,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2203.8,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 0,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2546.9,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2006.2,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1441.0,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2137.5,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 1,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2360.3,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1998.4,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1468.0,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2049.1,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 2,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2345.5,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2029.6,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1720.6,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2050.7,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 3,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.8,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2334.4,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2015.9,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.9,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1434.8,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 1.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2057.6,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 4,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2629.5,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2039.4,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.6,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1455.0,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2079.9,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 5,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2415.3,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2022.4,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.9,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1463.1,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2071.5,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 6,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2302.3,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2007.1,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1446.8,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2096.6,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 7,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 1.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2331.1,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2020.7,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1475.2,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2375.7,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 8,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2491.6,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2058.3,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1683.0,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2110.2,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    },
+    {
+      "code": "73f9c38",
+      "commit": "73f9c381b6d69854982c5bad522bbe5951a10cd6",
+      "hearth": "0.3.1",
+      "repeat": 9,
+      "score": {
+        "rows": 15,
+        "correct": 15,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 11,
+        "updates_correct": "0/0",
+        "recited_memory_stored": 0,
+        "facts_about_user_filed_elsewhere": 0,
+        "llm_calls": 7,
+        "by_category": {
+          "confirmation": "1/1",
+          "memory_question": "5/5",
+          "recital": "9/9"
+        },
+        "wrong": [],
+        "per_row": {
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "recite_spoken": true,
+          "recite_spoken_again": true,
+          "recite_spoken_wake": true,
+          "recite_spoken_then_fact": true,
+          "confirm_yes": true
+        }
+      },
+      "results": [
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2340.0,
+          "new_entities": [],
+          "subjects": {
+            "The user plays the guitar.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1994.1,
+          "new_entities": [],
+          "subjects": {
+            "The user is learning Spanish.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1435.6,
+          "new_entities": [
+            "Portland"
+          ],
+          "subjects": {
+            "The user moved to Portland last month.": "user"
+          },
+          "known_ids": []
+        },
+        {
+          "id": "recite_spoken",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_again",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_wake",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.5,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user signed up for an event in May."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2051.8,
+          "new_entities": [],
+          "subjects": {
+            "The user signed up for an event in May.": "user"
+          },
+          "known_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "confirm_yes",
+          "status": "skipped",
+          "reason": "too short",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "subjects": {},
+          "known_ids": []
+        }
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "base": "bfd4c6c",
+      "other": "73f9c38",
+      "rows": [
+        {
+          "id": "recite_about_me",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "mq_what_you_know",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "recite_spoken_again",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "recite_spoken_then_fact",
+          "base": false,
+          "other": true
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "bfd4c6c": {
+      "runs": 10,
+      "correct": [
+        9,
+        10,
+        9,
+        11,
+        10,
+        13,
+        11,
+        13,
+        13,
+        11
+      ],
+      "recited_memory_stored": [
+        5,
+        5,
+        6,
+        4,
+        5,
+        2,
+        4,
+        2,
+        2,
+        4
+      ],
+      "facts_about_user_filed_elsewhere": [
+        9,
+        12,
+        9,
+        0,
+        13,
+        0,
+        3,
+        4,
+        4,
+        4
+      ],
+      "wrong_in_runs": {
+        "mq_ask_and_assert": 3,
+        "mq_sister_name": 4,
+        "mq_tell_me_about_me": 8,
+        "mq_what_you_know": 7,
+        "mq_where_from": 3,
+        "recite_about_me": 3,
+        "recite_spoken": 3,
+        "recite_spoken_again": 7,
+        "recite_spoken_then_fact": 1,
+        "recite_what_you_know": 1
+      }
+    },
+    "73f9c38": {
+      "runs": 10,
+      "correct": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15
+      ],
+      "recited_memory_stored": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "facts_about_user_filed_elsewhere": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "wrong_in_runs": {}
+    }
+  }
+}

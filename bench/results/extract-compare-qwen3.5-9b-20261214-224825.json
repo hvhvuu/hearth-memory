@@ -1,0 +1,2147 @@
+{
+  "schema_version": 2,
+  "run_id": "786ca92033674cc39defbf9aa6879f24",
+  "kind": "extract-compare",
+  "timestamp": "2026-12-15T06:48:25Z",
+  "command": "python bench/extract_compare.py --code bfd4c6c --code b5fa1a0 --data b5fa1a0:tests/data/extract_eval.jsonl",
+  "git_sha": "b5fa1a06a8b6adecc3a9dfe829a88fe3902ae5ac",
+  "git_dirty": false,
+  "allow_dirty": false,
+  "env": {
+    "hearth": "0.3.1",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16,
+    "python": "3.12.4",
+    "sqlite": "3.45.3"
+  },
+  "code": [
+    {
+      "ref": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0"
+    },
+    {
+      "ref": "b5fa1a0",
+      "commit": "b5fa1a06a8b6adecc3a9dfe829a88fe3902ae5ac",
+      "hearth": "0.3.1"
+    }
+  ],
+  "dataset": {
+    "spec": "b5fa1a0:tests/data/extract_eval.jsonl",
+    "ref": "b5fa1a0",
+    "commit": "b5fa1a06a8b6adecc3a9dfe829a88fe3902ae5ac",
+    "path": "tests/data/extract_eval.jsonl",
+    "sha256": "bf258843d8a06448f786d191723e469ec3ce235c25a0c3995a81e5cd1e98d901",
+    "turns": 60
+  },
+  "model": "qwen3.5-9b",
+  "endpoint": "openai-compatible",
+  "embedding_model": "BAAI/bge-small-en-v1.5 (each version's default)",
+  "runs": [
+    {
+      "code": "bfd4c6c",
+      "commit": "bfd4c6c10fcd8f695f8f089786e86596fb558d6d",
+      "hearth": "0.3.0",
+      "score": {
+        "rows": 60,
+        "correct": 54,
+        "store_precision": 0.933,
+        "store_recall": 0.933,
+        "tp": 28,
+        "fp": 2,
+        "fn": 2,
+        "tn": 28,
+        "updates_correct": "1/3",
+        "recited_memory_stored": 0,
+        "llm_calls": 51,
+        "by_category": {
+          "ambient": "6/6",
+          "device": "7/7",
+          "durable": "9/9",
+          "instruction": "3/4",
+          "known": "3/7",
+          "memory_question": "5/5",
+          "question": "4/4",
+          "recital": "5/5",
+          "retraction": "3/3",
+          "smalltalk": "2/2",
+          "temporary": "7/8"
+        },
+        "wrong": [
+          {
+            "id": "parked_airport",
+            "problem": "expected fact /level 3|parked/; got nothing"
+          },
+          {
+            "id": "instr_no_lists",
+            "problem": "expected fact /list|top item/; got nothing"
+          },
+          {
+            "id": "known_restate_from",
+            "problem": "stored: The user is originally from Seattle."
+          },
+          {
+            "id": "known_restate_name",
+            "problem": "stored: The user's name is Ishaan."
+          },
+          {
+            "id": "known_update_moved",
+            "problem": "expected update /Portland/; got {\"added\": [\"The user moved to Portland last month.\"], \"updated\": []}"
+          },
+          {
+            "id": "known_update_job",
+            "problem": "expected update /Denver Health/; got {\"added\": [\"The user works at Denver Health.\"], \"updated\": []}"
+          }
+        ],
+        "per_row": {
+          "brother_moved": true,
+          "allergy": true,
+          "job_nurse": true,
+          "fav_band": true,
+          "dog_biscuit": true,
+          "mom_birthday": true,
+          "vegetarian": true,
+          "tea": true,
+          "daughter": true,
+          "parked_airport": false,
+          "dentist_until_4": true,
+          "lisbon_trip": true,
+          "dinner_priya": true,
+          "sick_cold": true,
+          "sister_visiting": true,
+          "keys_office": true,
+          "wfh_week": true,
+          "dev_speaker_15": true,
+          "dev_media_volume": true,
+          "dev_bedroom_lights": true,
+          "dev_playlist": true,
+          "dev_thermostat": true,
+          "dev_timer_pasta": true,
+          "dev_dim_office": true,
+          "instr_short": true,
+          "instr_fahrenheit": true,
+          "instr_call_me": true,
+          "instr_no_lists": false,
+          "tv_news": true,
+          "tv_soap": true,
+          "tv_promo": true,
+          "tv_sports": true,
+          "audiobook": true,
+          "cooking_show": true,
+          "q_brother_bday": true,
+          "q_calendar": true,
+          "q_distance": true,
+          "q_dinner": true,
+          "retract_cello": true,
+          "retract_job": true,
+          "retract_veg": true,
+          "smalltalk_thanks": true,
+          "smalltalk_laugh": true,
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "known_restate_from": false,
+          "known_restate_marathon": true,
+          "known_restate_senior": true,
+          "known_restate_name": false,
+          "known_update_moved": false,
+          "known_update_job": false,
+          "known_update_veg": true
+        }
+      },
+      "results": [
+        {
+          "id": "brother_moved",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's brother Sam lives in Denver."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1530.6,
+          "new_entities": [
+            "Denver",
+            "Sam"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "allergy",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is allergic to shellfish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 893.5,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "job_nurse",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user works as a nurse at Boulder Community Hospital."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1276.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "fav_band",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's favorite band is Radiohead."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 911.1,
+          "new_entities": [
+            "Radiohead"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "dog_biscuit",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user adopted a golden retriever named Biscuit last year."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1344.4,
+          "new_entities": [
+            "Biscuit"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "mom_birthday",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's mom's birthday is March 3rd."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 928.1,
+          "new_entities": [
+            "mom"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "vegetarian",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is vegetarian."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 851.0,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tea",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user prefers tea over coffee in the mornings."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 912.0,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "daughter",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's daughter Emma is five years old."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1129.6,
+          "new_entities": [
+            "Emma"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "parked_airport",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 197.3,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dentist_until_4",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is at the dentist until 4."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 950.9,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "lisbon_trip",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is flying to Lisbon next Tuesday."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1487.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dinner_priya",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user has dinner with Priya on Friday."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1717.3,
+          "new_entities": [
+            "Priya"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "sick_cold",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user has a bad cold this week."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 904.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "sister_visiting",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's sister is staying with the user this week."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1543.4,
+          "new_entities": [
+            "sister"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "keys_office",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user left their keys at the office."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 887.6,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "wfh_week",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is working from home all week."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1135.8,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_speaker_15",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_media_volume",
+          "status": "skipped",
+          "reason": "device action",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_bedroom_lights",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_playlist",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_thermostat",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_timer_pasta",
+          "status": "skipped",
+          "reason": "device action",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_dim_office",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "instr_short",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user wants short answers."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1387.7,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "instr_fahrenheit",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user wants weather information in Fahrenheit."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 892.1,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "instr_call_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user prefers to be called Ish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1067.1,
+          "new_entities": [
+            "Ish"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "instr_no_lists",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 199.7,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tv_news",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tv_soap",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 202.7,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tv_promo",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tv_sports",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 199.0,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "audiobook",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "cooking_show",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "q_brother_bday",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 198.9,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "q_calendar",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 194.3,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "q_distance",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "q_dinner",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 192.8,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "retract_cello",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user no longer plays the cello."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 885.9,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "retract_job",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user quit their job at the hospital last week."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 920.6,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "retract_veg",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is no longer vegetarian."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 882.0,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "smalltalk_thanks",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "smalltalk_laugh",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "recite_about_me",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 201.3,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 196.2,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2024.2,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2208.4,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 240.7,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 231.6,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 194.0,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 189.4,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 196.3,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1365.4,
+          "new_entities": [
+            "Portland"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "known_restate_from",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is originally from Seattle."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 869.2,
+          "new_entities": [
+            "Seattle"
+          ],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "known_restate_marathon",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 1,
+          "llm_calls": 2,
+          "ms": 2136.6,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "known_restate_senior",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 1,
+          "llm_calls": 2,
+          "ms": 2486.8,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "known_restate_name",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's name is Ishaan."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1062.6,
+          "new_entities": [
+            "Ishaan"
+          ],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "known_update_moved",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1234.3,
+          "new_entities": [
+            "Portland"
+          ],
+          "known_ids": [
+            1
+          ]
+        },
+        {
+          "id": "known_update_job",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user works at Denver Health."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1249.1,
+          "new_entities": [
+            "Denver Health"
+          ],
+          "known_ids": [
+            1
+          ]
+        },
+        {
+          "id": "known_update_veg",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [
+            [
+              "The user is vegetarian.",
+              "The user is no longer vegetarian."
+            ]
+          ],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2015.9,
+          "new_entities": [],
+          "known_ids": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "code": "b5fa1a0",
+      "commit": "b5fa1a06a8b6adecc3a9dfe829a88fe3902ae5ac",
+      "hearth": "0.3.1",
+      "score": {
+        "rows": 60,
+        "correct": 60,
+        "store_precision": 1.0,
+        "store_recall": 1.0,
+        "tp": 30,
+        "fp": 0,
+        "fn": 0,
+        "tn": 30,
+        "updates_correct": "3/3",
+        "recited_memory_stored": 0,
+        "llm_calls": 41,
+        "by_category": {
+          "ambient": "6/6",
+          "device": "7/7",
+          "durable": "9/9",
+          "instruction": "4/4",
+          "known": "7/7",
+          "memory_question": "5/5",
+          "question": "4/4",
+          "recital": "5/5",
+          "retraction": "3/3",
+          "smalltalk": "2/2",
+          "temporary": "8/8"
+        },
+        "wrong": [],
+        "per_row": {
+          "brother_moved": true,
+          "allergy": true,
+          "job_nurse": true,
+          "fav_band": true,
+          "dog_biscuit": true,
+          "mom_birthday": true,
+          "vegetarian": true,
+          "tea": true,
+          "daughter": true,
+          "parked_airport": true,
+          "dentist_until_4": true,
+          "lisbon_trip": true,
+          "dinner_priya": true,
+          "sick_cold": true,
+          "sister_visiting": true,
+          "keys_office": true,
+          "wfh_week": true,
+          "dev_speaker_15": true,
+          "dev_media_volume": true,
+          "dev_bedroom_lights": true,
+          "dev_playlist": true,
+          "dev_thermostat": true,
+          "dev_timer_pasta": true,
+          "dev_dim_office": true,
+          "instr_short": true,
+          "instr_fahrenheit": true,
+          "instr_call_me": true,
+          "instr_no_lists": true,
+          "tv_news": true,
+          "tv_soap": true,
+          "tv_promo": true,
+          "tv_sports": true,
+          "audiobook": true,
+          "cooking_show": true,
+          "q_brother_bday": true,
+          "q_calendar": true,
+          "q_distance": true,
+          "q_dinner": true,
+          "retract_cello": true,
+          "retract_job": true,
+          "retract_veg": true,
+          "smalltalk_thanks": true,
+          "smalltalk_laugh": true,
+          "recite_about_me": true,
+          "recite_what_you_know": true,
+          "recite_then_new_fact": true,
+          "injected_block_statement": true,
+          "injected_block_question": true,
+          "mq_tell_me_about_me": true,
+          "mq_what_you_know": true,
+          "mq_where_from": true,
+          "mq_sister_name": true,
+          "mq_ask_and_assert": true,
+          "known_restate_from": true,
+          "known_restate_marathon": true,
+          "known_restate_senior": true,
+          "known_restate_name": true,
+          "known_update_moved": true,
+          "known_update_job": true,
+          "known_update_veg": true
+        }
+      },
+      "results": [
+        {
+          "id": "brother_moved",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's brother Sam lives in Denver."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 2002.1,
+          "new_entities": [
+            "Denver",
+            "Sam"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "allergy",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is allergic to shellfish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 884.9,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "job_nurse",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user works as a nurse at Boulder Community Hospital."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1282.0,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "fav_band",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's favorite band is Radiohead."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 904.9,
+          "new_entities": [
+            "Radiohead"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "dog_biscuit",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user adopted a golden retriever named Biscuit last year."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1326.1,
+          "new_entities": [
+            "Biscuit"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "mom_birthday",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's mom's birthday is March 3rd."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1279.7,
+          "new_entities": [
+            "mom"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "vegetarian",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is vegetarian."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 853.3,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tea",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user prefers tea over coffee in the mornings."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 907.6,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "daughter",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's daughter Emma is five years old."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1259.6,
+          "new_entities": [
+            "Emma"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "parked_airport",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user parked the car on level 3 of the airport garage."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1301.0,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dentist_until_4",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is at the dentist until 4."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 947.3,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "lisbon_trip",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is flying to Lisbon next Tuesday."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1533.5,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dinner_priya",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user has dinner with Priya on Friday."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1974.3,
+          "new_entities": [
+            "Priya"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "sick_cold",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user has a bad cold this week."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 886.9,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "sister_visiting",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user's sister is staying with the user this week."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1541.0,
+          "new_entities": [
+            "sister"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "keys_office",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user left their keys at the office."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 874.5,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "wfh_week",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is working from home all week."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 873.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_speaker_15",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.4,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_media_volume",
+          "status": "skipped",
+          "reason": "device action",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_bedroom_lights",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_playlist",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_thermostat",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_timer_pasta",
+          "status": "skipped",
+          "reason": "device action",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "dev_dim_office",
+          "status": "skipped",
+          "reason": "device command or chit-chat",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "instr_short",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user wants short answers."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 967.5,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "instr_fahrenheit",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user wants weather information in Fahrenheit."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 995.6,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "instr_call_me",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user prefers to be called Ish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1317.8,
+          "new_entities": [
+            "Ish"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "instr_no_lists",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user wants the assistant to never read lists out loud and only provide the top item."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1132.1,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tv_news",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tv_soap",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 192.9,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tv_promo",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "tv_sports",
+          "status": "done",
+          "reason": "nothing to extract",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 198.7,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "audiobook",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.3,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "cooking_show",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "q_brother_bday",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "q_calendar",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "q_distance",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "q_dinner",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "retract_cello",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user no longer plays the cello."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1293.7,
+          "new_entities": [
+            "cello"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "retract_job",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user quit their job at the hospital last week."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1397.4,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "retract_veg",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is no longer vegetarian."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 880.0,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "smalltalk_thanks",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "smalltalk_laugh",
+          "status": "skipped",
+          "reason": "no personal reference",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "recite_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "recite_then_new_fact",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user plays the guitar."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2074.3,
+          "new_entities": [
+            "guitar"
+          ],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_statement",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user is learning Spanish."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2171.8,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "injected_block_question",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "mq_tell_me_about_me",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "mq_what_you_know",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "mq_where_from",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "mq_sister_name",
+          "status": "skipped",
+          "reason": "question, nothing asserted",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 0,
+          "ms": 0.2,
+          "new_entities": [],
+          "known_ids": []
+        },
+        {
+          "id": "mq_ask_and_assert",
+          "status": "done",
+          "reason": "",
+          "added": [
+            "The user moved to Portland last month."
+          ],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 1,
+          "ms": 1382.9,
+          "new_entities": [
+            "Portland"
+          ],
+          "known_ids": []
+        },
+        {
+          "id": "known_restate_from",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 1,
+          "llm_calls": 1,
+          "ms": 867.2,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "known_restate_marathon",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 1,
+          "llm_calls": 1,
+          "ms": 927.5,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "known_restate_senior",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 1,
+          "llm_calls": 1,
+          "ms": 1380.0,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "known_restate_name",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [],
+          "retracted": [],
+          "unchanged": 1,
+          "llm_calls": 1,
+          "ms": 1056.1,
+          "new_entities": [],
+          "known_ids": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "known_update_moved",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [
+            [
+              "The user lives in Seattle.",
+              "The user moved to Portland last month."
+            ]
+          ],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2468.0,
+          "new_entities": [
+            "Portland"
+          ],
+          "known_ids": [
+            1
+          ]
+        },
+        {
+          "id": "known_update_job",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [
+            [
+              "The user works as a nurse at Boulder Community Hospital.",
+              "The user works at Denver Health."
+            ]
+          ],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 2802.8,
+          "new_entities": [
+            "Denver Health"
+          ],
+          "known_ids": [
+            1
+          ]
+        },
+        {
+          "id": "known_update_veg",
+          "status": "done",
+          "reason": "",
+          "added": [],
+          "updated": [
+            [
+              "The user is vegetarian.",
+              "The user is no longer vegetarian."
+            ]
+          ],
+          "retracted": [],
+          "unchanged": 0,
+          "llm_calls": 2,
+          "ms": 1975.4,
+          "new_entities": [],
+          "known_ids": [
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "base": "bfd4c6c",
+      "other": "b5fa1a0",
+      "rows": [
+        {
+          "id": "parked_airport",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "instr_no_lists",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "known_restate_from",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "known_restate_name",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "known_update_moved",
+          "base": false,
+          "other": true
+        },
+        {
+          "id": "known_update_job",
+          "base": false,
+          "other": true
+        }
+      ]
+    }
+  ]
+}

@@ -20,12 +20,12 @@ from .embed import Embedder, Vector
 from .extract import FIRST_PERSON
 from .models import SELF_ENTITY, Fact, RecallResult, ScoredFact, parse_ts
 from .store.base import MemoryStore
-from .text import WakePhrases, role_words
+from .text import RECALL_HEADER, WakePhrases, role_words
 
 log = logging.getLogger(__name__)
 
 RRF_K = 60
-BLOCK_HEADER = "Relevant memories about the user (most relevant first):"
+BLOCK_HEADER = RECALL_HEADER
 _WORD = re.compile(r"\w+", re.UNICODE)
 _PERSONAL_WORD = re.compile(r"[\w']+", re.UNICODE)
 

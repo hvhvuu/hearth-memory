@@ -20,7 +20,7 @@ from .config import Config
 from .embed import FastEmbedEmbedder, model_cache_status
 from .engine import HearthEngine
 from .errors import HearthError, ModelMismatchError
-from .models import ENTITY_TYPES, FACT_KINDS, Fact
+from .models import ENTITY_TYPES, FACT_KINDS, Fact, norm_name
 from .status import read_status
 from .status import summarize as summarize_status
 from .store.sqlite import SQLiteStore
@@ -346,6 +346,83 @@ def cmd_consolidate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_repair(args: argparse.Namespace) -> int:
+    """Fold entities that are really the user ("Ishaan", "me") into the user (v0.3.1, D-055).
+    Runs on its own whenever Hearth opens the database, folding only what is clearly the user;
+    this shows what it did or would do, and ``--fold ID`` folds a held entity too."""
+    cfg = _config(args)
+    with HearthEngine(cfg, self_repair=False) as eng:
+        report = eng.repair_self_entity(dry_run=args.dry_run, fold=args.fold or ())
+        names = eng.self_names()
+    if args.json:
+        _print_json({**report.to_dict(), "self_names": len(names)})
+        return 0
+    if report.learned:
+        verb = "would learn" if args.dry_run else "learned"
+        print(f"{verb} {len(report.learned)} name(s) for the user from their facts:")
+        for name, ids in report.learned.items():
+            print(f"  {name}  (from fact {', '.join(f'#{i}' for i in ids)})")
+    for f in report.folds:
+        print(f"  fold entity #{f['id']} {f['name']!r} ({f['type']}, {f['facts']} current facts)")
+    for h in report.held:
+        hint = (
+            f"To fold it anyway: hearth repair --fold {h['id']}"
+            if h.get("foldable")
+            else f"Review its facts: hearth facts --entity {h['name']!r}"
+        )
+        print(
+            f"  held: entity #{h['id']} {h['name']!r} ({h['type']}, {h['facts']} current facts): "
+            f"{h['reason']}. {hint}"
+        )
+    head = "dry run, nothing written: would fold" if args.dry_run else "done: folded"
+    print(
+        f"{head} {len(report.entities)} entities into the user ({report.facts_moved} facts "
+        f"moved, {len(report.merges)} duplicates merged, {len(report.held)} held)"
+    )
+    for old, kept in report.merges:
+        print(f"  merged #{old} into #{kept}")
+    if report.backup:
+        print(f"backup: {report.backup}")
+    return 0
+
+
+def cmd_names(args: argparse.Namespace) -> int:
+    """The names Hearth treats as the user, and where each came from (v0.3.1, D-055)."""
+    cfg = _config(args)
+    with HearthEngine(cfg, self_repair=False) as eng:
+        if args.remove:
+            if any(norm_name(n) == norm_name(args.remove) for n in cfg.owner_names):
+                print(f"{args.remove!r} is in owner_names in the config; remove it there")
+                return 1
+            if not eng.remove_self_name(args.remove):
+                print(f"{args.remove!r} is not one of the user's learned names")
+                return 1
+            print(
+                f"removed {args.remove!r}: it no longer means the user. Facts already filed "
+                "under the user stay there; the facts that taught it won't teach it again"
+            )
+            return 0
+        rows = eng.self_name_report()
+        texts = {f.id: f.text for f in eng.get_facts([i for r in rows for i in r["facts"]])}
+    if args.json:
+        _print_json({"names": rows})
+        return 0
+    if not rows:
+        print("no names besides 'user' (set owner_names in the config, or tell Jarvis yours)")
+        return 0
+    for r in rows:
+        label = {
+            "config": "owner_names in the config",
+            "fact": "learned from",
+            "alias": "an entity folded into the user",
+            "pending": "will be learned on next open, from",
+        }[r["source"]]
+        print(f"{r['name']}: {label}")
+        for i in r["facts"]:
+            print(f"    #{i} {texts.get(i, '(gone)')}")
+    return 0
+
+
 def _fact_row(f: Fact, subject: str) -> str:
     if f.superseded_by is not None:
         state = f"replaced by #{f.superseded_by} {(f.valid_to or '')[:10]}"
@@ -593,6 +670,26 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true", help="report what would change; write nothing")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_consolidate)
+
+    s = sub.add_parser(
+        "repair",
+        help="fold duplicate entities for the user (e.g. their own name) into 'user'",
+    )
+    s.add_argument("--dry-run", action="store_true", help="report what would change; write nothing")
+    s.add_argument(
+        "--fold",
+        type=int,
+        action="append",
+        metavar="ID",
+        help="also fold this held entity (repeatable; see the dry run)",
+    )
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_repair)
+
+    s = sub.add_parser("names", help="list the names that mean the user, and where each came from")
+    s.add_argument("--remove", metavar="NAME", help="stop treating a learned name as the user")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_names)
 
     s = sub.add_parser("facts", help="list facts with ids, kind, durability, expiry and dates")
     s.add_argument("--all", action="store_true", help="include replaced and expired facts")

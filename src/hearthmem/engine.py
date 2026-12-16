@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import functools
+import hashlib
+import json
 import logging
+import threading
 import time
-from collections.abc import Callable, Sequence
+from collections import OrderedDict
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any
@@ -15,6 +19,14 @@ from .config import Config
 from .embed import Embedder, FastEmbedEmbedder, shared_embedder
 from .errors import HearthError
 from .extract import ExtractedFact, ExtractionOutcome, Extractor
+from .identity import (
+    SELF_WORDS,
+    SelfRepairReport,
+    plan_self_repair,
+    self_name_in,
+    stated_self_name,
+    to_user_subject,
+)
 from .llm import LLMClient, llm_from_config
 from .models import (
     ENTITY_TYPES,
@@ -34,14 +46,17 @@ from .retrieve import Retriever
 from .status import read_status
 from .store.base import MemoryStore
 from .store.sqlite import SQLiteStore
+from .text import PROFILE_HEADER, WakePhrases, strip_injected_memory
 from .writer import BackgroundWriter, ThreadFactory
 
 log = logging.getLogger(__name__)
 
-#: Words that mean "the primary user" when used as a subject or entity name.
 _PROFILE_KINDS = frozenset({"attribute", "preference", "instruction"})
 
-SELF_WORDS = frozenset({"user", "me", "myself", "i", "self", "the user"})
+#: Recalls remembered per engine so extraction can compare a turn's facts with what was recalled
+#: for it (v0.3.1 layer 3). In memory only: the read path never writes to the database.
+_RECENT_RECALLS = 64
+_RECENT_RECALL_TTL_S = 600.0
 
 
 class HearthEngine:
@@ -61,6 +76,7 @@ class HearthEngine:
         clock: Callable[[], datetime] | None = None,
         llm: LLMClient | object | None = ...,
         auto_consolidate: bool = False,
+        self_repair: bool = True,
     ) -> None:
         """``llm``: omit to build one from config (``llm_base_url`` + ``llm_model``), pass
         ``None`` to disable extraction, or pass any ``LLMClient`` (e.g. ``FakeLLM`` in tests).
@@ -68,6 +84,10 @@ class HearthEngine:
         ``auto_consolidate``: run nightly consolidation on the writer thread, on the first
         activity after ``consolidate_hour`` (long-lived engines only: the Hermes provider and
         the MCP server pass ``config.consolidate_auto``). Off for one-shot CLI and library use.
+
+        ``self_repair``: on open, fold entities that are really the user into the ``user`` entity
+        (v0.3.1, D-055; backs up first, and only writes when there is something to fix). Off
+        only for ``hearth repair --dry-run``, which must not change anything.
         """
         self.config = config or Config.load()
         cfg = self.config
@@ -111,6 +131,13 @@ class HearthEngine:
         self._auto_consolidate = auto_consolidate
         self._consolidated_window: datetime | None = None  # window known to be done
         self._consolidate_queued = False
+        self._self_names: tuple[str, ...] | None = None
+        self._self_names_at = 0.0
+        self._wake = WakePhrases(cfg.wake_phrases)
+        self._recalls: OrderedDict[str, tuple[float, tuple[int, ...]]] = OrderedDict()
+        self._recalls_lock = threading.Lock()
+        if self_repair:
+            self._startup_self_repair()
 
     # ------------------------------------------------------------------ lifecycle
     def close(self, timeout: float = 5.0) -> None:
@@ -144,12 +171,219 @@ class HearthEngine:
         return self._clock() if self._clock is not None else datetime.now(UTC)
 
     # ------------------------------------------------------------------ entities
+    #: How long ``self_names`` is cached: another process (``hearth names --remove``, a repair)
+    #: may change the aliases under a running engine.
+    _SELF_NAMES_TTL_S = 10.0
+
+    def self_names(self) -> tuple[str, ...]:
+        """Names the user goes by (v0.3.1, D-055): ``owner_names`` from the config, the aliases
+        on the ``user`` entity (learned from facts like "The user's name is Ishaan"). Cached."""
+        now = time.monotonic()
+        if self._self_names is None or now - self._self_names_at > self._SELF_NAMES_TTL_S:
+            names: list[str] = []
+            ents = self.store.get_entities([self.self_entity_id()])
+            for name in [*self.config.owner_names, *(ents[0].aliases if ents else [])]:
+                clean = " ".join(name.split())
+                if clean and _norm_name(clean) not in {_norm_name(n) for n in names}:
+                    names.append(clean)
+            self._self_names = tuple(names)
+            self._self_names_at = now
+        return self._self_names
+
+    def is_self_name(self, name: str) -> bool:
+        """True for "user", "the user", "me", ... and for any of the user's own names."""
+        key = _norm_name(name)
+        return bool(key) and (
+            key in SELF_WORDS or key in {_norm_name(n) for n in self.self_names()}
+        )
+
+    def _names_taught(self, facts: Iterable[tuple[int, str]]) -> dict[str, list[int]]:
+        """Names the user goes by, from (fact id, text) pairs about the user, with their ids;
+        minus the ones the owner removed (``hearth names --remove``) for those facts."""
+        ignored = {
+            _norm_name(k): set(v) for k, v in self.store.self_name_sources()["ignored"].items()
+        }
+        out: dict[str, list[int]] = {}
+        for fid, text in facts:
+            name = self_name_in(text)
+            if name is None or fid in ignored.get(_norm_name(name), set()):
+                continue
+            label = next((k for k in out if _norm_name(k) == _norm_name(name)), name)
+            out.setdefault(label, []).append(fid)
+        return out
+
+    def pending_self_names(self) -> dict[str, list[int]]:
+        """Names that current facts about the user teach and that aren't known yet: what the
+        next open (or ``hearth repair``) would learn. Read-only.
+
+        Also "The user's name is X." filed under an entity named X, which is how v0.3.0 stored
+        it on the live install (review round 2): only that shape, and only when the entity
+        carries that same name."""
+        uid = self.self_entity_id()
+        pairs = [
+            (int(f.id), f.text)
+            for f in self.store.facts_about(uid, current_only=True)
+            if f.id is not None
+        ]
+        ents = {e.id: e for e in self.store.all_entities() if e.id != uid}
+        for f in self.store.all_facts(current_only=True):
+            ent = ents.get(f.subject_id)
+            name = stated_self_name(f.text) if ent is not None and f.id is not None else None
+            if (
+                name
+                and ent
+                and _norm_name(name) in {_norm_name(n) for n in (ent.name, *ent.aliases)}
+            ):
+                pairs.append((int(f.id or 0), f.text))
+        found = self._names_taught(pairs)
+        return {n: ids for n, ids in found.items() if not self.is_self_name(n)}
+
+    def learn_self_names(self, facts: Iterable[tuple[int, str]]) -> list[str]:
+        """Store names the user goes by, stated in facts about the user ((id, text) pairs), as
+        aliases of the ``user`` entity, remembering which fact taught each. Returns the new ones
+        (if any, entities named after the user may be folded in by :meth:`repair_self_entity`)."""
+        found = self._names_taught(facts)
+        if not found:
+            return []
+        new = self.store.learn_self_names(self.self_entity_id(), found)
+        if new:
+            self._self_names = None
+            log.info("hearth: learned %d new name(s) for the user", len(new))
+        return new
+
+    def remove_self_name(self, name: str) -> bool:
+        """Take a learned name away from the user (``hearth names --remove``). Facts already
+        filed under the user stay there. Names from ``owner_names`` live in the config."""
+        removed = self.store.remove_self_name(self.self_entity_id(), name)
+        self._self_names = None
+        return removed
+
+    def self_name_report(self) -> list[dict[str, Any]]:
+        """Every name of the user and where it came from: ``config``, ``fact`` (with the ids
+        that taught it), ``alias`` (an entity folded in), or ``pending`` (the next open learns
+        it). For ``hearth names``."""
+        sources = self.store.self_name_sources()["names"]
+        ents = self.store.get_entities([self.self_entity_id()])
+        out: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for name in self.config.owner_names:
+            if _norm_name(name) not in seen:
+                seen.add(_norm_name(name))
+                out.append({"name": name, "source": "config", "facts": []})
+        for name in ents[0].aliases if ents else []:
+            key = _norm_name(name)
+            if key in seen:
+                continue
+            seen.add(key)
+            taught: list[int] = next((v for k, v in sources.items() if _norm_name(k) == key), [])
+            out.append(
+                {"name": name, "source": "fact" if taught else "alias", "facts": list(taught)}
+            )
+        for name, ids in self.pending_self_names().items():
+            if _norm_name(name) not in seen:
+                out.append({"name": name, "source": "pending", "facts": ids})
+        return out
+
+    def note_self_facts(self, facts: Iterable[tuple[int, str]]) -> None:
+        """After facts about the user were written: learn any name they state, and if one is
+        new, fold entities with that name into the user when that is clearly safe (writer
+        thread or caller's thread)."""
+        if self.learn_self_names(facts):
+            try:
+                self.repair_self_entity()
+            except Exception:
+                log.warning("hearth: self-entity repair failed; nothing was changed", exc_info=True)
+
+    def repair_self_entity(
+        self, *, dry_run: bool = False, fold: Iterable[int] = ()
+    ) -> SelfRepairReport:
+        """Fold entities that are really the user ("Ishaan", "me", "the user") into the ``user``
+        entity, and merge their facts that only restate a fact already about the user (v0.3.1,
+        D-055). First learns the names current facts teach (a dry run only plans with them).
+        Folds on its own only what is clearly the user (:func:`plan_self_repair`); the rest is
+        held and logged, unless its id is in ``fold``. Backs the database up first
+        (``memory.db.bak-repair-<ts>``), only when there is something to change; one
+        transaction; a second run finds nothing to do."""
+        pending = self.pending_self_names()
+        if dry_run:
+            report = plan_self_repair(self, extra_names=list(pending), fold=fold)
+            report.learned = pending
+            report.dry_run = True
+            return report
+        if pending:
+            sid = self.self_entity_id()
+            self.store.learn_self_names(sid, pending)
+            self._self_names = None
+        report = plan_self_repair(self, fold=fold)
+        report.learned = pending
+        self._log_held(report.held)
+        if not report.changed:
+            return report
+        report.backup = str(self.store.backup("repair"))
+        done = self.store.repair_self_entity(
+            self.self_entity_id(),
+            report.entities,
+            report.merges,
+            "self-entity repair: same person",
+        )
+        report.entities, report.facts_moved, report.merges = (
+            done["entities"],
+            done["facts_moved"],
+            done["merges"],
+        )
+        report.folds = [f for f in report.folds if f["id"] in set(report.entities)]
+        self._self_names = None
+        if report.entities:
+            log.info(
+                "hearth: folded %d entities into the user (%d facts moved, %d duplicates merged); "
+                "backup at %s",
+                len(report.entities),
+                report.facts_moved,
+                len(report.merges),
+                report.backup,
+            )
+            self.rebuild_profile()
+        return report
+
+    #: meta key: a hash of the entities the repair left alone, so the WARNING is logged once
+    #: per change, not on every start (review round 2, R2-3)
+    _HELD_META = "self_repair_held"
+
+    def _log_held(self, held: list[dict[str, Any]]) -> None:
+        """WARNING for each held entity when the held set changed since last time, INFO when
+        it didn't. Writes the new hash (only on a change)."""
+        key = hashlib.sha256(
+            json.dumps(sorted((h["id"], h["reason"]) for h in held)).encode()
+        ).hexdigest()
+        changed = (self.store.get_meta(self._HELD_META) or "") != (key if held else "")
+        for h in held:
+            (log.warning if changed else log.info)(
+                "hearth: entity %d (%s): %s; left alone. Run `hearth repair --dry-run` to review it",
+                h["id"],
+                h["name"],
+                h["reason"],
+            )
+        if changed:
+            self.store.set_meta(self._HELD_META, key if held else "")
+
+    def _startup_self_repair(self) -> None:
+        """On open: learn names from facts stored before v0.3.1, then repair what is clearly
+        safe. A failure is logged and changes nothing; memory keeps working."""
+        try:
+            self.repair_self_entity()
+        except Exception:
+            log.warning(
+                "hearth: could not check for duplicate user entities; nothing was changed",
+                exc_info=True,
+            )
+
     def resolve_entity(self, name: str) -> Entity | None:
-        """Find an existing entity by exact name or alias (case-insensitive). Never creates one."""
+        """Find an existing entity by exact name or alias (case-insensitive). Never creates one.
+        Any name for the user (``SELF_WORDS``, the user's own names) is the ``user`` entity."""
         key = _norm_name(name)
         if not key:
             return None
-        if key in SELF_WORDS:
+        if self.is_self_name(key):
             key = SELF_ENTITY
         for ent in self.store.find_entities(key, limit=20):
             if key in {_norm_name(n) for n in (ent.name, *ent.aliases)}:
@@ -165,7 +399,7 @@ class HearthEngine:
     def resolve_subject(self, subject: str, subject_type: str | None) -> int | None:
         """The id of an existing entity for this subject, or None. Never creates one."""
         name = " ".join(subject.split()) or SELF_ENTITY
-        if _norm_name(name) in SELF_WORDS:
+        if self.is_self_name(name):
             return self.self_entity_id()
         existing = self.resolve_entity(name)
         if (
@@ -179,7 +413,7 @@ class HearthEngine:
     def subject_id_for(self, subject: str, subject_type: str | None) -> tuple[int, str]:
         """Resolve a subject name to an entity id, creating the entity if it's new."""
         name = " ".join(subject.split()) or SELF_ENTITY
-        if _norm_name(name) in SELF_WORDS:
+        if self.is_self_name(name):
             return self.self_entity_id(), SELF_ENTITY
         if subject_type is not None and subject_type not in ENTITY_TYPES:
             raise HearthError(f"unknown subject type {subject_type!r}; use one of {ENTITY_TYPES}")
@@ -219,6 +453,8 @@ class HearthEngine:
         if self.extractor is not None and decide is not False:
             return self._remember_with_decision(clean, subject, kind, subject_type, valid_from)
         subject_id, subject_name = self.subject_id_for(subject, subject_type)
+        if subject_id == self.self_entity_id():
+            clean = to_user_subject(clean, self.self_names())
         dup = self.store.find_fact(clean, subject_id)
         if dup is not None:
             return RememberResult(self.store.get_facts([dup])[0], "exists", subject_name)
@@ -232,9 +468,11 @@ class HearthEngine:
         )
         emb = self.embedder.embed_passages([clean])[0]
         self.store.add_fact(fact, emb)
-        log.debug("remembered fact %s: %s", fact.id, clean)
-        if subject_id == self.self_entity_id() and kind in _PROFILE_KINDS:
-            self.rebuild_profile()
+        log.debug("remembered fact %s", fact.id)
+        if subject_id == self.self_entity_id():
+            if kind in _PROFILE_KINDS:
+                self.rebuild_profile()
+            self.note_self_facts([(int(fact.id or 0), clean)])
         return RememberResult(fact, "added", subject_name)
 
     def _remember_with_decision(
@@ -277,7 +515,10 @@ class HearthEngine:
 
         Never blocks on extraction: one short insert transaction, then a queue put (§10.1).
         """
-        uid, _ = self.store.add_turn(session_id, user_text, assistant_text)
+        # Recalled memory a host pasted into the turn is not what anyone said (v0.3.1, D-055).
+        uid, _ = self.store.add_turn(
+            session_id, strip_injected_memory(user_text), strip_injected_memory(assistant_text)
+        )
         self.maybe_consolidate()
         extractor = self.extractor
         if extractor is not None:
@@ -359,7 +600,7 @@ class HearthEngine:
                 break
             lines.append(line)
             used += cost
-        return ("What you know about the user:\n" + "\n".join(lines)) if lines else ""
+        return (PROFILE_HEADER + "\n" + "\n".join(lines)) if lines else ""
 
     def system_prompt_block(self) -> str:
         """The core profile, for the system prompt. Cached; refreshed by ``rebuild_profile``."""
@@ -375,7 +616,32 @@ class HearthEngine:
         self.maybe_consolidate()
         res = self.retriever.recall(query, top_k=top_k, max_tokens=max_tokens)
         self._queue_recall_metric(res)
+        self._remember_recall(query, [sf.fact.id for sf in res.facts if sf.fact.id is not None])
         return res
+
+    def _recall_key(self, text: str) -> str:
+        return _norm_name(self._wake.normalize(strip_injected_memory(text)))
+
+    def _remember_recall(self, query: str, ids: list[int]) -> None:
+        """Keep which facts a query recalled, in memory, so extraction of the same turn can
+        compare against them (v0.3.1). Never a database write."""
+        if not ids:
+            return
+        key = self._recall_key(query)
+        with self._recalls_lock:
+            self._recalls[key] = (time.monotonic(), tuple(ids))
+            self._recalls.move_to_end(key)
+            while len(self._recalls) > _RECENT_RECALLS:
+                self._recalls.popitem(last=False)
+
+    def recalled_for(self, text: str) -> list[int]:
+        """Fact ids recalled for this utterance in the last few minutes (empty if none)."""
+        key = self._recall_key(text)
+        with self._recalls_lock:
+            hit = self._recalls.get(key)
+        if hit is None or time.monotonic() - hit[0] > _RECENT_RECALL_TTL_S:
+            return []
+        return list(hit[1])
 
     def search(self, query: str, limit: int = 8) -> list[ScoredFact]:
         """Ranked current facts for tool calls (no token budget; one-word queries allowed)."""
@@ -426,6 +692,7 @@ class HearthEngine:
         ids = [f.id for f in targets if f.id is not None]
         if ids:
             self.store.forget(ids, reason)
+            self._self_names = None  # a name taught only by a forgotten fact is gone
             self.rebuild_profile()
             if self.config.obsidian_vault is not None:
                 # the vault is a copy: re-export so the forgotten text leaves it too (D-051)

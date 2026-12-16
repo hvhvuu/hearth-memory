@@ -93,3 +93,35 @@ def test_labeled_recall_set(tmp_path: Path, real_embedder: FastEmbedEmbedder) ->
     assert m["miss_rate"] <= 0.10
     assert m["false_inject_rate"] <= 0.2  # the personal-query gate's job
     assert m["avg_injected"] <= 4.0
+
+
+def test_live_self_duplicates_with_real_model(
+    tmp_path: Path, real_embedder: FastEmbedEmbedder
+) -> None:
+    """v0.3.1 (D-055) on bge-small: the four facts from the live bug restate what was stored
+    about the user, both for the known-fact check and for the repair of an existing database."""
+    from hearthmem.extract import ExtractedFact
+    from hearthmem.models import Fact
+    from tests.fakes import FakeLLM
+    from tests.test_turn_source import KNOWN, LIVE_DUPLICATES
+
+    cfg = Config.load(data_dir=tmp_path, env={})
+    with HearthEngine(cfg, embedder=real_embedder, llm=FakeLLM(), self_repair=False) as eng:
+        for text in KNOWN:
+            eng.remember(text, decide=False)
+        assert eng.self_names() == ("Ishaan",)  # learned from "The user's name is Ishaan."
+        assert eng.extractor is not None
+        out = eng.extractor.commit_candidates(
+            [
+                ExtractedFact(text=t, subject="Ishaan", subject_type="person")
+                for t in LIVE_DUPLICATES
+            ]
+        )
+        assert out.known == 4 and out.added == [] and out.llm_calls == 0
+        # the same four, as v0.3.0 stored them: under an "Ishaan" entity
+        dup = eng.store.upsert_entity("Ishaan", "person")
+        for text in LIVE_DUPLICATES:
+            eng.store.add_fact(Fact(None, text, dup), real_embedder.embed_passages([text])[0])
+        report = eng.repair_self_entity()
+        assert report.entities == [dup] and report.facts_moved == 4 and len(report.merges) == 4
+        assert [f.text for f in eng.store.all_facts(current_only=True)] == KNOWN

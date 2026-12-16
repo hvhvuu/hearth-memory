@@ -7,7 +7,7 @@ itself: ``agent.plugin_llm.PluginLlm(plugin_id="hearth")``. Verified against Her
 (2026-11-16, v0.23.1 latest stable):
 
 * ``complete_structured(instructions=, input=[{"type": "text", "text": ...}], json_schema=<dict>,
-  schema_name=, timeout=, task=, purpose=)`` returns a result with ``.parsed`` (valid JSON) or
+  schema_name=, timeout=, task=, purpose=, temperature=)`` returns a result with ``.parsed`` (valid JSON) or
   ``.text`` (anything else). Plain strings / role-content dicts are rejected as input.
 * With no ``plugins.entries.hearth.llm`` block, a default call (no provider/model override) is
   allowed and runs on the user's active provider and model, ChatGPT/Codex login included.
@@ -52,6 +52,11 @@ class HermesPluginLLM:
         mod = importlib.import_module("agent.plugin_llm")  # ImportError outside Hermes
         self._llm: Any = mod.PluginLlm(plugin_id=plugin_id)
         self.task = task
+        #: Sent like the OpenAI-compatible client does (v0.3.1, D-055): without it the server's
+        #: own sampling applies, which cost real facts in the Hermes-shape bench. Hermes v0.23.2
+        #: forwards it, and retries without it if a provider rejects the parameter; a Hermes
+        #: whose ``complete_structured`` doesn't take it gets it dropped here.
+        self.temperature: float | None = 0.0
 
     def describe(self) -> str:
         return f"hermes plugin LLM (plugin_id={PLUGIN_ID}, task={self.task or 'main model'})"
@@ -69,8 +74,18 @@ class HermesPluginLLM:
         }
         if self.task:
             kwargs["task"] = self.task
+        if self.temperature is not None:
+            kwargs["temperature"] = self.temperature
         try:
-            return self._llm.complete_structured(**kwargs)
+            try:
+                return self._llm.complete_structured(**kwargs)
+            except TypeError as exc:
+                if "temperature" not in str(exc) or "temperature" not in kwargs:
+                    raise
+                log.info("this Hermes's plugin LLM takes no temperature; sending none")
+                self.temperature = None
+                kwargs.pop("temperature")
+                return self._llm.complete_structured(**kwargs)
         except PermissionError as exc:  # PluginLlmTrustError: policy says no; retrying won't help
             raise LLMUnavailableError(f"Hermes denied the plugin LLM call: {exc}") from exc
         except ValueError as exc:

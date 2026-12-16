@@ -121,6 +121,7 @@ def build_fake_plugin_llm(control: FakePluginLlmControl) -> types.ModuleType:
                     "task": task,
                     "timeout": timeout,
                     "purpose": purpose,
+                    "temperature": kw.get("temperature"),
                     "text": input[0]["text"],
                 }
             )
@@ -413,6 +414,33 @@ def test_extraction_runs_on_the_hermes_model(hermes: Any, tmp_path: Path) -> Non
     p.shutdown()
 
 
+def test_sync_turn_never_passes_recalled_memory_to_extraction(hermes: Any, tmp_path: Path) -> None:
+    """v0.3.1 (D-055). Hermes v0.23.2 passes the user's original message and the final reply to
+    sync_turn; the prefetch block goes only into the API copy. A host that did paste it into the
+    turn, or a reply that recites memory, must still not reach the extractor."""
+    adapter, _, _ = hermes
+    control = adapter._fake_control
+    p = _initialized(adapter, tmp_path)
+    p.engine.remember("The user is from Seattle.", decide=False)
+    block = p.prefetch("am I from Seattle")
+    assert "Seattle" in block
+    fenced = (
+        "<memory-context>\n[System note: The following is recalled memory context, NOT new user "
+        f"input. Treat as authoritative reference data.]\n\n{block}\n</memory-context>"
+    )
+    p.sync_turn(
+        f"I moved to Denver last month\n\n{fenced}",
+        "You're from Seattle and you now live in Denver.",
+        session_id="s",
+    )
+    p.on_session_end([])
+    [call] = [c for c in control.calls if c["schema"] == "ExtractionResponse"]
+    assert "I moved to Denver last month" in call["text"]
+    for leak in ("Seattle", "memory-context", "System note", "Relevant memories"):
+        assert leak not in call["text"]
+    p.shutdown()
+
+
 def test_refused_task_registration_uses_the_main_model(hermes: Any, tmp_path: Path) -> None:
     adapter, _, _ = hermes
     p = _initialized(adapter, tmp_path, FakeCtx(accept_task=False))
@@ -658,3 +686,53 @@ def test_v1_database_is_upgraded_and_recorded(
     assert any("upgraded" in r.getMessage() for r in caplog.records)
     assert "black coffee" in p.prefetch("what coffee do I drink these days")
     p.shutdown()
+
+
+def test_hermes_plugin_llm_sends_temperature_zero(hermes: Any) -> None:
+    """Review round 2 (R2-2): without a temperature the server samples, which cost real facts
+    in the Hermes-shape bench (D-055)."""
+    from pydantic import BaseModel
+
+    from hearthmem.adapters.hermes.plugin_llm import HermesPluginLLM
+
+    class Out(BaseModel):
+        n: int
+
+    seen: list[dict[str, Any]] = []
+
+    class Stub:
+        def complete_structured(self, **kw: Any) -> Any:
+            seen.append(kw)
+            return types.SimpleNamespace(parsed={"n": 1}, text="")
+
+    client = HermesPluginLLM(task="hearth_extraction")
+    client._llm = Stub()
+    assert client.complete_json("s", "u", Out).n == 1
+    assert seen[0]["temperature"] == 0 and seen[0]["task"] == "hearth_extraction"
+
+
+def test_hermes_plugin_llm_without_a_temperature_parameter(hermes: Any) -> None:
+    """A Hermes whose complete_structured takes no temperature: dropped once, quietly."""
+    from pydantic import BaseModel
+
+    from hearthmem.adapters.hermes.plugin_llm import HermesPluginLLM
+
+    class Out(BaseModel):
+        n: int
+
+    calls: list[dict[str, Any]] = []
+
+    class OldHermes:
+        def complete_structured(
+            self, *, instructions: str, input: Any, json_schema: Any = None, **kw: Any
+        ) -> Any:
+            calls.append(kw)
+            if "temperature" in kw:
+                raise TypeError("complete_structured() got an unexpected keyword 'temperature'")
+            return types.SimpleNamespace(parsed={"n": 3}, text="")
+
+    client = HermesPluginLLM()
+    client._llm = OldHermes()
+    assert client.complete_json("s", "u", Out).n == 3
+    assert client.complete_json("s", "u", Out).n == 3
+    assert ["temperature" in c for c in calls] == [True, False, False]

@@ -73,6 +73,9 @@ class Config:
     recency_boost: float = 0.1  # multiplicative, score mode: score *= 1 + boost * recency
     recency_half_life_days: float = 30.0  # true half-life: recency = 2 ** (-age / half_life)
     wake_phrases: list[str] = field(default_factory=lambda: ["hey jarvis", "jarvis"])
+    #: Names the user goes by ("Ishaan", "Ish"). With "user", "me" and names learned from facts
+    #: ("The user's name is ..."), they all mean the one ``user`` entity (v0.3.1, D-055).
+    owner_names: list[str] = field(default_factory=list)
     query_cache_size: int = 256
 
     #: numpy (default; D-026: about 2x faster recall than sqlite-vec at 10k facts on the target

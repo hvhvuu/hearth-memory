@@ -6,6 +6,42 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+#: First line of the block ``recall`` returns for the prompt (``retrieve.format_block``).
+RECALL_HEADER = "Relevant memories about the user (most relevant first):"
+#: First line of the core profile (``HearthEngine.profile_text``), the system-prompt block.
+PROFILE_HEADER = "What you know about the user:"
+
+# ---------------------------------------------------------------- injected memory (v0.3.1, D-055)
+#: Hermes fences prefetched recall as ``<memory-context>[System note: ...] ... </memory-context>``
+#: (``agent/memory_context.py``, v0.23.2). An unterminated fence runs to the end of the text.
+_FENCED = re.compile(r"<\s*memory-context\s*>[\s\S]*?(?:<\s*/\s*memory-context\s*>|\Z)", re.I)
+_FENCE_TAG = re.compile(r"<\s*/?\s*memory-context\s*>", re.I)
+_SYSTEM_NOTE = re.compile(
+    r"\[System note:\s*The following is recalled memory context[^\]]*\]\s*", re.I
+)
+#: Hearth's own blocks, as another host might paste them into a turn: the header line and the
+#: "- fact" lines under it.
+_HEARTH_BLOCK = re.compile(
+    r"^[ \t]*(?:" + re.escape(RECALL_HEADER) + "|" + re.escape(PROFILE_HEADER) + r")[ \t]*$"
+    r"(?:\n[ \t]*-[ \t][^\n]*)*",
+    re.I | re.M,
+)
+
+
+def strip_injected_memory(text: str) -> str:
+    """``text`` without any recalled-memory block a host added to it: Hermes's
+    ``<memory-context>`` fence (with its system note), and Hearth's own recall and profile
+    blocks. What's left is what the person actually said. Facts may only come from that."""
+    if not text:
+        return text
+    out = _FENCED.sub("\n", text)
+    out = _SYSTEM_NOTE.sub("", out)
+    out = _FENCE_TAG.sub("", out)
+    out = _HEARTH_BLOCK.sub("", out)
+    if out == text:
+        return text
+    return re.sub(r"\n{3,}", "\n\n", out).strip()
+
 
 class WakePhrases:
     """Strips a leading wake phrase ("Hey Jarvis, ...") and knows the wake words themselves, so

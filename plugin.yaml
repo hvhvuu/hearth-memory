@@ -2,6 +2,6 @@
 # Python dependencies come from pyproject.toml [project].dependencies: Hermes's package manager
 # installs them into its managed environment and re-applies them on `hermes update` (D-037).
 name: hearth
-version: 0.3.0
+version: 0.3.1
 description: "Hearth: local-first memory for voice assistants. One SQLite file, CPU-only hybrid recall before the model call, async fact extraction with supersession, hard-delete forget."
 requires_hermes: ">=0.23.1"

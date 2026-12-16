@@ -85,7 +85,9 @@ def main() -> int:
     ap.add_argument("--model", default=os.environ.get("EXTRACT_EVAL_MODEL", DEFAULT_MODEL))
     ap.add_argument("--api-key-env", help="name of the env var holding the API key, if any")
     ap.add_argument("--label", help="results file label (default: the model name)")
-    ap.add_argument("--prompt", choices=["v2", "v1"], default="v2")
+    ap.add_argument(
+        "--prompt", choices=["current", "v1"], default="current", help="v1: the v0.2 prompt"
+    )
     ap.add_argument("--timeout", type=float, default=120.0)
     ap.add_argument("--no-json-mode", action="store_true", help="don't send response_format")
     ap.add_argument("--no-write", action="store_true", help="print only; write no results file")
@@ -101,6 +103,7 @@ def main() -> int:
     key = os.environ.get(args.api_key_env) if args.api_key_env else None
     llm = OpenAICompatClient(args.base_url, args.model, key, json_mode=not args.no_json_mode)
     system = PROMPT_V1 if args.prompt == "v1" else None
+    prompt_label = "v1" if args.prompt == "v1" else f"v{EXTRACTION_PROMPT_VERSION}"
     prompt_text = PROMPT_V1 if system is not None else extraction_system(WHEN)
 
     def progress(i: int, n: int, rid: str) -> None:
@@ -125,12 +128,14 @@ def main() -> int:
     out: dict[str, Any] = {
         "dataset": dataset_info(DATA, ROOT),
         "turns": len(rows),
+        # rows with known facts need a store and the decision step: bench/extract_compare.py
+        "turns_scored": len(results),
         "model": args.model,
         "model_info": model_info(args.base_url, args.model, key),
         # never the URL: it can name a private host
         "endpoint": "openai-compatible",
         "request": {"temperature": 0, "seed": None, "json_mode": llm.json_mode},
-        "prompt": args.prompt if args.prompt == "v1" else f"v{EXTRACTION_PROMPT_VERSION}",
+        "prompt": prompt_label,
         "prompt_sha256": text_sha256(prompt_text),
         "json_mode": not args.no_json_mode,
         "when": WHEN.isoformat(),
@@ -150,7 +155,7 @@ def main() -> int:
             f"durability {s['durability_accuracy']:.2f} | {s['by_category']}"
         )
     print(
-        f"errors {score['errors']} | gated {score['gated']}/{len(rows)} | "
+        f"errors {score['errors']} | gated {score['gated']}/{len(results)} | "
         f"model p50 {score['llm_ms_p50']} ms"
     )
     print("wrong (pipeline):")
@@ -158,7 +163,7 @@ def main() -> int:
         print(f"  {w['id']:<22} {w['problem']}")
     if not args.no_write:
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        default = ROOT / "bench" / "results" / f"extract-eval-{label}-{args.prompt}-{stamp}.json"
+        default = ROOT / "bench" / "results" / f"extract-eval-{label}-{prompt_label}-{stamp}.json"
         dest = Path(args.out) if args.out else default
         write_result(dest, "extract-eval", out, allow_dirty=args.allow_dirty)
         print(f"wrote {dest}")

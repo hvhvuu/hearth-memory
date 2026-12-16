@@ -385,28 +385,35 @@ class SQLiteStore(MemoryStore):
                     log.debug("error closing connection", exc_info=True)
 
     # ================================================================== meta / setup
-    def _backup_before_migrate(self, from_version: int, to_version: int) -> None:
-        """Copy the DB next to itself before changing its schema (D-044).
-
-        ``memory.db.bak-v<from>-<UTC timestamp>``, made with SQLite's online backup API, so the
-        copy is consistent even with a WAL and other readers. If it fails, nothing is migrated.
-        """
+    def backup(self, tag: str) -> Path:
+        """Copy the DB next to itself as ``memory.db.bak-<tag>-<UTC timestamp>`` with SQLite's
+        online backup API, so the copy is consistent even with a WAL and other readers. Raises
+        ``StoreError`` if it can't; callers then change nothing (D-044, D-055)."""
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        dest = self.path.with_name(f"{self.path.name}.bak-v{from_version}-{stamp}")
+        dest = self.path.with_name(f"{self.path.name}.bak-{tag}-{stamp}")
         n = 1
         while dest.exists():
             n += 1
-            dest = self.path.with_name(f"{self.path.name}.bak-v{from_version}-{stamp}-{n}")
+            dest = self.path.with_name(f"{self.path.name}.bak-{tag}-{stamp}-{n}")
         try:
             target = sqlite3.connect(str(dest))
             try:
-                self._w.backup(target)
+                with self._write_lock:
+                    self._w.backup(target)
             finally:
                 target.close()
         except (sqlite3.Error, OSError) as exc:
+            raise StoreError(f"could not back up {self.path} ({exc}); nothing was changed") from exc
+        return dest
+
+    def _backup_before_migrate(self, from_version: int, to_version: int) -> None:
+        """Copy the DB next to itself before changing its schema (D-044):
+        ``memory.db.bak-v<from>-<UTC timestamp>``. If it fails, nothing is migrated."""
+        try:
+            dest = self.backup(f"v{from_version}")
+        except StoreError as exc:
             raise StoreError(
-                f"could not back up {self.path} before migrating schema v{from_version} -> "
-                f"v{to_version} ({exc}); nothing was changed"
+                f"{exc} (before migrating schema v{from_version} -> v{to_version})"
             ) from exc
         log.info(
             "upgrading %s from schema v%d to v%d; backup written to %s",
@@ -954,6 +961,7 @@ class SQLiteStore(MemoryStore):
                     self._audit(conn, "forget", fid, redacted, None, reason)
                 deleted.extend(found)
             if deleted:
+                self._forget_self_names_tx(conn, deleted)
                 # Merge FTS5 segments so the deleted terms are physically dropped, not just
                 # masked by delete markers. secure_delete zeroes the freed pages.
                 conn.execute("INSERT INTO facts_fts(facts_fts) VALUES ('optimize')")
@@ -1088,6 +1096,227 @@ class SQLiteStore(MemoryStore):
                 gen = self._after_fact_write(conn)
             self._np_apply(gen, [("retire", old_id, None, _NEVER)])
         return True
+
+    def repair_self_entity(
+        self,
+        self_id: int,
+        entity_ids: Sequence[int],
+        merges: Sequence[tuple[int, int]],
+        reason: str,
+    ) -> dict[str, Any]:
+        """Fold ``entity_ids`` into the user's entity in one transaction (v0.3.1, D-055).
+
+        Their names become aliases of ``self_id``; their facts and relations point at it (a
+        relation that would link the user to itself is dropped, an exact duplicate of an open one
+        too); each ``(duplicate, kept)`` pair in ``merges`` is merged like dedupe does. Everything
+        is re-checked inside the transaction, so a second process running the same repair finds
+        nothing left to do. Returns what was actually done."""
+        done: dict[str, Any] = {"entities": [], "facts_moved": 0, "merges": []}
+        retired: list[int] = []
+        with self._write_lock:
+            with self._tx() as conn:
+                row = conn.execute(
+                    "SELECT aliases FROM entities WHERE id = ?", (self_id,)
+                ).fetchone()
+                if row is None:
+                    raise StoreError(f"entity {self_id} does not exist")
+                aliases: list[str] = json.loads(row[0] or "[]")
+                for eid in dict.fromkeys(int(i) for i in entity_ids):
+                    ent = conn.execute(
+                        "SELECT name, aliases FROM entities WHERE id = ?", (eid,)
+                    ).fetchone()
+                    if ent is None or eid == self_id:
+                        continue
+                    for name in [ent[0], *json.loads(ent[1] or "[]")]:
+                        clean = " ".join(str(name).split())
+                        if clean and _norm_name(clean) not in {
+                            _norm_name(a) for a in [*aliases, "user"]
+                        }:
+                            aliases.append(clean)
+                    done["facts_moved"] += conn.execute(
+                        "SELECT count(*) FROM facts WHERE subject_id = ? AND valid_to IS NULL "
+                        "AND superseded_by IS NULL",
+                        (eid,),
+                    ).fetchone()[0]
+                    conn.execute(
+                        "UPDATE facts SET subject_id = ? WHERE subject_id = ?", (self_id, eid)
+                    )
+                    conn.execute("UPDATE relations SET src_id = ? WHERE src_id = ?", (self_id, eid))
+                    conn.execute("UPDATE relations SET dst_id = ? WHERE dst_id = ?", (self_id, eid))
+                    conn.execute("DELETE FROM entities WHERE id = ?", (eid,))
+                    done["entities"].append(eid)
+                if not done["entities"]:
+                    return done
+                conn.execute(
+                    "DELETE FROM relations WHERE src_id = ? AND dst_id = ?", (self_id, self_id)
+                )
+                conn.execute(
+                    "DELETE FROM relations WHERE valid_to IS NULL AND EXISTS (SELECT 1 FROM "
+                    "relations r2 WHERE r2.src_id = relations.src_id AND r2.rel = relations.rel "
+                    "AND r2.dst_id = relations.dst_id AND r2.valid_to IS NULL "
+                    "AND r2.id < relations.id)"
+                )
+                conn.execute(
+                    "UPDATE entities SET aliases = ? WHERE id = ?",
+                    (json.dumps(aliases, ensure_ascii=False), self_id),
+                )
+                for old_id, into_id in merges:
+                    old = self._get_fact_tx(conn, old_id)
+                    into = self._get_fact_tx(conn, into_id)
+                    if old is None or into is None or old_id == into_id:
+                        continue
+                    if not (old.is_current and into.is_current):
+                        continue
+                    conn.execute(
+                        "UPDATE facts SET valid_to = ?, superseded_by = ? WHERE id = ?",
+                        (max(into.created_at, old.created_at), into_id, old_id),
+                    )
+                    conn.execute(
+                        "UPDATE relations SET fact_id = ? WHERE fact_id = ? AND valid_to IS NULL",
+                        (into_id, old_id),
+                    )
+                    after = self._get_fact_tx(conn, old_id)
+                    self._audit(
+                        conn,
+                        "merge",
+                        old_id,
+                        _snapshot(old),
+                        _snapshot(after) if after else None,
+                        reason,
+                    )
+                    retired.append(old_id)
+                    done["merges"].append((old_id, into_id))
+                gen = self._after_fact_write(conn)
+            self._np_apply(gen, [("retire", fid, None, _NEVER) for fid in retired])
+        return done
+
+    # ------------------------------------------------------------------ the user's names
+    #: meta key: {"entity": user id, "names": {name: [fact ids that taught it]},
+    #: "ignored": {name: [fact ids that may no longer teach it]}} (v0.3.1, D-055)
+    _SELF_NAMES = "self_names"
+
+    @staticmethod
+    def _self_names_doc(raw: str | None) -> dict[str, Any]:
+        try:
+            doc = json.loads(raw) if raw else {}
+        except ValueError:
+            doc = {}
+        if not isinstance(doc, dict):
+            doc = {}
+        doc.setdefault("names", {})
+        doc.setdefault("ignored", {})
+        return doc
+
+    def self_name_sources(self) -> dict[str, Any]:
+        """Learned names of the user and the facts that taught them (see ``_SELF_NAMES``)."""
+        return self._self_names_doc(self.get_meta(self._SELF_NAMES))
+
+    def _self_names_tx(self, conn: sqlite3.Connection) -> dict[str, Any]:
+        row = conn.execute("SELECT value FROM meta WHERE key = ?", (self._SELF_NAMES,)).fetchone()
+        return self._self_names_doc(str(row[0]) if row else None)
+
+    def _put_self_names_tx(self, conn: sqlite3.Connection, doc: dict[str, Any]) -> None:
+        conn.execute(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)",
+            (self._SELF_NAMES, json.dumps(doc, ensure_ascii=False, sort_keys=True)),
+        )
+
+    def learn_self_names(self, self_id: int, found: Mapping[str, Sequence[int]]) -> list[str]:
+        """Record names of the user taught by facts: each becomes an alias of ``self_id`` (if it
+        isn't one) and its fact ids are kept, so forgetting them takes the name back. A name a
+        user removed is not learned again from the same facts. Returns the new aliases."""
+        added: list[str] = []
+        with self._write_lock, self._tx() as conn:
+            row = conn.execute("SELECT aliases FROM entities WHERE id = ?", (self_id,)).fetchone()
+            if row is None:
+                raise StoreError(f"entity {self_id} does not exist")
+            aliases: list[str] = json.loads(row[0] or "[]")
+            before = self._self_names_tx(conn)
+            doc = {**before, "entity": self_id}
+            names: dict[str, list[int]] = {k: list(v) for k, v in doc["names"].items()}
+            ignored = {_norm_name(k): set(v) for k, v in doc["ignored"].items()}
+            for name, ids in found.items():
+                clean = " ".join(name.split())
+                key = _norm_name(clean)
+                if not key:
+                    continue
+                fresh = [int(i) for i in ids if int(i) not in ignored.get(key, set())]
+                if not fresh:
+                    continue
+                label = next((k for k in names if _norm_name(k) == key), clean)
+                names[label] = sorted({*names.get(label, []), *fresh})
+                if key not in {_norm_name(a) for a in [*aliases, "user"]}:
+                    aliases.append(clean)
+                    added.append(clean)
+            doc["names"] = names
+            if added:
+                conn.execute(
+                    "UPDATE entities SET aliases = ? WHERE id = ?",
+                    (json.dumps(aliases, ensure_ascii=False), self_id),
+                )
+            if doc != before:
+                self._put_self_names_tx(conn, doc)
+        return added
+
+    def remove_self_name(self, self_id: int, name: str) -> bool:
+        """Take a name away from the user: drop the alias, and keep the facts that taught it
+        from teaching it again (a new fact that states it still can). False if not an alias."""
+        key = _norm_name(name)
+        with self._write_lock, self._tx() as conn:
+            row = conn.execute("SELECT aliases FROM entities WHERE id = ?", (self_id,)).fetchone()
+            if row is None or not key:
+                return False
+            aliases: list[str] = json.loads(row[0] or "[]")
+            keep = [a for a in aliases if _norm_name(a) != key]
+            doc = self._self_names_tx(conn)
+            taught = [i for k, ids in doc["names"].items() if _norm_name(k) == key for i in ids]
+            doc["names"] = {k: v for k, v in doc["names"].items() if _norm_name(k) != key}
+            if taught:
+                label = next((k for k in doc["ignored"] if _norm_name(k) == key), name)
+                doc["ignored"][label] = sorted({*doc["ignored"].get(label, []), *taught})
+            if keep == aliases and not taught:
+                return False
+            conn.execute(
+                "UPDATE entities SET aliases = ? WHERE id = ?",
+                (json.dumps(keep, ensure_ascii=False), self_id),
+            )
+            self._put_self_names_tx(conn, doc)
+        return True
+
+    def _forget_self_names_tx(self, conn: sqlite3.Connection, deleted: Sequence[int]) -> None:
+        """Forgetting the last fact that taught a name of the user takes the name back."""
+        row = conn.execute("SELECT value FROM meta WHERE key = ?", (self._SELF_NAMES,)).fetchone()
+        if row is None:
+            return
+        doc = self._self_names_doc(str(row[0]))
+        gone = set(deleted)
+        dropped: list[str] = []
+        names: dict[str, list[int]] = {}
+        for name, ids in doc["names"].items():
+            left = [i for i in ids if i not in gone]
+            if ids and not left:
+                dropped.append(name)
+            else:
+                names[name] = left
+        ignored = {
+            k: left
+            for k, ids in doc["ignored"].items()
+            if (left := [i for i in ids if i not in gone])
+        }
+        if names == doc["names"] and ignored == doc["ignored"]:
+            return
+        doc["names"], doc["ignored"] = names, ignored
+        self_id = doc.get("entity")
+        if dropped and isinstance(self_id, int):
+            ent = conn.execute("SELECT aliases FROM entities WHERE id = ?", (self_id,)).fetchone()
+            if ent is not None:
+                keys = {_norm_name(n) for n in dropped}
+                aliases = [a for a in json.loads(ent[0] or "[]") if _norm_name(a) not in keys]
+                conn.execute(
+                    "UPDATE entities SET aliases = ? WHERE id = ?",
+                    (json.dumps(aliases, ensure_ascii=False), self_id),
+                )
+        self._put_self_names_tx(conn, doc)
 
     def retention_candidates(self, before: str) -> list[tuple[Episode, list[str]]]:
         """Episodes older than ``before`` that extraction is finished with (never pending), not
@@ -1444,7 +1673,15 @@ class SQLiteStore(MemoryStore):
 
     # ================================================================== profile + stats
     _RESERVED_META = frozenset(
-        {"embedding_model", "embedding_dim", "created_at", "hearth_version", "vec_gen", "vec_dirty"}
+        {
+            "embedding_model",
+            "embedding_dim",
+            "created_at",
+            "hearth_version",
+            "vec_gen",
+            "vec_dirty",
+            "self_names",
+        }
     )
 
     def get_meta(self, key: str) -> str | None:

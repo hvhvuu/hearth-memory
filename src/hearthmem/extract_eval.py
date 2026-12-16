@@ -4,11 +4,19 @@
 a fact whose text matches ``pattern`` with one of the accepted ``kind`` values and a
 ``durability``. ``bench/extract_eval.py`` runs it against any OpenAI-compatible endpoint.
 
-Two views are scored:
+Two views are scored here:
 
 * ``llm``: the prompt alone, every turn sent to the model (what prompt changes move);
 * ``pipeline``: what Hearth would store: the write gate first (gated turns store nothing and
-  cost no call), then the model, then the post-extraction device-action filter.
+  cost no call), then the model, then the post-extraction filters (device actions, and facts
+  taken from the assistant's words).
+
+Row fields beyond ``user`` / ``expect`` (v0.3.1, D-055): ``assistant`` is the reply to the turn
+(logged, never sent to the model since v0.3.1); ``context`` is the assistant's message *before*
+the turn; ``forbid`` is a regex no stored fact may match (memory recited back); ``known`` lists
+facts already stored, and ``expect: update`` means one of them must be replaced. Rows with
+``known`` need the decision step and a store, so they are scored only by the engine view in
+``bench/extract_compare.py``, which runs the whole pipeline for any release.
 """
 
 from __future__ import annotations
@@ -30,11 +38,12 @@ from .extract import (
     extraction_user_message,
     gate,
     is_device_action_fact,
+    is_ungrounded,
     resolve_expiry,
 )
 from .llm import LLMClient
 from .scrub import scrub
-from .text import WakePhrases
+from .text import WakePhrases, strip_injected_memory
 
 CATEGORIES = (
     "durable",
@@ -45,7 +54,12 @@ CATEGORIES = (
     "question",
     "retraction",
     "smalltalk",
+    "recital",
+    "memory_question",
+    "known",
+    "confirmation",
 )
+EXPECT = ("fact", "none", "update")
 
 
 def load_extract_eval(path: Path) -> list[dict[str, Any]]:
@@ -55,9 +69,13 @@ def load_extract_eval(path: Path) -> list[dict[str, Any]]:
         if not line.strip() or line.lstrip().startswith("//"):
             continue
         row = json.loads(line)
-        if row.get("expect") not in ("fact", "none") or not row.get("user"):
-            raise ValueError(f"{path.name}:{n}: needs 'user' and expect = fact|none")
-        if row["expect"] == "fact":
+        if row.get("expect") not in EXPECT or not row.get("user"):
+            raise ValueError(f"{path.name}:{n}: needs 'user' and expect = fact|none|update")
+        if row["expect"] == "update" and not row.get("known"):
+            raise ValueError(f"{path.name}:{n}: an 'update' row needs 'known' facts")
+        if row.get("forbid"):
+            re.compile(row["forbid"])
+        if row["expect"] in ("fact", "update"):
             for key in ("pattern", "kind", "durability"):
                 if key not in row:
                     raise ValueError(f"{path.name}:{n}: a 'fact' row needs {key!r}")
@@ -88,8 +106,10 @@ def run_extract_eval(
     patterns = compile_patterns(cfg.gate_patterns)
     system = system_prompt or extraction_system(when)
     out: list[dict[str, Any]] = []
+    rows = [r for r in rows if not r.get("known")]  # engine view only (bench/extract_compare.py)
     for i, row in enumerate(rows, start=1):
-        text = scrub(wake.normalize(row["user"])).text
+        text = scrub(wake.normalize(strip_injected_memory(row["user"]))).text
+        context = scrub(strip_injected_memory(row.get("context", ""))).text
         g = gate(text, patterns=patterns, min_words=cfg.gate_min_words, ignore_names=wake.words)
         rec: dict[str, Any] = {
             "id": row["id"],
@@ -107,7 +127,7 @@ def run_extract_eval(
         try:
             resp = llm.complete_json(
                 system,
-                extraction_user_message(text, row.get("assistant", "")),
+                extraction_user_message(text, context),
                 ExtractionResponse,
                 timeout_s=timeout_s,
             )
@@ -127,6 +147,7 @@ def run_extract_eval(
                         "valid_from": f.valid_from,
                         "relations": [r.model_dump() for r in f.relations],
                         "device_filtered": is_device_action_fact(f.text, text),
+                        "ungrounded": is_ungrounded(f.text, text, context, frozenset({"user"})),
                     }
                 )
         rec["llm_ms"] = round((time.perf_counter() - t0) * 1000, 1)
@@ -157,16 +178,31 @@ def score_extract_eval(
     report: dict[str, Any] = {}
     for view in ("llm", "pipeline"):
         tp = fp = fn = tn = 0
-        pattern_hits = kind_ok = dur_ok = 0
+        pattern_hits = kind_ok = dur_ok = leaked = 0
         cats: dict[str, list[int]] = {}
         wrong: list[dict[str, Any]] = []
         for res in results:
             row = by_id[res["id"]]
             facts = list(res["facts"])
             if view == "pipeline":
-                facts = [] if res["gated"] else [f for f in facts if not f["device_filtered"]]
+                facts = (
+                    []
+                    if res["gated"]
+                    else [
+                        f
+                        for f in facts
+                        if not f["device_filtered"] and not f.get("ungrounded", False)
+                    ]
+                )
             stored = bool(facts)
             correct = False
+            forbid = row.get("forbid")
+            leak = [f["text"] for f in facts if forbid and re.search(forbid, f["text"], re.I)]
+            if leak:
+                leaked += 1
+                wrong.append(
+                    {"id": row["id"], "problem": "recited memory stored: " + "; ".join(leak)}
+                )
             if row["expect"] == "fact":
                 if stored:
                     tp += 1
@@ -204,6 +240,7 @@ def score_extract_eval(
             else:
                 tn += 1
                 correct = True
+            correct = correct and not leak
             cat = cats.setdefault(row.get("category", "?"), [0, 0])
             cat[0] += correct
             cat[1] += 1
@@ -222,6 +259,7 @@ def score_extract_eval(
             "text_match": round(pattern_hits / tp, 3) if tp else 0.0,
             "kind_accuracy": round(kind_ok / tp, 3) if tp else 0.0,
             "durability_accuracy": round(dur_ok / tp, 3) if tp else 0.0,
+            "recited_memory_stored": leaked,
             "by_category": {c: f"{ok}/{n}" for c, (ok, n) in sorted(cats.items())},
             "wrong": wrong,
         }
