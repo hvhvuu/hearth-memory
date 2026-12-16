@@ -128,3 +128,8 @@ def test_hermes_request_shape(monkeypatch: Any) -> None:
     assert head["text"].startswith("PROMPT\n\nSchema name: ExtractionResponse\n\nJSON schema:\n")
     assert json.loads(head["text"].split("JSON schema:\n", 1)[1]) == schema
     assert turn == {"type": "text", "text": "TURN"}
+    # a release that passes temperature=0 (v0.3.1) gets it sent, as Hermes's call_llm does
+    shim.PluginLlm(plugin_id="hearth").complete_structured(
+        instructions="P", input=[{"type": "text", "text": "T"}], json_schema=schema, temperature=0
+    )
+    assert sent[-1]["temperature"] == 0

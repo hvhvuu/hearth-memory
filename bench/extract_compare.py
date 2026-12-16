@@ -21,8 +21,9 @@ each release's own ``HermesPluginLLM`` and a stand-in for ``agent.plugin_llm.Plu
 
 * a system message holding only Hermes's JSON directive; Hearth's prompt goes in the **user**
   message as the instructions, followed by ``Schema name:`` and ``JSON schema:``, then the input;
-* ``response_format: json_schema`` (``strict: false``), no ``temperature`` and no
-  ``max_tokens``, so the server's own sampling settings apply (Hearth passes neither).
+* ``response_format: json_schema`` (``strict: false``); ``temperature`` and ``max_tokens`` only
+  if the release passes them (v0.3.0 passes neither, so the server's own sampling applies;
+  v0.3.1 passes ``temperature=0``).
 
 What it can't mirror: an ``extra_body`` from the owner's custom-provider entry in Hermes's config.
 With no temperature the replies are sampled, so use ``--repeat`` (and ``--rows`` to pick rows).
@@ -51,8 +52,8 @@ DEFAULT_MODEL = "qwen3.5-9b"
 # ------------------------------------------------------------------ child: one code version
 #: ``agent/plugin_llm.py`` for the child in ``--request-shape hermes``: the request Hermes v0.23.2
 #: builds for ``PluginLlm.complete_structured`` (instructions + schema in the user message; JSON
-#: directive as the system message; ``response_format`` json_schema; no temperature, no max
-#: tokens) and the way it parses the reply (first fenced block or the whole reply, as JSON).
+#: directive as the system message; ``response_format`` json_schema; temperature and max tokens
+#: only when the caller passes them) and the way it parses the reply (first fenced block or the whole reply, as JSON).
 HERMES_SHIM = r"""
 import json, os, re
 from types import SimpleNamespace
@@ -69,7 +70,8 @@ class PluginLlm:
         self.plugin_id = plugin_id
 
     def complete_structured(self, *, instructions, input, json_schema=None, json_mode=False,
-                            schema_name=None, system_prompt=None, timeout=None, **_):
+                            schema_name=None, system_prompt=None, timeout=None,
+                            temperature=None, max_tokens=None, **_):
         sys_parts = [system_prompt.strip()] if system_prompt else []
         if json_mode or json_schema is not None:
             sys_parts.append("Respond with a single JSON object that matches the requested "
@@ -85,6 +87,10 @@ class PluginLlm:
         parts += [{"type": "text", "text": b["text"]} for b in input]
         messages.append({"role": "user", "content": parts})
         body = {"model": os.environ["HEARTH_XCMP_MODEL"], "messages": messages}
+        if temperature is not None:  # only what the caller passed, as _build_call_kwargs does
+            body["temperature"] = temperature
+        if max_tokens is not None:
+            body["max_tokens"] = max_tokens
         if json_schema is not None:
             body["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": "plugin_structured_output", "schema": json_schema, "strict": False}}
@@ -444,7 +450,8 @@ def main() -> int:
         "request": (
             "Hermes v0.23.2 PluginLlm.complete_structured: JSON directive as the system message; "
             "prompt, schema name and JSON schema in the user message; response_format "
-            "json_schema (strict false); no temperature, no max_tokens (server defaults)"
+            "json_schema (strict false); temperature and max_tokens only as each release passes "
+            "them (none: server defaults)"
             if args.request_shape == "hermes"
             else "system + user messages; response_format json_object; temperature 0"
         ),

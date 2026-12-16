@@ -121,6 +121,7 @@ def build_fake_plugin_llm(control: FakePluginLlmControl) -> types.ModuleType:
                     "task": task,
                     "timeout": timeout,
                     "purpose": purpose,
+                    "temperature": kw.get("temperature"),
                     "text": input[0]["text"],
                 }
             )
@@ -685,3 +686,53 @@ def test_v1_database_is_upgraded_and_recorded(
     assert any("upgraded" in r.getMessage() for r in caplog.records)
     assert "black coffee" in p.prefetch("what coffee do I drink these days")
     p.shutdown()
+
+
+def test_hermes_plugin_llm_sends_temperature_zero(hermes: Any) -> None:
+    """Review round 2 (R2-2): without a temperature the server samples, which cost real facts
+    in the Hermes-shape bench (D-055)."""
+    from pydantic import BaseModel
+
+    from hearthmem.adapters.hermes.plugin_llm import HermesPluginLLM
+
+    class Out(BaseModel):
+        n: int
+
+    seen: list[dict[str, Any]] = []
+
+    class Stub:
+        def complete_structured(self, **kw: Any) -> Any:
+            seen.append(kw)
+            return types.SimpleNamespace(parsed={"n": 1}, text="")
+
+    client = HermesPluginLLM(task="hearth_extraction")
+    client._llm = Stub()
+    assert client.complete_json("s", "u", Out).n == 1
+    assert seen[0]["temperature"] == 0 and seen[0]["task"] == "hearth_extraction"
+
+
+def test_hermes_plugin_llm_without_a_temperature_parameter(hermes: Any) -> None:
+    """A Hermes whose complete_structured takes no temperature: dropped once, quietly."""
+    from pydantic import BaseModel
+
+    from hearthmem.adapters.hermes.plugin_llm import HermesPluginLLM
+
+    class Out(BaseModel):
+        n: int
+
+    calls: list[dict[str, Any]] = []
+
+    class OldHermes:
+        def complete_structured(
+            self, *, instructions: str, input: Any, json_schema: Any = None, **kw: Any
+        ) -> Any:
+            calls.append(kw)
+            if "temperature" in kw:
+                raise TypeError("complete_structured() got an unexpected keyword 'temperature'")
+            return types.SimpleNamespace(parsed={"n": 3}, text="")
+
+    client = HermesPluginLLM()
+    client._llm = OldHermes()
+    assert client.complete_json("s", "u", Out).n == 3
+    assert client.complete_json("s", "u", Out).n == 3
+    assert ["temperature" in c for c in calls] == [True, False, False]
