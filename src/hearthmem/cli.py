@@ -365,9 +365,14 @@ def cmd_repair(args: argparse.Namespace) -> int:
     for f in report.folds:
         print(f"  fold entity #{f['id']} {f['name']!r} ({f['type']}, {f['facts']} current facts)")
     for h in report.held:
+        hint = (
+            f"To fold it anyway: hearth repair --fold {h['id']}"
+            if h.get("foldable")
+            else f"Review its facts: hearth facts --entity {h['name']!r}"
+        )
         print(
             f"  held: entity #{h['id']} {h['name']!r} ({h['type']}, {h['facts']} current facts): "
-            f"{h['reason']}. To fold it anyway: hearth repair --fold {h['id']}"
+            f"{h['reason']}. {hint}"
         )
     head = "dry run, nothing written: would fold" if args.dry_run else "done: folded"
     print(

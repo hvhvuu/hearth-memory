@@ -325,5 +325,118 @@ def test_cli_dry_run_prints_names_and_entities(
     assert f"Ishaan  (from fact #{ids['name']})" in out
     assert f"fold entity #{ids['ishaan']} 'Ishaan' (person, 2 current facts)" in out
     assert f"held: entity #{ids['dog']} 'Max' (pet, 1 current facts)" in out
-    assert f"hearth repair --fold {ids['dog']}" in out
+    assert "Review its facts: hearth facts --entity 'Max'" in out  # a pet can't be folded
     assert "would fold 1 entities" in out and "1 held" in out
+
+
+# ------------------------------------------------------------------ review round 2
+#: The owner's live database on 2026-12-14 (from `hearth facts`), no owner_names configured.
+LIVE_USER_FACTS = [
+    "Ishaan ran a marathon in 2023.",
+    "Ishaan is from Seattle.",
+    "The user is a senior at CU Boulder.",
+]
+LIVE_ISHAAN_FACTS = [
+    "The user's name is Ishaan.",
+    "The user is Ishaan.",
+    "The user is a senior at CU Boulder.",
+    "The user is from Seattle.",
+    "The user ran a marathon in 2023.",
+]
+
+
+def live_database(db_dir: Path, emb: FakeEmbedder) -> dict[str, Any]:
+    cfg = Config.load(data_dir=db_dir, env={})
+    eng = HearthEngine(cfg, embedder=emb, llm=None, self_repair=False)
+    try:
+        uid = eng.self_entity_id()
+        own = [add(eng, t, uid) for t in LIVE_USER_FACTS]
+        ishaan = eng.store.upsert_entity("Ishaan", "person")
+        dups = [add(eng, t, ishaan) for t in LIVE_ISHAAN_FACTS]
+        return {"own": own, "dups": dups, "ishaan": ishaan}
+    finally:
+        eng.close()
+
+
+def test_live_database_shape_is_repaired_without_owner_names(
+    tmp_path: Path, cli_env: FakeEmbedder, capsys: Any
+) -> None:
+    from hearthmem import cli
+
+    live = live_database(tmp_path, cli_env)
+    assert cli.main(["--data-dir", str(tmp_path), "repair", "--dry-run", "--json"]) == 0
+    dry = json.loads(capsys.readouterr().out)
+    assert dry["learned"] == {"Ishaan": [live["dups"][0]]}  # filed under "Ishaan" itself
+    assert dry["entities"] == [live["ishaan"]] and dry["facts_moved"] == 5 and dry["held"] == []
+    planned = sorted(map(tuple, dry["merges"]))
+
+    cfg = Config.load(data_dir=tmp_path, env={})
+    with HearthEngine(cfg, embedder=cli_env, llm=None) as eng:  # the first v0.3.1 start
+        uid = eng.self_entity_id()
+        assert entity_named(eng, "Ishaan") is None
+        assert eng.self_names() == ("Ishaan",)
+        merged = sorted(
+            (f.id, f.superseded_by)
+            for f in eng.store.get_facts(live["dups"])
+            if f.superseded_by is not None
+        )
+        assert merged == planned and len(merged) == 3  # senior, Seattle, marathon
+        for f in eng.store.get_facts(live["dups"]):  # the live four (and the name fact)
+            assert f.superseded_by is not None or (f.is_current and f.subject_id == uid)
+        assert {f.subject_id for f in eng.store.all_facts(current_only=True)} == {uid}
+    assert len(list(tmp_path.glob("memory.db.bak-repair-*"))) == 1
+
+
+def test_stated_name_on_an_entity_with_another_name_teaches_nothing(make: Any) -> None:
+    eng = make(None)
+    priya = eng.store.upsert_entity("Priya", "person")
+    add(eng, "The user's name is Ishaan.", priya)  # misfiled, but not the v0.3.0 shape
+    assert eng.pending_self_names() == {}
+
+
+def test_other_entities_holding_facts_about_the_user_are_held(make: Any) -> None:
+    eng = make(None)
+    seattle = eng.store.upsert_entity("Seattle", "place")
+    add(eng, "The user is originally from Seattle.", seattle)  # Qwen's subject
+    sam = eng.store.upsert_entity("Sam", "person")
+    add(eng, "The user works with Sam.", sam)
+    plan = eng.repair_self_entity(dry_run=True)
+    held = {h["name"]: h for h in plan.held}
+    assert set(held) == {"Seattle", "Sam"} and plan.entities == []
+    assert "worded about the user" in held["Seattle"]["reason"] and not held["Seattle"]["foldable"]
+    assert "isn't known as the user's" in held["Sam"]["reason"] and held["Sam"]["foldable"]
+    done = eng.repair_self_entity(fold=[seattle, sam])  # a place is never folded
+    assert done.entities == [sam] and [h["name"] for h in done.held] == ["Seattle"]
+    assert entity_named(eng, "Seattle") is not None
+
+
+def test_held_warning_only_when_the_held_set_changes(
+    make: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    eng = make(None)
+    dog = eng.store.upsert_entity("Max", "pet")
+    add(eng, "Max loves the park.", dog)
+    with caplog.at_level(logging.WARNING, logger="hearthmem.engine"):
+        eng.remember("The user goes by Max.", decide=False)  # learns "Max": the dog is held
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
+    caplog.clear()
+
+    def warnings() -> list[str]:
+        out = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+        caplog.clear()
+        return out
+
+    with caplog.at_level(logging.INFO, logger="hearthmem.engine"):
+        eng.repair_self_entity()  # same held set as when the name was learned
+        assert any(r.levelno == logging.INFO and "Max" in r.getMessage() for r in caplog.records)
+        assert warnings() == []  # logged at INFO instead
+        eng.close()
+        caplog.clear()
+        eng = make(None)  # a restart: unchanged
+        assert warnings() == []
+        cat = eng.store.upsert_entity("Max Jr", "pet", aliases=["Max"])
+        add(eng, "Max Jr chases mice.", cat)
+        eng.repair_self_entity()  # a new held entity: warn again
+        assert len(warnings()) == 2
+        eng.repair_self_entity()
+        assert warnings() == []

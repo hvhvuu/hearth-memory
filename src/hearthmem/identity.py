@@ -73,6 +73,20 @@ def self_name_in(text: str) -> str | None:
     return None
 
 
+def stated_self_name(text: str) -> str | None:
+    """X in "The user's (first/full/preferred ...) name is X.", or None. The one shape trusted
+    to teach a name even when the fact is filed under an entity called X: that is exactly how
+    v0.3.0 stored it live ("The user's name is Ishaan." under "Ishaan", review round 2)."""
+    clean = " ".join(text.split())
+    if not is_about_user(clean):
+        return None
+    m = _NAME_FACTS[0].match(clean)
+    if m is None:
+        return None
+    name = m.group(1).strip(" .,'\"")
+    return name if name and norm_name(name) not in SELF_WORDS else None
+
+
 def learned_self_names(texts: Iterable[str]) -> list[str]:
     """Names the user goes by, from the text of facts about the user."""
     out: list[str] = []
@@ -172,23 +186,30 @@ def plan_self_repair(
     fact already stored about the user (those are merged into it; the rest just move).
 
     ``extra_names`` are names not stored yet (a dry run plans with the names a real run would
-    learn first). An entity is folded on its own only if it is a person, and every current fact
-    under it is worded about the user or restates a fact about the user; one with no facts
-    only if no relation names it. Anything else is held, unless its id is in ``fold`` (the
-    owner chose it with ``hearth repair --fold``)."""
+    learn first). An entity named after the user is folded on its own only if it is a person,
+    and every current fact under it is worded about the user or restates a fact about the user;
+    one with no facts only if no relation names it. Anything else is held, and so is any other
+    entity holding facts worded about the user. A held person is folded if its id is in
+    ``fold`` (the owner chose it with ``hearth repair --fold``); a pet, place, org, device or
+    thing never is."""
     store = engine.store
     self_id = engine.self_entity_id()
     names = list(dict.fromkeys([*engine.self_names(), *extra_names]))
     keys = {norm_name(n) for n in names} | SELF_WORDS
     forced = {int(i) for i in fold}
     report = SelfRepairReport()
-    cands = [
-        e
-        for e in store.all_entities()
-        if e.id is not None
-        and e.id != self_id
-        and any(norm_name(n) in keys for n in (e.name, *e.aliases))
-    ]
+    ents = {int(e.id): e for e in store.all_entities() if e.id is not None and e.id != self_id}
+    named = {
+        eid for eid, e in ents.items() if any(norm_name(n) in keys for n in (e.name, *e.aliases))
+    }
+    # other entities holding facts worded about the user (v0.3.0 filed them by the model's
+    # subject): shown, never folded on their own
+    worded = {
+        f.subject_id
+        for f in store.all_facts(current_only=True)
+        if f.subject_id in ents and f.subject_id not in named and is_about_user(f.text)
+    }
+    cands = [ents[i] for i in sorted(named | worded)]
     if not cands:
         return report
     facts = store.current_facts_for([int(e.id or 0) for e in cands])
@@ -200,15 +221,20 @@ def plan_self_repair(
         eid = int(ent.id or 0)
         mine = [f for f in facts if f.subject_id == eid]
         info = {"id": eid, "name": ent.name, "type": ent.type, "facts": len(mine)}
+        person = ent.type in FOLDABLE_TYPES or norm_name(ent.name) in SELF_WORDS
         reason = None
-        if ent.type not in FOLDABLE_TYPES and norm_name(ent.name) not in SELF_WORDS:
+        if not person:
             reason = f"it is a {ent.type}, not a person"
+            if eid not in named:
+                reason += ", but it holds facts worded about the user"
+        elif eid not in named:
+            reason = "it holds facts worded about the user, but its name isn't known as the user's"
         elif any(not is_about_user(f.text) and f.id not in restates for f in mine):
             reason = "it has facts not worded about the user"
         elif not mine and eid in linked:
             reason = "it is linked to other entities but has no facts about the user"
-        if reason is not None and eid not in forced:
-            report.held.append({**info, "reason": reason})
+        if reason is not None and (eid not in forced or not person):
+            report.held.append({**info, "reason": reason, "foldable": person})
             continue
         report.folds.append(info)
         fold_ids.append(eid)

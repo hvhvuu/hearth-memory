@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import functools
+import hashlib
+import json
 import logging
 import threading
 import time
@@ -22,6 +24,7 @@ from .identity import (
     SelfRepairReport,
     plan_self_repair,
     self_name_in,
+    stated_self_name,
     to_user_subject,
 )
 from .llm import LLMClient, llm_from_config
@@ -211,9 +214,28 @@ class HearthEngine:
 
     def pending_self_names(self) -> dict[str, list[int]]:
         """Names that current facts about the user teach and that aren't known yet: what the
-        next open (or ``hearth repair``) would learn. Read-only."""
-        facts = self.store.facts_about(self.self_entity_id(), current_only=True)
-        found = self._names_taught((int(f.id), f.text) for f in facts if f.id is not None)
+        next open (or ``hearth repair``) would learn. Read-only.
+
+        Also "The user's name is X." filed under an entity named X, which is how v0.3.0 stored
+        it on the live install (review round 2): only that shape, and only when the entity
+        carries that same name."""
+        uid = self.self_entity_id()
+        pairs = [
+            (int(f.id), f.text)
+            for f in self.store.facts_about(uid, current_only=True)
+            if f.id is not None
+        ]
+        ents = {e.id: e for e in self.store.all_entities() if e.id != uid}
+        for f in self.store.all_facts(current_only=True):
+            ent = ents.get(f.subject_id)
+            name = stated_self_name(f.text) if ent is not None and f.id is not None else None
+            if (
+                name
+                and ent
+                and _norm_name(name) in {_norm_name(n) for n in (ent.name, *ent.aliases)}
+            ):
+                pairs.append((int(f.id or 0), f.text))
+        found = self._names_taught(pairs)
         return {n: ids for n, ids in found.items() if not self.is_self_name(n)}
 
     def learn_self_names(self, facts: Iterable[tuple[int, str]]) -> list[str]:
@@ -294,14 +316,7 @@ class HearthEngine:
             self._self_names = None
         report = plan_self_repair(self, fold=fold)
         report.learned = pending
-        for held in report.held:
-            log.warning(
-                "hearth: entity %d (%s) shares a name with the user but %s; left alone. "
-                "Run `hearth repair --dry-run` to review it",
-                held["id"],
-                held["name"],
-                held["reason"],
-            )
+        self._log_held(report.held)
         if not report.changed:
             return report
         report.backup = str(self.store.backup("repair"))
@@ -329,6 +344,27 @@ class HearthEngine:
             )
             self.rebuild_profile()
         return report
+
+    #: meta key: a hash of the entities the repair left alone, so the WARNING is logged once
+    #: per change, not on every start (review round 2, R2-3)
+    _HELD_META = "self_repair_held"
+
+    def _log_held(self, held: list[dict[str, Any]]) -> None:
+        """WARNING for each held entity when the held set changed since last time, INFO when
+        it didn't. Writes the new hash (only on a change)."""
+        key = hashlib.sha256(
+            json.dumps(sorted((h["id"], h["reason"]) for h in held)).encode()
+        ).hexdigest()
+        changed = (self.store.get_meta(self._HELD_META) or "") != (key if held else "")
+        for h in held:
+            (log.warning if changed else log.info)(
+                "hearth: entity %d (%s): %s; left alone. Run `hearth repair --dry-run` to review it",
+                h["id"],
+                h["name"],
+                h["reason"],
+            )
+        if changed:
+            self.store.set_meta(self._HELD_META, key if held else "")
 
     def _startup_self_repair(self) -> None:
         """On open: learn names from facts stored before v0.3.1, then repair what is clearly
