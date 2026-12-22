@@ -2,7 +2,7 @@
 
 > Local-first memory engine for voice assistants. **Memory that stays home.**
 
-**Status: alpha (v0.2).** The storage core, hybrid recall, CLI, MCP server, background fact extraction and the Hermes Agent provider work and are tested. Under Hermes, extraction uses your own Hermes model, with any OpenAI-compatible endpoint as a fallback. Expect breaking changes until v1.0.
+**Status: alpha (v0.3.1).** The storage core, hybrid recall, CLI, MCP server, background fact extraction and the Hermes Agent provider work and are tested. Under Hermes, extraction uses your own Hermes model, with any OpenAI-compatible endpoint as a fallback. Expect breaking changes until v1.0.
 
 Hearth gives an assistant long-term memory about its user. Everything lives in one local SQLite file, there's no server to run, and nothing leaves the machine. It's built for voice, where every extra second hurts. Recall runs inline *before* the model call: keyword search (SQLite FTS5) and vector search (an in-memory NumPy index by default, or sqlite-vec) gather candidates, which are ranked by semantic similarity, filtered by a relevance floor, and turned into a short block of facts for the prompt. Everything runs on the CPU with a small ONNX embedding model (`BAAI/bge-small-en-v1.5` via fastembed). It needs no GPU and no torch.
 
@@ -15,8 +15,8 @@ Hearth gives an assistant long-term memory about its user. Everything lives in o
 
 There are good memory layers already. Hearth is narrower on purpose: it's built for a **voice assistant running on modest home hardware with a local model**, and every claim below is measured on that setup.
 
-- **Built for voice latency.** Recall runs inline before the model call within a spoken-reply budget: 23 / 31 ms p50 / p95 at 10,000 facts on a 2-core mini PC. A personal-query gate skips memory entirely for questions that don't need it, so small talk doesn't drag old facts into the prompt.
-- **Works with a small local model.** Fact extraction is tuned and evaluated against a 9B model (Qwen3.5-9B on a consumer GPU), not only large cloud models. *(Extraction eval lands in v0.3.)*
+- **Built for voice latency.** Recall runs inline before the model call within a spoken-reply budget: 27.0 / 34.3 ms p50 / p95 at 10,000 facts on a 2-core mini PC (v0.3.1, [`bench/results/latency-minipc-v0.3.1.json`](bench/results/latency-minipc-v0.3.1.json)). A personal-query gate skips memory entirely for questions that don't need it, so small talk doesn't drag old facts into the prompt.
+- **Works with a small local model.** Fact extraction is tuned and evaluated against a 9B model (Qwen3.5-9B on a consumer GPU), not only large cloud models. In v0.3.1, run through Hearth's whole write path the way Hermes sends it, Qwen3.5-9B handled 64 of 65 test turns correctly in each of 3 runs and never stored memory recited back to it ([`bench/results/extract-compare-qwen3.5-9b-hermes-20261215-204102.json`](bench/results/extract-compare-qwen3.5-9b-hermes-20261215-204102.json)).
 - **Memory you can trust and inspect.** Updates supersede old facts instead of piling up, forgetting is a real delete by id, and (from v0.3) temporary facts expire and the whole memory exports to an Obsidian vault you can browse.
 - **Fails closed.** If Hearth can't load or its database can't open, Hermes falls back to its built-in memory and the assistant keeps answering.
 - **Tested in daily use.** Hearth runs as the memory of the author's own home voice assistant (Home Assistant → Hermes Agent), and real-use findings drive each release (see [Results by release](#results-by-release)).
@@ -28,7 +28,7 @@ Each release adds a row. Numbers come from `bench/` and the eval scripts, except
 | Release | Recall hit@1 / hit@5 | Small talk that injected memory | Recall p50 / p95, mini PC, 10k facts | Extraction precision / recall (Qwen3.5-9B) | Voice turn with memory (STT + processing) |
 | --- | --- | --- | --- | --- | --- |
 | v0.2.2 | 0.77 / 0.90 (41-query set) | 10% | 23.0 / 31.0 ms | not measured (eval added in v0.3) | 0.4–0.5 s + 2.3–2.7 s (GPT model) |
-| v0.3 | 0.71 / 0.91 (45-query set; 0.77 / 0.90 on the 41-query set) | 10% | pending (mini PC) | 1.00 / 0.96 (43-turn test set) | pending |
+| v0.3 | 0.71 / 0.91 (45-query set; 0.77 / 0.90 on the 41-query set) | 10% | 27.0 / 34.3 ms (v0.3.1) | 1.00 / 0.96 (43-turn test set) | pending |
 
 The recall set grew in v0.3 (4 multi-hop questions such as "where does my sister live"). On the same 41-query set, v0.2.2 and v0.3 score the same. See [decision D-054](docs/decisions.md).
 
@@ -36,9 +36,10 @@ Sources (file under `bench/results/` → JSON path = number shown; checked by `b
 - v0.2.2: `recall-eval-windows-20261116-025443.json#defaults.hit@1` = 0.77, `recall-eval-windows-20261116-025443.json#defaults.hit@5` = 0.90, `recall-eval-windows-20261116-025443.json#defaults.false_inject_rate` = 10%, `minipc-numpy.json#scenarios.warm.total.p50` = 23.0, `minipc-numpy.json#scenarios.warm.total.p95` = 31.0
 - v0.2.2: `manual-voice-20261116.json#stt_s.min` = 0.4 (manual), `manual-voice-20261116.json#stt_s.max` = 0.5 (manual), `manual-voice-20261116.json#processing_s.min` = 2.3 (manual), `manual-voice-20261116.json#processing_s.max` = 2.7 (manual)
 - v0.3: `recall-eval-windows-20261214-192235.json#defaults.hit@1` = 0.71, `recall-eval-windows-20261214-192235.json#defaults.hit@5` = 0.91, `recall-eval-windows-20261214-192235.json#defaults.false_inject_rate` = 10%, `recall-compare-windows-20261214-201737.json#cells.2.metrics.hit@1` = 0.77, `recall-compare-windows-20261214-201737.json#cells.2.metrics.hit@5` = 0.90
+- v0.3: `latency-minipc-v0.3.1.json#scenarios.warm.total.p50` = 27.0, `latency-minipc-v0.3.1.json#scenarios.warm.total.p95` = 34.3
 - v0.3: `extract-eval-qwen3.5-9b-v2-20261214-192325.json#score.pipeline.store_precision` = 1.00, `extract-eval-qwen3.5-9b-v2-20261214-192325.json#score.pipeline.store_recall` = 0.96, `extract-eval-qwen3.5-9b-v2-20261214-192325.json#turns` = 43
 
-**Field notes, first month live (v0.2.2; snapshot pending: these counts will cite a `hearth report` file from the mini PC):** 252 conversation turns were logged and 7 facts stored; the write gate correctly ignored most assistant-style requests. 3 of the 7 facts were wrong: a device command stored as a standing instruction, a temporary location stored as permanent, and a sentence overheard from a TV. v0.3's extraction work (device-action gate, prompt v2, fact expiry) targets exactly these.
+**Field notes, first month live (v0.2.2 through v0.3.1, from `hearth report` on the mini PC on 2026-12-22):** 125 user turns are logged (`field-20261221.json#memory.episodes_user` = 125). 12 facts were added in that time (`field-20261221.json#memory.audit_ops.add` = 12), 7 were deleted by hand (`field-20261221.json#memory.audit_ops.forget` = 7), and 5 are current (`field-20261221.json#memory.facts_current` = 5). The deletions were the owner's review: three v0.2.2 mistakes (a device command stored as a standing instruction, a temporary location stored as permanent, a sentence overheard from a TV), which v0.3's device-action gate, prompt v2 and fact expiry target; and the four duplicates v0.3.0 stored from Jarvis's answer to "tell me something about myself", fixed in v0.3.1 ([D-055](docs/decisions.md)). After that, the v0.3.1 repair only had the name fact left to move onto the user (owner's review).
 
 ## Quick start
 
