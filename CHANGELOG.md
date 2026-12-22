@@ -2,7 +2,7 @@
 
 One entry per release. Numbers come from committed files under [`bench/results/`](bench/results/) (see [docs/benchmarks.md](docs/benchmarks.md)); design decisions are in [docs/decisions.md](docs/decisions.md).
 
-## v0.3.1 (unreleased)
+## v0.3.1 (2026-12-22)
 
 Fixes a v0.3.0 bug seen on the first night live: asking "can you tell me something about myself" twice stored Jarvis's answer, recited from memory, as four new facts. They were filed under a new "Ishaan" entity, duplicated facts about the user, and nightly dedupe refused to merge them (D-055). No schema change, so v0.3.0 can still open the database.
 
