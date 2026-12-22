@@ -1,0 +1,117 @@
+{
+  "schema_version": 2,
+  "run_id": "e14a34a4d1174a3e8aa16c49d1450272",
+  "kind": "field",
+  "timestamp": "2026-12-22T05:18:09Z",
+  "command": "hearth --data-dir '~\\AppData\\Local\\hermes\\hearth' report --out 'bench\\results\\field-20261221.json'",
+  "git_sha": "952399432b4f122aaa0b7068d689a685e648e059",
+  "git_dirty": false,
+  "allow_dirty": false,
+  "env": {
+    "hearth": "0.3.1",
+    "platform": "Windows-10-10.0.17763-SP0",
+    "machine": "AMD64",
+    "processor": "AMD64 Family 23 Model 17 Stepping 0, AuthenticAMD",
+    "cpu_count": 4,
+    "python": "3.12.10",
+    "sqlite": "3.49.1"
+  },
+  "window": {
+    "days": 30,
+    "since": "2026-11-22T05:18:09Z",
+    "until": "2026-12-22T05:18:09Z"
+  },
+  "db": {
+    "schema_version": 2,
+    "size_bytes": 233552,
+    "vector_backend": "numpy",
+    "embedding_model": "BAAI/bge-small-en-v1.5"
+  },
+  "memory": {
+    "facts_total": 6,
+    "facts_current": 5,
+    "facts_current_by_kind": {
+      "attribute": 4,
+      "relationship": 1
+    },
+    "facts_current_by_durability": {
+      "durable": 5
+    },
+    "facts_superseded": 1,
+    "facts_expired": 0,
+    "facts_retracted": 0,
+    "audit_ops": {
+      "add": 12,
+      "forget": 7,
+      "update": 1
+    },
+    "entities": 9,
+    "relations_current": 3,
+    "relations_total": 3,
+    "episodes_total": 249,
+    "episodes_user": 125,
+    "episodes_pending": 0,
+    "episodes_extracted": 34,
+    "episodes_gated": {
+      "unrecorded": 84,
+      "too short": 5,
+      "question, nothing asserted": 1,
+      "no personal reference": 1
+    },
+    "episodes_summarized": 1,
+    "episodes_forgotten": 6
+  },
+  "prefetch": {
+    "recalls": 8,
+    "by_status": {
+      "injected": 3,
+      "gated": 5
+    },
+    "gate_skip_rate": 0.625,
+    "injected_per_turn": 0.375,
+    "injected_per_searched_turn": 1.0,
+    "latency_ms_searched": {
+      "p50": 29.44,
+      "p95": 565.11,
+      "max": 624.63
+    },
+    "latency_ms_all": {
+      "p50": 10.97,
+      "p95": 416.32,
+      "max": 624.63
+    }
+  },
+  "extraction": {
+    "jobs": 9,
+    "by_status": {
+      "done": 2,
+      "skipped": 7
+    },
+    "failures": 0,
+    "facts_written": 6,
+    "latency_ms_llm_turns": {
+      "p50": 6502.15,
+      "p95": 6814.67,
+      "max": 6849.4
+    }
+  },
+  "consolidation": {
+    "blocked_merges": 0,
+    "dry_run": false,
+    "duration_ms": 3.6,
+    "episodes_deleted": 6,
+    "episodes_summarized": 0,
+    "expired": 0,
+    "exported": null,
+    "last_run": "2026-12-20T17:34:53Z",
+    "merged": 0,
+    "profile_changed": false,
+    "trigger": "auto"
+  },
+  "provider": {
+    "started_at": "2026-12-20T17:34:46Z",
+    "provider_instance": 4,
+    "engines_open": 1,
+    "self_test": "passed"
+  }
+}
