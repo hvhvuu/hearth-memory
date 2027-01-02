@@ -50,6 +50,7 @@ hearth = "hearthmem.adapters.hermes:register"
 
 [project.urls]
 Homepage = "https://github.com/hvhvuu/hearth-memory"
+Changelog = "https://github.com/hvhvuu/hearth-memory/blob/main/CHANGELOG.md"
 Issues = "https://github.com/hvhvuu/hearth-memory/issues"
 
 [tool.hatch.version]
