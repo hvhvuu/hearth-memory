@@ -305,10 +305,12 @@ def _print_forget_notes(report: ForgetReport, backups: int) -> None:
         print(f"also redacted {report.turns_redacted} other logged turn(s) that repeated it")
     if report.thin:
         ids = ", ".join(f"#{i}" for i in report.thin)
-        print(
-            f"{ids}: too few distinctive words to recognize every time you said it; "
-            f"{report.turns_left} other turn(s) of yours share a word with it and were left alone"
+        left = (
+            f"; {report.turns_left} other turn(s) of yours share a word with it and were left alone"
+            if report.turns_left
+            else ""
         )
+        print(f"{ids}: too few distinctive words to recognize every time you said it{left}")
     if backups:
         print(f"{backups} backup file(s) still hold the old text; see: hearth backups")
 
