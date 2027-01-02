@@ -14,7 +14,7 @@ Hearth gives an assistant long-term memory about its user. Everything lives in o
 - **One file.** Facts, history, keyword index, vectors, entity graph and audit log live together in one SQLite DB (WAL mode).
 - **Facts are versioned, not overwritten.** An update closes the old fact and links it to the new one, so you can ask for the timeline.
 - **Forget means forget.** A hard delete removes the fact row, its keyword-index terms, its vector, its relations, its text in the audit log, and the conversation turn it came from, and the freed pages on disk are zeroed. Since v0.3.2 it also redacts other logged turns that repeat the fact: replies that recited it, and turns where you said it again. That matching is done by rules on the words, so a loose paraphrase can be missed, and a fact with too few distinctive words is reported instead of guessed at. Backup files are never touched, because they are the way back from an upgrade: `hearth forget` says how many still hold the old text, and `hearth backups` lists and deletes them. Deleting always takes explicit fact ids; a query can only preview. [What forget covers](https://github.com/hvhvuu/hearth-memory/blob/main/docs/hermes.md#what-forget-covers) has the full list.
-- **Windows and Linux**, Python 3.11+.
+- **Windows, Linux and macOS**, Python 3.11+. If sqlite-vec can't load on your system, Hearth uses its NumPy index, which is the default anyway.
 
 ## Why Hearth
 
@@ -63,7 +63,7 @@ hearth backups                       # backup files, which still hold forgotten 
 hearth stats
 ```
 
-Data lives in `%LOCALAPPDATA%\hearth` on Windows and `~/.local/share/hearth` on Linux. Override it with `--data-dir` or `HEARTH_DATA_DIR`.
+Data lives in `%LOCALAPPDATA%\hearth` on Windows and `~/.local/share/hearth` on Linux and macOS. Override it with `--data-dir` or `HEARTH_DATA_DIR`.
 
 ### Seed from Hermes's built-in memory
 
