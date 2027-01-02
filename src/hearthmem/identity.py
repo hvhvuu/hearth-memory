@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .consolidate import restatement_blocker
-from .models import Fact, norm_name
+from .models import Entity, Fact, norm_name
 from .text import ROLE_WORDS
 
 if TYPE_CHECKING:
@@ -145,9 +145,36 @@ def comparable(text: str) -> str:
     return norm_name(text)
 
 
+_USERS_OWN = re.compile(r"^(?:the\s+)?user's\s+(.+)$", re.IGNORECASE)
+#: What follows a possession when the sentence is about it: a verb ("is", "has", "sits").
+_VERB = re.compile(r"(?:is|are|was|were|has|have|had|can|will|does|did|[a-z]+(?:s|ed))\b")
+
+
+def is_about_possession(text: str, names: Iterable[str]) -> bool:
+    """ "The user's soundbar is linked to the TV." for the entity ``soundbar``: about the thing
+    itself, so it is filed where it belongs. Not "The user is from Seattle." under Seattle, "The
+    user's Seattle apartment ..." (about an apartment), or the user's name."""
+    m = _USERS_OWN.match(" ".join(text.split()))
+    if m is None or self_name_in(text) is not None:
+        return False
+    rest = m.group(1)
+    for name in names:
+        owned = re.match(re.escape(name) + r"(?:'s\b|\s+|[.,]|$)", rest, re.IGNORECASE)
+        if owned is None:
+            continue
+        after = rest[owned.end() :]
+        if owned.group(0).endswith("'s") or not after or _VERB.match(after):
+            return True
+    return False
+
+
 # ---------------------------------------------------------------------------- repair
 #: Entity types that can be the user. A pet, place, org or device that shares a name never is.
 FOLDABLE_TYPES = frozenset({"person", "self"})
+
+
+def _is_person(ent: Entity) -> bool:
+    return ent.type in FOLDABLE_TYPES or norm_name(ent.name) in SELF_WORDS
 
 
 @dataclass(slots=True)
@@ -189,7 +216,8 @@ def plan_self_repair(
     learn first). An entity named after the user is folded on its own only if it is a person,
     and every current fact under it is worded about the user or restates a fact about the user;
     one with no facts only if no relation names it. Anything else is held, and so is any other
-    entity holding facts worded about the user. A held person is folded if its id is in
+    entity holding facts worded about the user, unless they are about that entity as something
+    the user owns ("The user's soundbar ..." under ``soundbar``). A held person is folded if its id is in
     ``fold`` (the owner chose it with ``hearth repair --fold``); a pet, place, org, device or
     thing never is."""
     store = engine.store
@@ -203,11 +231,30 @@ def plan_self_repair(
         eid for eid, e in ents.items() if any(norm_name(n) in keys for n in (e.name, *e.aliases))
     }
     # other entities holding facts worded about the user (v0.3.0 filed them by the model's
-    # subject): shown, never folded on their own
+    # subject): shown, never folded on their own. Facts about a possession, filed under that
+    # possession, are where they belong (v0.3.2).
     worded = {
         f.subject_id
         for f in store.all_facts(current_only=True)
-        if f.subject_id in ents and f.subject_id not in named and is_about_user(f.text)
+        if f.subject_id in ents
+        and f.subject_id not in named
+        and is_about_user(f.text)
+        and (
+            f.subject_id in forced
+            or not is_about_possession(
+                f.text, (ents[f.subject_id].name, *ents[f.subject_id].aliases)
+            )
+        )
+    }
+    # A pet, place or thing that shares the user's name, with no facts in any state and no
+    # relations, is an empty leftover: nothing to review, so it isn't reported (v0.3.2).
+    related = {
+        i for rel in store.all_relations(current_only=False) for i in (rel.src_id, rel.dst_id)
+    }
+    named -= {
+        eid
+        for eid in named
+        if not _is_person(ents[eid]) and eid not in related and not store.timeline(eid)
     }
     cands = [ents[i] for i in sorted(named | worded)]
     if not cands:
@@ -221,7 +268,7 @@ def plan_self_repair(
         eid = int(ent.id or 0)
         mine = [f for f in facts if f.subject_id == eid]
         info = {"id": eid, "name": ent.name, "type": ent.type, "facts": len(mine)}
-        person = ent.type in FOLDABLE_TYPES or norm_name(ent.name) in SELF_WORDS
+        person = _is_person(ent)
         reason = None
         if not person:
             reason = f"it is a {ent.type}, not a person"
