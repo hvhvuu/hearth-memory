@@ -6,6 +6,21 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+# Small English stopword list for the FTS sanitizer and for forget's matching.
+# Content words are kept on purpose.
+STOPWORDS = frozenset(
+    """
+    a about above after again all am an and any are as at be been before being below between
+    both but by can could did do does doing down during each few for from further had has have
+    having he her here hers herself him himself his how i if in into is it its itself just know
+    let me more most my myself no nor not now of off on once only or other our ours ourselves out
+    over own please same she should so some such tell than that the their theirs them themselves
+    then there these they this those through to too under until up very was we were what when
+    where which while who whom why will with would you your yours yourself yourselves s t d ll m
+    re ve don doesn didn isn aren wasn weren won wouldn shouldn couldn whats
+    """.split()
+)
+
 #: First line of the block ``recall`` returns for the prompt (``retrieve.format_block``).
 RECALL_HEADER = "Relevant memories about the user (most relevant first):"
 #: First line of the core profile (``HearthEngine.profile_text``), the system-prompt block.

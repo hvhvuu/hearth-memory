@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from ..models import Entity, Episode, Fact, Relation
+from ..models import Entity, Episode, Fact, ForgetReport, Relation
 
 Vector = npt.NDArray[np.float32]
 
@@ -106,8 +106,17 @@ class MemoryStore(ABC):
         """Soft delete: sets ``valid_to``. The fact stays in ``timeline``."""
 
     @abstractmethod
-    def forget(self, fact_ids: Sequence[int], reason: str) -> int:
-        """Hard delete: row, FTS entry, vector rows, relations, and fact text in ``audit``."""
+    def forget(
+        self, fact_ids: Sequence[int], reason: str, own_names: Sequence[str] = ()
+    ) -> ForgetReport:
+        """Hard delete: row, FTS entry, vector rows, relations, fact text in ``audit``, and the
+        text of every logged turn that carries the fact. ``own_names``: what the user is called,
+        which never identifies a fact (D-056)."""
+
+    @abstractmethod
+    def checkpoint(self) -> None:
+        """*Extension (v0.3.2).* Fold pending writes into the main file, so text that was just
+        deleted doesn't linger in a log. Best effort."""
 
     @abstractmethod
     def get_facts(self, ids: Sequence[int]) -> list[Fact]:

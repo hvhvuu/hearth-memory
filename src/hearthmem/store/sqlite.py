@@ -18,20 +18,25 @@ from typing import Any
 import numpy as np
 
 from .._version import __version__
-from ..errors import ModelMismatchError, StoreError
+from ..errors import ModelMismatchError, StoreError, TurnForgottenError
 from ..models import (
     DURABILITIES,
     ENTITY_TYPES,
     FACT_KINDS,
+    FORGOTTEN,
+    SUMMARY_PREFIX,
     Entity,
     Episode,
     Fact,
+    ForgetReport,
     Relation,
     format_ts,
     parse_ts,
     utc_now,
 )
 from ..models import norm_name as _norm_name
+from ..redact import Turn, fact_words
+from ..text import STOPWORDS
 from .base import MemoryStore, Vector
 from .migrations import current_version, migrate
 
@@ -58,19 +63,6 @@ _FACT_COLS = (
 _CHUNK = 500  # max ids per IN (...) clause
 _VEC_MAX_K = 4096  # sqlite-vec's KNN limit
 
-# Small English stopword list for the FTS sanitizer. Content words are kept on purpose.
-STOPWORDS = frozenset(
-    """
-    a about above after again all am an and any are as at be been before being below between
-    both but by can could did do does doing down during each few for from further had has have
-    having he her here hers herself him himself his how i if in into is it its itself just know
-    let me more most my myself no nor not now of off on once only or other our ours ourselves out
-    over own please same she should so some such tell than that the their theirs them themselves
-    then there these they this those through to too under until up very was we were what when
-    where which while who whom why will with would you your yours yourself yourselves s t d ll m
-    re ve don doesn didn isn aren wasn weren won wouldn shouldn couldn whats
-    """.split()
-)
 _WORD = re.compile(r"\w+", re.UNICODE)
 _MAX_QUERY_TOKENS = 32
 
@@ -781,6 +773,13 @@ class SQLiteStore(MemoryStore):
         text = " ".join(fact.text.split())
         if not text:
             raise StoreError("fact text cannot be empty")
+        if fact.source_episode is not None:
+            # The user may forget the turn while its extraction is waiting on the model (D-056).
+            source = conn.execute(
+                "SELECT text FROM episodes WHERE id = ?", (fact.source_episode,)
+            ).fetchone()
+            if source is not None and source[0] == FORGOTTEN:
+                raise TurnForgottenError(f"episode {fact.source_episode} was forgotten")
         fact.text = text
         fact.created_at = fact.created_at or utc_now()
         if fact.expires_at is not None:
@@ -906,55 +905,54 @@ class SQLiteStore(MemoryStore):
             )
             return self._after_fact_write(conn)
 
-    def forget(self, fact_ids: Sequence[int], reason: str) -> int:
+    def forget(
+        self, fact_ids: Sequence[int], reason: str, own_names: Sequence[str] = ()
+    ) -> ForgetReport:
         """Hard delete (HANDOFF §7). Leaves only ``{id, sha256}`` in the audit trail."""
         ids = list(dict.fromkeys(int(i) for i in fact_ids))
         if not ids:
-            return 0
+            return ForgetReport()
         with self._write_lock:
-            deleted, gen = self._forget_tx(ids, reason)
+            deleted, gen, report = self._forget_tx(ids, reason, own_names)
             if deleted:
                 self._np_apply(gen, [("remove", fid, None, _NEVER) for fid in deleted])
         if deleted:
-            self._checkpoint()
-        return len(deleted)
+            self.checkpoint()
+        return report
 
-    def _forget_tx(self, ids: list[int], reason: str) -> tuple[list[int], int]:
+    def _forget_tx(
+        self, ids: list[int], reason: str, own_names: Sequence[str]
+    ) -> tuple[list[int], int, ForgetReport]:
         deleted: list[int] = []
         gen = -1
+        report = ForgetReport()
         with self._tx() as conn:
+            texts: dict[int, str] = {}
             for chunk in _chunks(ids):
-                q = _qmarks(len(chunk))
                 rows = conn.execute(
-                    f"SELECT id, text FROM facts WHERE id IN ({q})", chunk
-                ).fetchall()
-                if not rows:
-                    continue
-                hashes = {int(r[0]): _sha256(r[1]) for r in rows}
-                found = list(hashes)
-                fq = _qmarks(len(found))
+                    f"SELECT id, text FROM facts WHERE id IN ({_qmarks(len(chunk))})", chunk
+                )
+                texts.update((int(r[0]), str(r[1])) for r in rows)
+            for found in _chunks(list(texts)):
                 # D-009: redact the turn the fact was extracted from, so re-extraction (v0.2) or
-                # consolidation (v0.3) can't resurrect it. extracted=1 keeps it out of the queue.
-                conn.execute(
-                    "UPDATE episodes SET text = '[forgotten]', extracted = 1 WHERE id IN "
-                    f"(SELECT source_episode FROM facts WHERE id IN ({fq}) "
-                    "AND source_episode IS NOT NULL)",
+                # consolidation (v0.3) can't resurrect it.
+                sources = conn.execute(
+                    f"SELECT source_episode FROM facts WHERE id IN ({_qmarks(len(found))}) "
+                    "AND source_episode IS NOT NULL",
                     found,
                 )
-                # ...and the assistant reply paired with it by add_turn (id + 1, same session),
-                # which often repeats the fact back ("Got it, your nickname is ...").
-                conn.execute(
-                    "UPDATE episodes SET text = '[forgotten]' WHERE role = 'assistant' AND id IN "
-                    "(SELECT e.id FROM episodes e JOIN episodes u ON e.id = u.id + 1 "
-                    "AND e.session_id = u.session_id "
-                    f"WHERE u.id IN (SELECT source_episode FROM facts WHERE id IN ({fq})))",
-                    found,
-                )
+                self._redact_turns_tx(conn, [int(r[0]) for r in sources.fetchall()])
+            self._redact_mentions_tx(conn, texts, own_names, report)
+            for found in _chunks(list(texts)):
+                fq = _qmarks(len(found))
+                hashes = {fid: _sha256(texts[fid]) for fid in found}
+                named = self._entities_of_tx(conn, found)
                 conn.execute(f"DELETE FROM relations WHERE fact_id IN ({fq})", found)
                 conn.execute(f"DELETE FROM fact_embeddings WHERE fact_id IN ({fq})", found)
                 if self._use_vec:
                     conn.execute(f"DELETE FROM facts_vec WHERE rowid IN ({fq})", found)
                 conn.execute(f"DELETE FROM facts WHERE id IN ({fq})", found)  # FTS via trigger
+                self._drop_orphans_tx(conn, named)
                 self._scrub_audit(conn, hashes)
                 for fid in found:
                     redacted = json.dumps({"id": fid, "sha256": hashes[fid]})
@@ -966,7 +964,82 @@ class SQLiteStore(MemoryStore):
                 # masked by delete markers. secure_delete zeroes the freed pages.
                 conn.execute("INSERT INTO facts_fts(facts_fts) VALUES ('optimize')")
                 gen = self._after_fact_write(conn)
-        return deleted, gen
+        report.facts = len(deleted)
+        return deleted, gen, report
+
+    def _redact_turns_tx(self, conn: sqlite3.Connection, episode_ids: Sequence[int]) -> int:
+        """Replace these turns' text, and the reply paired with each user turn by ``add_turn``
+        (id + 1, same session), which often repeats it back ("Got it, your nickname is ...").
+        ``extracted = 1`` keeps them out of the queue. Returns how many turns changed."""
+        n = 0
+        for chunk in _chunks(list(dict.fromkeys(episode_ids))):
+            q = _qmarks(len(chunk))
+            n += conn.execute(
+                "UPDATE episodes SET text = ?, extracted = 1 WHERE text != ? AND (id IN "
+                f"({q}) OR (role = 'assistant' AND id IN (SELECT e.id FROM episodes e "
+                "JOIN episodes u ON e.id = u.id + 1 AND e.session_id = u.session_id "
+                f"WHERE u.role = 'user' AND u.id IN ({q}))))",
+                [FORGOTTEN, FORGOTTEN, *chunk, *chunk],
+            ).rowcount
+        return n
+
+    def _redact_mentions_tx(
+        self,
+        conn: sqlite3.Connection,
+        texts: Mapping[int, str],
+        own_names: Sequence[str],
+        report: ForgetReport,
+    ) -> None:
+        """Redact every other turn that carries a forgotten fact (D-056, rules in ``redact``)."""
+        if not texts:
+            return
+        own = list(own_names)
+        someone: set[str] = set()
+        for name, type_, aliases in conn.execute("SELECT name, type, aliases FROM entities"):
+            labels = [str(name), *json.loads(aliases or "[]")]
+            if type_ == "self":
+                own += labels
+            elif type_ in ("person", "pet"):
+                someone.update(w for label in labels for w in _norm_name(label).split())
+        facts = {fid: fact_words(text, own, someone) for fid, text in texts.items()}
+        report.thin = sorted(fid for fid, f in facts.items() if f.thin)
+        matched: list[int] = []
+        unsure: set[int] = set()
+        for eid, role, text in conn.execute(
+            "SELECT id, role, text FROM episodes WHERE text != ? ORDER BY id", (FORGOTTEN,)
+        ):
+            said_by_user = role == "user" and not text.startswith(SUMMARY_PREFIX)
+            turn = Turn(text, is_user=said_by_user)
+            if any(turn.repeats(f) for f in facts.values()):
+                matched.append(int(eid))
+            elif said_by_user and any(turn.shares_a_word(facts[i]) for i in report.thin):
+                unsure.add(int(eid))
+        report.turns_redacted = self._redact_turns_tx(conn, matched)
+        report.turns_left = len(unsure)
+
+    def _entities_of_tx(self, conn: sqlite3.Connection, fact_ids: list[int]) -> list[int]:
+        """Entities these facts are about, or link to, other than the user."""
+        q = _qmarks(len(fact_ids))
+        rows = conn.execute(
+            f"SELECT id FROM entities WHERE type != 'self' AND id IN ("
+            f"SELECT subject_id FROM facts WHERE id IN ({q}) "
+            f"UNION SELECT src_id FROM relations WHERE fact_id IN ({q}) "
+            f"UNION SELECT dst_id FROM relations WHERE fact_id IN ({q}))",
+            fact_ids * 3,
+        )
+        return [int(r[0]) for r in rows.fetchall()]
+
+    def _drop_orphans_tx(self, conn: sqlite3.Connection, entity_ids: Sequence[int]) -> None:
+        """An entity known only from forgotten facts still holds their name ("Priya"): delete it
+        once no fact in any state and no relation mentions it."""
+        for chunk in _chunks(entity_ids):
+            conn.execute(
+                f"DELETE FROM entities WHERE id IN ({_qmarks(len(chunk))}) "
+                "AND NOT EXISTS (SELECT 1 FROM facts f WHERE f.subject_id = entities.id) "
+                "AND NOT EXISTS (SELECT 1 FROM relations r "
+                "WHERE r.src_id = entities.id OR r.dst_id = entities.id)",
+                chunk,
+            )
 
     def _scrub_audit(self, conn: sqlite3.Connection, hashes: Mapping[int, str]) -> None:
         """Replace snapshots of forgotten facts in earlier audit rows with ``{id, sha256}``."""
@@ -1000,7 +1073,7 @@ class SQLiteStore(MemoryStore):
             return json.dumps({"id": fid, "sha256": hashes[fid]})
         return snapshot  # snapshot of a different fact that shares the row (e.g. supersede)
 
-    def _checkpoint(self) -> None:
+    def checkpoint(self) -> None:
         """Best effort: fold the WAL into the main file so deleted pages don't linger there."""
         try:
             with self._write_lock:
@@ -1355,8 +1428,9 @@ class SQLiteStore(MemoryStore):
         with self._tx() as conn:
             for eid, text in summaries.items():
                 cur = conn.execute(
-                    "UPDATE episodes SET text = ?, summarized = 1 WHERE id = ? AND extracted != 0",
-                    (text, int(eid)),
+                    "UPDATE episodes SET text = ?, summarized = 1 WHERE id = ? AND extracted != 0 "
+                    "AND (text != ? OR ? = ?)",  # forgotten since the summary was planned
+                    (text, int(eid), FORGOTTEN, text, FORGOTTEN),
                 )
                 n += cur.rowcount
         return n

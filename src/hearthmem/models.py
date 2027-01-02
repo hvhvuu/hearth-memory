@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal, get_args
@@ -19,6 +20,11 @@ DURABILITIES: tuple[str, ...] = get_args(Durability)
 
 #: Name of the seeded entity that represents the primary user.
 SELF_ENTITY = "user"
+
+#: What a redacted turn says instead of its text.
+FORGOTTEN = "[forgotten]"
+#: How consolidation's summary of an old turn starts.
+SUMMARY_PREFIX = "[summary] "
 
 _TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 _WORD = re.compile(r"\w+", re.UNICODE)
@@ -175,6 +181,27 @@ class RememberResult:
     fact: Fact
     action: Literal["added", "exists", "updated", "retracted"]
     subject_name: str
+
+
+@dataclass(slots=True)
+class ForgetReport:
+    """What a forget did besides deleting the facts. Counts and ids, never text (v0.3.2)."""
+
+    facts: int = 0  # facts deleted
+    #: other logged turns (the user's and replies) redacted because they repeated a fact
+    turns_redacted: int = 0
+    #: facts with too few distinctive words to recognize a restatement safely (D-056)
+    thin: list[int] = field(default_factory=list)
+    #: user turns that share a word with one of those and were left as they are
+    turns_left: int = 0
+
+
+class ForgetResult(list[Fact]):
+    """The facts that were deleted, plus a :class:`ForgetReport`."""
+
+    def __init__(self, facts: Iterable[Fact] = (), report: ForgetReport | None = None) -> None:
+        super().__init__(facts)
+        self.report = report or ForgetReport()
 
 
 @dataclass(slots=True)

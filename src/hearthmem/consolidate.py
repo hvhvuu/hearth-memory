@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .models import Fact, format_ts, parse_ts
+from .models import FORGOTTEN, SUMMARY_PREFIX, Fact, format_ts, parse_ts
 from .text import role_words
 
 if TYPE_CHECKING:
@@ -44,8 +44,6 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 CONSOLIDATION_META_KEY = "consolidation"
-FORGOTTEN = "[forgotten]"
-SUMMARY_PREFIX = "[summary] "
 SUMMARY_MAX_CHARS = 300
 
 #: Names and numbers: what tells "brother lives in Boulder" from "... in Denver".

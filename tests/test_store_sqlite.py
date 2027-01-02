@@ -216,7 +216,7 @@ def test_forget_hard_deletes_everywhere(
         f"user repeated {secret_word}",
     )
 
-    assert store.forget([fid, newer, 999], "user request") == 2
+    assert store.forget([fid, newer, 999], "user request").facts == 2
 
     assert store.get_facts([fid, newer]) == []
     assert store.search_text(secret_word, k=5, current_only=False) == []
@@ -261,8 +261,8 @@ def test_forget_removes_sqlite_vec_row(db_path: Path, embedder: FakeEmbedder) ->
 
 
 def test_forget_nothing(store: SQLiteStore) -> None:
-    assert store.forget([], "x") == 0
-    assert store.forget([4242], "x") == 0
+    assert store.forget([], "x").facts == 0
+    assert store.forget([4242], "x").facts == 0
 
 
 # ---------------------------------------------------------------- entities + graph

@@ -57,5 +57,11 @@ def test_tool_roundtrip(engine: HearthEngine) -> None:
     assert [f["text"] for f in tl["facts"]] == ["The user's dog is named Biscuit."]
 
     gone = call(server, "memory_forget", fact_ids=[r["id"]])
-    assert gone == {"deleted": 1, "ids": [r["id"]]}
+    assert gone == {
+        "deleted": 1,
+        "ids": [r["id"]],
+        "other_turns_redacted": 0,
+        "similar_turns_left": 0,
+        "backups_with_old_text": 0,
+    }
     assert all(h["id"] != r["id"] for h in call(server, "memory_search", query="dog name")["facts"])
