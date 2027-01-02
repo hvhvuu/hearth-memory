@@ -11,7 +11,7 @@ Each ``--code`` ref runs from a temporary git worktree in its own process
 (``HearthEngine``, ``remember``, ``recall``, ``observe_turn``, ``set_llm``,
 ``process_episode``). The dataset is ``REF:PATH`` (read with ``git show``) or a file.
 
-    EXTRACT_EVAL_BASE_URL=http://host:8080/v1 python bench/extract_compare.py \\
+    python bench/extract_compare.py --base-url http://host:8080/v1 \\
         --code v0.3.0 --code HEAD --data HEAD:tests/data/extract_eval.jsonl
 
 ``--request-shape hermes`` sends each request the way Hermes v0.23.2 does in production, through
@@ -28,7 +28,9 @@ each release's own ``HermesPluginLLM`` and a stand-in for ``agent.plugin_llm.Plu
 What it can't mirror: an ``extra_body`` from the owner's custom-provider entry in Hermes's config.
 With no temperature the replies are sampled, so use ``--repeat`` (and ``--rows`` to pick rows).
 
-The endpoint URL is never written to the result. Writes one file (kind ``extract-compare``).
+The endpoint URL is never written to the result. Writes one file (kind ``extract-compare``). A
+``--code`` commit that no branch or tag holds (a prompt that was tried and dropped) has its
+``src/`` diff recorded in the file, so the result still says what was measured.
 """
 
 from __future__ import annotations
@@ -320,6 +322,14 @@ def git(*args: str) -> str:
     ).stdout
 
 
+def unpublished_diff(sha: str) -> str | None:
+    """The commit's ``src/`` diff against its parent when no branch or tag contains it (a variant
+    that was measured and dropped), else None: a reader of the result can't look that one up."""
+    if git("for-each-ref", "--contains", sha, "--format=%(refname)").strip():
+        return None
+    return git("diff", f"{sha}^", sha, "--", "src")
+
+
 def read_dataset(
     spec: str, tmp: Path, only: str | None = None
 ) -> tuple[Path, dict[str, Any], list[dict[str, Any]]]:
@@ -354,6 +364,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--code", action="append", required=True, help="git ref (repeat)")
     ap.add_argument("--data", required=True, help="REF:PATH or a file")
+    ap.add_argument("--base-url", default=os.environ.get("EXTRACT_EVAL_BASE_URL", DEFAULT_BASE_URL))
     ap.add_argument("--model", default=os.environ.get("EXTRACT_EVAL_MODEL", DEFAULT_MODEL))
     ap.add_argument(
         "--request-shape",
@@ -380,7 +391,11 @@ def main() -> int:
             tree = tmp / f"code-{sha[:10]}"
             git("worktree", "add", "--detach", str(tree), sha)
             try:
-                env = {**os.environ, "PYTHONPATH": str(tree / "src")}
+                env = {
+                    **os.environ,
+                    "PYTHONPATH": str(tree / "src"),
+                    "EXTRACT_EVAL_BASE_URL": args.base_url,
+                }
                 for k in range(args.repeat):
                     out = tmp / f"run-{sha[:10]}-{k}.json"
                     t0 = time.perf_counter()
@@ -442,7 +457,11 @@ def main() -> int:
             )
 
     payload = {
-        "code": [{"ref": r["code"], "commit": r["commit"], "hearth": r["hearth"]} for r in firsts],
+        "code": [
+            {"ref": r["code"], "commit": r["commit"], "hearth": r["hearth"]}
+            | ({"diff": diff} if (diff := unpublished_diff(r["commit"])) else {})
+            for r in firsts
+        ],
         "dataset": info,
         "model": args.model,
         "endpoint": "openai-compatible",  # never the URL: it can name a private host
