@@ -17,6 +17,7 @@ classifiers = [
   "License :: OSI Approved :: MIT License",
   "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -50,6 +51,7 @@ hearth = "hearthmem.adapters.hermes:register"
 
 [project.urls]
 Homepage = "https://github.com/hvhvuu/hearth-memory"
+Changelog = "https://github.com/hvhvuu/hearth-memory/blob/main/CHANGELOG.md"
 Issues = "https://github.com/hvhvuu/hearth-memory/issues"
 
 [tool.hatch.version]

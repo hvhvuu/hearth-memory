@@ -58,6 +58,7 @@ CATEGORIES = (
     "memory_question",
     "known",
     "confirmation",
+    "one_off",
 )
 EXPECT = ("fact", "none", "update")
 

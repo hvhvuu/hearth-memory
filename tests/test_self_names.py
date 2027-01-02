@@ -440,3 +440,71 @@ def test_held_warning_only_when_the_held_set_changes(
         assert len(warnings()) == 2
         eng.repair_self_entity()
         assert warnings() == []
+
+
+# ------------------------------------------------------------------ quieter repair (v0.3.2)
+@pytest.mark.parametrize(
+    ("entity", "text", "own"),
+    [
+        ("soundbar", "The user's soundbar is linked to their TV.", True),
+        ("soundbar", "The user's soundbar sits under the TV.", True),
+        ("soundbar", "The user's soundbar's remote is lost.", True),
+        ("Seattle", "The user is from Seattle.", False),
+        ("Seattle", "The user's Seattle apartment is small.", False),
+        ("Seattle", "The user's favorite city is Seattle.", False),
+        ("name", "The user's name is Oskar.", False),
+    ],
+)
+def test_about_possession(entity: str, text: str, own: bool) -> None:
+    from hearthmem.identity import is_about_possession
+
+    assert is_about_possession(text, [entity]) is own
+
+
+def test_possession_filed_under_itself_is_not_held(make: Any) -> None:
+    eng = make()
+    bar = eng.store.upsert_entity("soundbar", "device", ["sound bar"])
+    add(eng, "The user's soundbar is linked to their TV.", bar)
+    add(eng, "The user's sound bar is black.", bar)
+    seattle = eng.store.upsert_entity("Seattle", "place")
+    add(eng, "The user is from Seattle.", seattle)
+    assert [h["name"] for h in eng.repair_self_entity(dry_run=True).held] == ["Seattle"]
+    # only the report changed: the fact is still worded about the user for everyone else
+    assert is_about_user("The user's soundbar is linked to their TV.")
+    # one fact that is about the user puts it back on the list
+    add(eng, "The user likes watching films.", bar)
+    assert {h["name"] for h in eng.repair_self_entity(dry_run=True).held} == {"Seattle", "soundbar"}
+
+
+def test_empty_leftover_is_not_reported_but_kept(make: Any) -> None:
+    eng = make(owner_names=("Oskar",))
+    left = eng.store.upsert_entity("Oskar", "thing")
+    assert eng.repair_self_entity().held == []
+    assert entity_named(eng, "Oskar").id == left
+    # with any fact, even an ended one, it is worth a look again
+    fid = add(eng, "Oskar is a robot vacuum.", left)
+    eng.store.retract(fid, "gone")
+    assert [h["id"] for h in eng.repair_self_entity(dry_run=True).held] == [left]
+
+
+def test_empty_leftover_with_a_relation_is_reported(make: Any) -> None:
+    eng = make(owner_names=("Oskar",))
+    left = eng.store.upsert_entity("Oskar", "thing")
+    eng.store.upsert_relation(eng.self_entity_id(), "owns", left)
+    assert [h["id"] for h in eng.repair_self_entity(dry_run=True).held] == [left]
+
+
+def test_live_shaped_database_holds_nothing(make: Any, caplog: pytest.LogCaptureFixture) -> None:
+    """The shape of the live install: facts about the user, a possession with its own fact, and
+    an empty entity left over under the user's name."""
+    eng = make(owner_names=("Oskar",))
+    for text in ("The user's name is Oskar.", "The user is from Tallinn.", "The user rows."):
+        eng.remember(text, decide=False)
+    bar = eng.store.upsert_entity("soundbar", "device")
+    add(eng, "The user's soundbar is linked to their TV.", bar)
+    eng.store.upsert_relation(bar, "linked_to", eng.store.upsert_entity("TV", "device"))
+    eng.store.upsert_entity("Oskar", "thing")
+    with caplog.at_level(logging.INFO, logger="hearthmem.engine"):
+        report = eng.repair_self_entity()
+    assert report.held == [] and not report.changed and report.backup is None
+    assert "left alone" not in caplog.text

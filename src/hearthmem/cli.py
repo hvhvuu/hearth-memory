@@ -16,11 +16,12 @@ from pathlib import Path
 from typing import Any
 
 from ._version import __version__
+from .backups import delete_backup, list_backups
 from .config import Config
 from .embed import FastEmbedEmbedder, model_cache_status
 from .engine import HearthEngine
 from .errors import HearthError, ModelMismatchError
-from .models import ENTITY_TYPES, FACT_KINDS, Fact, norm_name
+from .models import ENTITY_TYPES, FACT_KINDS, Fact, ForgetReport, norm_name
 from .status import read_status
 from .status import summarize as summarize_status
 from .store.sqlite import SQLiteStore
@@ -283,6 +284,8 @@ def cmd_forget(args: argparse.Namespace) -> int:
             missing = set(args.ids) - {f.id for f in deleted}
             for i in sorted(missing):
                 print(f"no fact #{i}")
+            if deleted:
+                _print_forget_notes(deleted.report, len(list_backups(eng.config.resolved_db_path)))
             return 0 if deleted else 1
         # A query only previews. Deleting always takes explicit ids (D-020).
         matches = eng.forget_candidates(args.query)
@@ -293,6 +296,46 @@ def cmd_forget(args: argparse.Namespace) -> int:
             print(f"#{f.id}: {f.text}")
         ids = " ".join(f"--id {f.id}" for f in matches)
         print(f"\nnothing deleted. To delete, pass the ids: hearth forget {ids}")
+    return 0
+
+
+def _print_forget_notes(report: ForgetReport, backups: int) -> None:
+    """What else a forget touched, and what it couldn't. Counts and ids only, never text."""
+    if report.turns_redacted:
+        print(f"also redacted {report.turns_redacted} other logged turn(s) that repeated it")
+    if report.thin:
+        ids = ", ".join(f"#{i}" for i in report.thin)
+        left = (
+            f"; {report.turns_left} other turn(s) of yours share a word with it and were left alone"
+            if report.turns_left
+            else ""
+        )
+        print(f"{ids}: too few distinctive words to recognize every time you said it{left}")
+    if backups:
+        print(f"{backups} backup file(s) still hold the old text; see: hearth backups")
+
+
+def cmd_backups(args: argparse.Namespace) -> int:
+    """List the database's backup files, or delete one by its exact name (v0.3.2, D-057)."""
+    db = _config(args).resolved_db_path
+    if args.delete:
+        gone = delete_backup(db, args.delete)
+        print(f"deleted {gone.name} ({gone.size / 1e6:.1f} MB)")
+        return 0
+    found = list_backups(db)
+    if args.json:
+        _print_json(
+            [{"name": b.name, "created": b.created.isoformat(), "bytes": b.size} for b in found]
+        )
+        return 0
+    if not found:
+        print(f"no backups of {db}")
+        return 0
+    for b in found:
+        print(f"{b.name}  {b.created:%Y-%m-%d %H:%M} UTC  {b.size / 1e6:.1f} MB")
+    print(
+        "to delete one: hearth backups --delete NAME (it can't be used for a rollback after that)"
+    )
     return 0
 
 
@@ -653,6 +696,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--id", dest="ids", type=int, action="append", help="fact id to delete (repeatable)"
     )
     s.set_defaults(func=cmd_forget)
+
+    s = sub.add_parser(
+        "backups", help="list the database's backup files, which still hold forgotten text"
+    )
+    s.add_argument("--delete", metavar="NAME", help="delete this backup (exact name from the list)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_backups)
 
     s = sub.add_parser("stats", help="counts, size and backend")
     s.add_argument("--json", action="store_true")

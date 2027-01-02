@@ -19,6 +19,10 @@ class ModelMismatchError(StoreError):
     """The database was built with a different embedding model or dimension."""
 
 
+class TurnForgottenError(StoreError):
+    """A fact can't be stored from a turn the user has since asked to forget."""
+
+
 class LLMError(HearthError):
     """An LLM call failed (transport, HTTP status, or an unusable reply after one retry)."""
 

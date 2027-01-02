@@ -19,6 +19,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.11", "3.12", "3.14"]  # 3.14 is what Hermes runs (D-040)
+        include:
+          - os: macos-latest  # one job: development happens on a Mac (v0.3.2)
+            python: "3.12"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

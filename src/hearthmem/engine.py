@@ -36,6 +36,7 @@ from .models import (
     Entity,
     Fact,
     FactKind,
+    ForgetResult,
     RecallResult,
     RememberResult,
     ScoredFact,
@@ -680,8 +681,9 @@ class HearthEngine:
         """
         return [sf.fact for sf in self.search(query, limit=limit)]
 
-    def forget(self, fact_ids: Sequence[int], *, reason: str = "user request") -> list[Fact]:
-        """Hard-delete exactly ``fact_ids`` (HANDOFF §10.5). Returns the facts that were deleted.
+    def forget(self, fact_ids: Sequence[int], *, reason: str = "user request") -> ForgetResult:
+        """Hard-delete exactly ``fact_ids`` (HANDOFF §10.5), and redact every logged turn that
+        carries them (D-056). Returns the facts that were deleted; ``.report`` counts the turns.
 
         There is deliberately no query-based delete: matching is fuzzy, and a hard delete must
         only ever act on ids the user has confirmed.
@@ -690,16 +692,18 @@ class HearthEngine:
             raise HearthError("forget takes fact ids; use forget_candidates(query) to find them")
         targets = self.store.get_facts([int(i) for i in fact_ids])
         ids = [f.id for f in targets if f.id is not None]
+        result = ForgetResult(targets)
         if ids:
-            self.store.forget(ids, reason)
+            result.report = self.store.forget(ids, reason, self.self_names())
             self._self_names = None  # a name taught only by a forgotten fact is gone
             self.rebuild_profile()
+            self.store.checkpoint()  # the old profile text was in the file until now
             if self.config.obsidian_vault is not None:
                 # the vault is a copy: re-export so the forgotten text leaves it too (D-051)
                 from .obsidian import export_if_configured
 
                 self.writer.submit(lambda: export_if_configured(self))
-        return targets
+        return result
 
     # ------------------------------------------------------------------ consolidation
     def consolidate(

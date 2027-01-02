@@ -20,10 +20,19 @@ from pydantic import BaseModel, Field, field_validator
 
 from .consolidate import key_tokens, subject_names
 from .embed import Vector
-from .errors import HearthError, LLMError
+from .errors import HearthError, LLMError, TurnForgottenError
 from .identity import is_about_user, restated_by, to_user_subject
 from .llm import LLMClient
-from .models import ENTITY_TYPES, FACT_KINDS, SELF_ENTITY, Fact, format_ts, parse_ts
+from .models import (
+    ENTITY_TYPES,
+    FACT_KINDS,
+    FORGOTTEN,
+    SELF_ENTITY,
+    SUMMARY_PREFIX,
+    Fact,
+    format_ts,
+    parse_ts,
+)
 from .scrub import scrub
 from .text import WakePhrases, strip_injected_memory
 
@@ -676,6 +685,9 @@ class Extractor:
         """Never raises: failures are logged and leave the episode pending for a later pass."""
         try:
             return self._process(episode_id)
+        except TurnForgottenError:
+            log.info("episode %d was forgotten during extraction; nothing stored", episode_id)
+            return ExtractionOutcome(episode_id, "done", "forgotten")
         except LLMError as exc:
             log.warning("extraction for episode %d failed, will retry later: %s", episode_id, exc)
             return ExtractionOutcome(episode_id, "failed", str(exc))
@@ -704,7 +716,7 @@ class Extractor:
                 if e.id == episode_id - 1
                 and e.role == "assistant"
                 and e.session_id == user.session_id
-                and not e.text.startswith(("[forgotten]", "[summary]"))
+                and not e.text.startswith((FORGOTTEN, SUMMARY_PREFIX))
             ),
             None,
         )
@@ -757,6 +769,10 @@ class Extractor:
             out.reason = "nothing to extract"
             return out
 
+        # The user may have forgotten this turn while the model was reading it. The store checks
+        # again inside each write; checking here keeps its entities from being created too.
+        if any(e.text == FORGOTTEN for e in store.get_episodes([episode_id])):
+            raise TurnForgottenError(f"episode {episode_id} was forgotten")
         return self.commit_candidates(
             candidates,
             source_episode=episode_id,
@@ -987,7 +1003,7 @@ _PROFILE_KINDS = frozenset({"attribute", "preference", "instruction"})
 
 def _cos(a: Vector, b: Vector) -> float:
     x, y = np.asarray(a, dtype=np.float32), np.asarray(b, dtype=np.float32)
-    return float(x @ y / max(float(np.linalg.norm(x) * np.linalg.norm(y)), 1e-9))
+    return float(x @ y) / max(float(np.linalg.norm(x)) * float(np.linalg.norm(y)), 1e-9)
 
 
 def _stype(c: ExtractedFact) -> str | None:

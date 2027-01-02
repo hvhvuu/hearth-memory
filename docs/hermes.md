@@ -100,7 +100,7 @@ model:
 - **Give llama-server two slots.** Start it with `-np 2`, and a `-c` big enough that each slot keeps Hermes's 64k minimum (`-c 131072`). Hearth's extraction is a background `json_schema` call that can arrive while the server is still speaking the reply to the next turn. Hermes's own docs warn that a single-slot llama.cpp server receiving a `json_schema` request mid-reply can answer the *reply* with that JSON; Hermes delays its own title calls for this reason. Hearth hasn't reproduced this, but a second slot rules it out and keeps extraction from queueing ahead of a reply.
 - **Or keep extraction off the main slot entirely:** route the `hearth_extraction` auxiliary task elsewhere, or set `llm_base_url` / `llm_model` / `"llm_mode": "openai_compat"` in `hearth.json` to call a second server directly.
 - **`--jinja`** is needed for Hermes's tool calls; Hearth's extraction doesn't need it.
-- **Quality:** the extraction eval was run against Qwen3.5-9B on llama.cpp in JSON mode through the `openai_compat` path (decisions D-046): store precision 1.00 and recall 0.96 on 43 turns, a median 0.86 s of model time per turn sent (`bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json`). With v0.3.1's 49 prompt-level turns (memory recitals, question-only turns and a bare "yes" added), precision and recall are both 1.00 (`bench/results/extract-eval-qwen3.5-9b-v2-20261215-130454.json`). Through Hermes the request is shaped differently: Hearth's prompt goes in the user message and the format is `json_schema`. Since v0.3.1 Hearth asks for temperature 0 there too; without it the server's sampling applied. In that shape v0.3.1 gets 64 of 65 end-to-end turns right in each of 3 runs, against 61 without a temperature and 65 in the evals' shape (`bench/results/extract-compare-qwen3.5-9b-hermes-20261215-204102.json`, D-055). Hearth tolerates a leading `<think>` block either way.
+- **Quality:** the extraction eval was run against Qwen3.5-9B on llama.cpp in JSON mode through the `openai_compat` path (decisions D-046): store precision 1.00 and recall 0.96 on 43 turns, a median 0.86 s of model time per turn sent (`bench/results/extract-eval-qwen3.5-9b-v2-20261214-192325.json`). With v0.3.1's 49 prompt-level turns (memory recitals, question-only turns and a bare "yes" added), precision and recall are both 1.00 (`bench/results/extract-eval-qwen3.5-9b-v2-20261215-130454.json`). Through Hermes the request is shaped differently: Hearth's prompt goes in the user message and the format is `json_schema`. Since v0.3.1 Hearth asks for temperature 0 there too; without it the server's sampling applied. In that shape v0.3.1 gets 64 of 65 end-to-end turns right in each of 3 runs, against 61 without a temperature and 65 in the evals' shape (`bench/results/extract-compare-qwen3.5-9b-hermes-20261215-204102.json`, D-055). **Known gap:** in that shape Qwen3.5-9B stores only 4 of 10 standing instructions ("never spell out web addresses", `bench/results/extract-compare-qwen3.5-9b-hermes-20270101-202641.json`, D-059). For a rule that matters, check `hearth facts` and add it with `hearth remember "..." --kind instruction`. Hearth tolerates a leading `<think>` block either way.
 
 ## Looking at and maintaining memory
 
@@ -115,6 +115,7 @@ hearth --data-dir <hermes_home>/hearth report               # counts and timings
 hearth --data-dir <hermes_home>/hearth repair --dry-run     # entities that are really you, and what would merge
 hearth --data-dir <hermes_home>/hearth names                # the names that mean you, and where each came from
 hearth --data-dir <hermes_home>/hearth names --remove Ish   # stop treating a learned name as you
+hearth --data-dir <hermes_home>/hearth backups              # backup files, which still hold forgotten text
 ```
 
 - **Nightly consolidation** runs inside Hermes, on the first activity after 03:00 local time, at most once a day. It:
@@ -129,6 +130,31 @@ hearth --data-dir <hermes_home>/hearth names --remove Ish   # stop treating a le
   - Set `"obsidian_vault": "<vault_dir>"` in `hearth.json` to re-export after every nightly run and after every `forget`, so forgotten facts leave the vault too.
 - **`hearth report`** summarizes the last 30 days (`--days N`): how many turns were logged, gated and extracted; facts by kind; the prefetch gate's skip rate; facts injected per turn; recall and extraction latency p50/p95; and extraction failures. It holds counts and timings only, never fact text, names or paths. `--out FILE` writes it as a result file. The timings come from a local table in `memory.db` that is pruned with old turns; nothing is sent anywhere. Read it from the machine running Hermes while Hermes runs: the database is in WAL mode, so reading alongside it is safe.
 - **Graph recall:** "where does my sister live" can now find a fact stored about your sister (Priya) through the relationship fact that links you to her. Turn it off with `"graph_hop": false`.
+
+## What forget covers
+
+`hearth forget --id N` and the `memory_forget` tool permanently delete the fact and its text from Hearth's database:
+
+- the fact, its search terms, its vector and its links, and its text in the audit log;
+- a person, pet or place that Hearth knew only from that fact;
+- the conversation turn the fact came from, and the reply to it;
+- since v0.3.2, **other logged turns that repeat the fact**: a reply that recited it, you saying it again, and the one-line summary of an old turn. A turn still waiting for extraction is taken out of the queue, so it can't bring the fact back.
+
+Redacted turns read `[forgotten]`. The command prints how many other turns it redacted, never their text.
+
+**How turns are matched.** By rules on the words, with no model call:
+
+- Your own turns are redacted when they make the same statement ("I'm from Lisbon" for "The user is from Lisbon."), or contain every distinctive word of the fact: names, numbers and content words.
+- Replies and summaries are redacted more readily: every name in the fact is enough.
+- A fact with fewer than two distinctive words ("The user is from Lisbon.") is too short to go by words alone. Forget then redacts only the same statement in your turns, says so, and counts your other turns that share the word.
+
+**What it doesn't cover:**
+
+- **Loose paraphrases.** "I grew up by the Tagus" isn't recognized as being from Lisbon.
+- **Older versions of a fact.** Each version replaced by an update or a merge is its own fact. List them with `hearth facts --all` and forget them by id too.
+- **Facts forgotten before v0.3.2.** Replies that recited them stay until the nightly run removes old turns (`episode_retention_days`, 30 by default).
+- **Backup files** (`memory.db.bak-...`). They are the way back from an upgrade or a repair, so nothing deletes them for you. Forget says how many there are. `hearth backups` lists them, and `hearth backups --delete NAME` deletes one by its exact name.
+- **Anything outside Hearth's database:** Hermes's own chat history, `USER.md` / `MEMORY.md`, its logs, and the backups Hermes makes of Hearth's database. An Obsidian vault set in `obsidian_vault` is re-exported after a forget.
 
 ## Running the `hearth` command against Hermes's data
 
@@ -178,6 +204,23 @@ The same two lines also go to Hermes's logs through the `hermes_plugins.hearth` 
 If `logging.level` in `config.yaml` is above INFO, only the failures appear.
 
 After a few voice turns, `hearth --data-dir <hermes_home>/hearth extract --show` lists turns still pending, and `stats` shows `facts_current` growing.
+
+## Upgrading to v0.3.2
+
+v0.3.2 doesn't change the database schema, and it makes no backup of its own. Update the plugin first, then the `hearth` command.
+
+1. **The plugin.** Stop the gateway, install pinned to the release's commit, then start the gateway:
+   ```bash
+   hermes plugins install hvhvuu/hearth-memory --force --ref <v0.3.2 full commit SHA> --yes-deps
+   ```
+2. **The command line,** in the separate environment you run `hearth` from:
+   ```bash
+   pip install --upgrade "hearthmem==0.3.2"
+   ```
+3. **Check:** `hearth --version`, `hearth --data-dir <hermes_home>/hearth doctor`, and `hearth --data-dir <hermes_home>/hearth repair --dry-run`. A device that holds only its own facts, or an empty entry with your name, is no longer listed as held.
+4. `hearth --data-dir <hermes_home>/hearth backups` lists the backups made by earlier upgrades. Delete the ones you no longer need for a rollback.
+
+**Rollback to v0.3.1:** reinstall it, the plugin with `--ref 30f59895244ae7d17f28091ffc2d6491afc784e9` and the command line with `pip install "hearthmem==0.3.1"`. It opens the same database, so there is nothing to restore. Turns that v0.3.2 redacted stay redacted.
 
 ## Upgrading to v0.3.1
 

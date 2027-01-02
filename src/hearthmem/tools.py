@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from .backups import list_backups
 from .engine import HearthEngine
 from .errors import HearthError
 from .models import Fact
@@ -113,7 +114,12 @@ def call_tool(engine: HearthEngine, name: str, args: Mapping[str, Any]) -> dict[
         if name == "memory_forget":
             ids = [int(i) for i in args["fact_ids"]]
             deleted = engine.forget(ids, reason=f"{name} tool")
-            return {"deleted": len(deleted), "ids": [f.id for f in deleted]}
+            out: dict[str, Any] = {"deleted": len(deleted), "ids": [f.id for f in deleted]}
+            if deleted:
+                out["other_turns_redacted"] = deleted.report.turns_redacted
+                out["similar_turns_left"] = deleted.report.turns_left
+                out["backups_with_old_text"] = len(list_backups(engine.config.resolved_db_path))
+            return out
         if name == "memory_remember":
             res = engine.remember(str(args["text"]), subject=str(args.get("subject") or "user"))
             return {"action": res.action, "subject": res.subject_name, **fact_dict(res.fact)}
