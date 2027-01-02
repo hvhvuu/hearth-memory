@@ -987,7 +987,7 @@ _PROFILE_KINDS = frozenset({"attribute", "preference", "instruction"})
 
 def _cos(a: Vector, b: Vector) -> float:
     x, y = np.asarray(a, dtype=np.float32), np.asarray(b, dtype=np.float32)
-    return float(x @ y / max(float(np.linalg.norm(x) * np.linalg.norm(y)), 1e-9))
+    return float(x @ y) / max(float(np.linalg.norm(x)) * float(np.linalg.norm(y)), 1e-9)
 
 
 def _stype(c: ExtractedFact) -> str | None:
