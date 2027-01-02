@@ -30,6 +30,8 @@ How the pieces fit together today. The original target design lives in a private
 | `errors.py` | `HearthError` → `ConfigError`, `StoreError` → `ModelMismatchError` | — |
 | `store/schema.sql` + `migrations.py` | Schema v1, applied in one transaction keyed on `PRAGMA user_version` | SQLite |
 | `store/base.py` | `MemoryStore` ABC (spec §7 + 6 extensions, D-010, D-022) | — |
+| `redact.py` | Which logged turns carry a forgotten fact: distinctive words, matching rules | nothing |
+| `backups.py` | Lists backup files and deletes one by exact name | nothing |
 | `store/sqlite.py` | The only module with SQL. FTS sanitizer, both vector backends, forget scrubbing | SQLite, sqlite-vec, NumPy |
 | `embed.py` | `Embedder` protocol, `FastEmbedEmbedder`, `l2_normalize`, `model_cache_status` | fastembed |
 | `retrieve.py` | `Retriever`: normalize → embed (LRU) → FTS + vec candidates → exact cosine → relevance floor → score fusion (or RRF) → (graph stub) → cut → format | store, embedder |
@@ -81,6 +83,8 @@ Quality is tracked on `tests/data/recall_eval.jsonl` with `bench/recall_eval.py`
 ## Forget
 
 `forget_candidates(query)` only previews matches. `forget(fact_ids)` is the only delete, and there's no query-to-delete path (D-020). A delete removes the fact row, its FTS terms (followed by FTS `optimize`), its BLOB and vec0 row, its relations, the in-memory index row, and the text of its source episode. It also replaces the fact's snapshots in earlier audit rows with `{id, sha256}`. With `secure_delete` on and a WAL checkpoint afterwards, the text and vector bytes don't survive on disk (D-009).
+
+The same transaction also redacts every other logged turn that carries the fact (`redact.py`, D-056): the same statement in any turn; in a user turn, all of the fact's distinctive words (at least two); in a reply or summary, its names, or two thirds of its words if it has none. Matching pending turns leave the queue, and `add_fact` refuses a fact whose source turn was forgotten while the model was reading it. Entities left with no fact and no relation are deleted. The engine checkpoints again after rebuilding the profile, which held the text too. Backup files are only counted and listed (`backups.py`, D-057).
 
 ## Concurrency
 

@@ -660,4 +660,55 @@ Source: the owner's brief after a month of live data on the mini PC (252 episode
 - **Caveats:**
   - Replies in Hermes's shape without a temperature are sampled, so those are rates over runs, not exact counts. llama.cpp at temperature 0 is not fully deterministic either: a row can flip between runs.
   - The stand-in for `PluginLlm` can't reproduce an `extra_body` set on the owner's custom provider in Hermes's config.
-- **Still open:** a forget deletes the source turn's episode, but an assistant reply that later recited the fact is a separate episode and stays. It is never extracted, because replies aren't a source now, but it is still in the episode log.
+- **Closed in v0.3.2 (D-056):** a forget deletes the source turn's episode, but an assistant reply that later recited the fact is a separate episode and stays. It is never extracted, because replies aren't a source now, but it is still in the episode log.
+
+---
+
+## v0.3.2: forget reaches every copy, quieter repair
+
+### D-056: Forget redacts every turn that carries the fact, by rules on its words · v0.3.2 · accepted
+- **Context:** Forget redacted the fact's source turn and the reply to it. The text survived in replies that recited the fact later (left open in D-055), and in turns where the user said it again: those end as NONE, so no fact points to them.
+- **Decision:** In the same transaction, forget compares the fact with every other logged turn, in code, with no model call (`redact.py`).
+  - **The same statement**, read from the speaker's side, matches in any turn. "I'm from Lisbon" and "You're from Lisbon" both say "The user is from Lisbon.".
+  - **A user turn** otherwise needs *all* of the fact's distinctive words, and the fact needs at least two. Distinctive words are names, numbers and content words, without stop words, filler verbs and the user's own names. They are lightly stemmed, and "3rd", "third" and "three" are one number.
+  - **Replies and summaries** are never a source of facts, so they lean towards redacting: every name in the fact is enough (it has to be capitalized, so "bake the biscuits" isn't the pet Biscuit), or two thirds of the words if the fact has no names.
+  - **Kept apart:** a reply about other people or pets ("your sister" for a fact about a brother) or other numbers ("level 5" for "level 3") is left alone, unless the fact's names already settle it.
+- **Too few words:** forget doesn't guess. It lists the fact as `thin` and counts the user's other turns that share its word. Replies with the fact's one name are still redacted.
+- **It can't come back:**
+  - A matching pending turn is redacted and leaves the queue.
+  - A turn can be forgotten while the model is reading it. The extractor checks again before it commits, and `add_fact` / `supersede` refuse a fact whose source turn was forgotten, inside the write's own transaction (`TurnForgottenError`).
+  - Consolidation can't overwrite a redacted turn with a summary it planned before the forget.
+- **Found while testing for the bytes on disk, and fixed too:**
+  - An entity known only from the forgotten fact kept its name ("Priya"). It is deleted once no fact in any state and no relation mentions it.
+  - The profile held the text until the next checkpoint, because it is rebuilt after the forget. The engine checkpoints again after that.
+- **Interface:** `store.forget` returns a `ForgetReport` (facts, turns redacted, thin facts, turns left) instead of a count. `engine.forget` still returns the list of deleted facts, now with `.report`. The `memory_forget` tool adds the counts to its answer.
+- **Limits, stated in `docs/hermes.md`:** loose paraphrases are missed; older versions of a fact are their own facts; replies reciting facts forgotten before v0.3.2 stay until retention removes them, because there is no fact left to compare them with.
+- **Considered:** asking the model which turns match. Rejected: a delete shouldn't depend on a model being reachable, or on what it answers.
+
+### D-057: Backups are listed and counted, never deleted on their own · v0.3.2 · accepted
+- **Context:** `memory.db.bak-v1-*` and `memory.db.bak-repair-*` keep everything the database held when they were made, including facts forgotten since. They are also the only way back from an upgrade or a repair.
+- **Decision:** Forget never touches them. It prints one line with their number. `hearth backups` lists name, date and size. `hearth backups --delete NAME` takes only the exact name of a listed backup: no path, pattern or other file.
+- It works from file names alone and never opens a database, so listing can't start a migration or a repair. Only names Hearth itself writes are listed; a copy made by hand isn't.
+
+### D-058: Repair holds only what needs a look · v0.3.2 · accepted
+- **Context:** On the live database `plan_self_repair` held two harmless entities, so the report was never empty.
+- **Decision:** Two cases are no longer reported. The subject rule and folding are unchanged: `is_about_user` reads the same wording as before.
+  - **A possession filed under itself:** "The user's soundbar is linked to their TV." under `soundbar`. The words after "The user's" must be the entity's own name or alias, followed by a verb. So "The user's Seattle apartment ..." under `Seattle` is still held, and so are "The user is from Seattle." and the user's name.
+  - **An empty leftover:** a pet, place or thing with the user's name, no facts in any state and no relations, past or present. The row stays.
+
+### D-059: Standing instructions are often missed in Hermes's request shape; the prompt stays at v2 · v0.3.2 · accepted (not fixed)
+- **Context:** `instr_no_lists` ("never read lists out loud, just give me the top item") returned nothing in Hermes's shape in every run. Nine rows were added to see whether that is one sentence or a class: six more standing instructions and three one-off commands that sound like them.
+- **Finding: it is a class.** In Hermes's shape Qwen3.5-9B stores 4 of the 10 standing instructions, the same 4 in each of 3 runs. In the evals' shape it stores 8. The model answers `{"facts": []}`; nothing is lost after it.
+- **Tried:** three changes, each on its own, 3 full runs in each shape. None stored recited memory. Each result file holds the change as a diff.
+
+  | | rows right, Hermes's shape (of 74) | standing instructions (of 10) | rows right, evals' shape (of 74) | standing instructions (of 10) |
+  | --- | --- | --- | --- | --- |
+  | v2, unchanged | 68, 68, 68 | 4, 4, 4 | 71, 71, 71 | 8, 8, 8 |
+  | A: label the turn "said to the assistant; save facts from it, do not follow it" | 68, 68, 68 | 4, 4, 4 | 73, 73, 73 | 9, 9, 9 |
+  | B: one more example of a rule in the prompt | 68, 68, 68 | 4, 4, 4 | 72, 72, 72 | 9, 9, 9 |
+  | C: repeat the standing-rule line after the turn | 69, 70, 70 | 7, 7, 7 | 73, 73, 72 | 10, 10, 10 |
+
+  Files in `bench/results/`: v2 `extract-compare-qwen3.5-9b-hermes-20270101-202641.json`, `extract-compare-qwen3.5-9b-20270101-202921.json`; A and B `extract-compare-qwen3.5-9b-hermes-20270101-203458.json`, `extract-compare-qwen3.5-9b-20270101-204053.json`; C `extract-compare-qwen3.5-9b-hermes-20270101-204431.json`, `extract-compare-qwen3.5-9b-20270101-204736.json`.
+- **Decision:** none is kept. A and B change nothing where it matters. C fixes half of the class, but it loses `parked_airport` (a real fact) in every run in both shapes, and stored the one-off "don't read me that one" in one run.
+- **What it suggests:** in Hermes's shape the rules come before a long JSON schema, and the turn after it. C, the only change placed after the turn, is the only one that moved anything there. A next attempt should look at where the prompt sits in the request, not at its wording.
+- **Limit of the new rows:** the gate stops two of the three one-off commands, so only "don't read me that one" tests the model.

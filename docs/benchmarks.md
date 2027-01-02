@@ -120,10 +120,11 @@ There are two views:
 - `llm`: the prompt alone, every turn sent to the model;
 - `pipeline`: what Hearth would store. The write gate runs first, then the model, then the filters for device actions and for facts taken from the assistant's words. The README uses `pipeline`.
 
-**Data:** [`tests/data/extract_eval.jsonl`](../tests/data/extract_eval.jsonl), 65 synthetic turns (43 until v0.3.0):
+**Data:** [`tests/data/extract_eval.jsonl`](../tests/data/extract_eval.jsonl), 74 synthetic turns (43 until v0.3.0, 65 in v0.3.1):
 - durable facts and temporary facts;
 - standing instructions and retractions;
 - device commands, questions, small talk;
+- since v0.3.2, more standing instructions, and one-off commands that sound like them ("don't read me that one");
 - ambient speech, such as a TV in the background;
 - since v0.3.1 (D-055):
   - the assistant reciting memory back, as the reply, as the earlier message, or as a pasted `<memory-context>` block, including spoken, second-person recitals like the live one ("Sure! You're Ishaan, a senior studying computer science at CU Boulder...");
@@ -136,7 +137,7 @@ A row can carry:
 - `forbid`: a pattern no stored fact may match;
 - `known`: facts already stored.
 
-`expect` can be `update`. The 16 rows with `known` facts need a store and the decision step, so `bench/extract_eval.py` scores the other 49 and `bench/extract_compare.py` scores all 65.
+`expect` can be `update`. The 16 rows with `known` facts need a store and the decision step, so `bench/extract_eval.py` scores the other 58 and `bench/extract_compare.py` scores all 74.
 
 Only the prompt and these turns are sent to the endpoint.
 
@@ -188,6 +189,7 @@ Results, Qwen3.5-9B (D-055):
 - On the 15 recital and question turns, 10 runs each (`extract-compare-qwen3.5-9b-hermes-20261215-130208.json`), v0.3.0 stored recited memory in 3 to 6 rows of every run, mostly filed under a new "Ishaan" entity: the live bug. v0.3.1 stored none.
 - On all 65 turns, 3 runs each (`extract-compare-qwen3.5-9b-hermes-20261215-125431.json`), v0.3.1 got 61 right in every run, against 65 in the evals' own shape (`extract-compare-qwen3.5-9b-20261215-130416.json`). The misses are real facts not stored, and v0.3.0 has the same kind: Hermes's request costs some quality whatever the release.
 - With v0.3.1 sending temperature 0 through Hermes (`extract-compare-qwen3.5-9b-hermes-20261215-204102.json`, `-204920.json`): 64 of 65 right in each of 3 runs, and all 15 recital and question turns right in all 10 runs. The one miss left, `instr_no_lists`, passes in the evals' shape.
+- On v0.3.2's 74 turns, same prompt, 3 runs each: 68 right in Hermes's shape (`extract-compare-qwen3.5-9b-hermes-20270101-202641.json`) and 71 in the evals' shape (`extract-compare-qwen3.5-9b-20270101-202921.json`). All 6 misses in Hermes's shape are standing instructions. The prompt changes tried against that are in D-059.
 
 ```bash
 EXTRACT_EVAL_BASE_URL=http://<llama.cpp host>:8080/v1 python bench/extract_compare.py \

@@ -2,6 +2,35 @@
 
 One entry per release. Numbers come from committed files under [`bench/results/`](bench/results/) (see [docs/benchmarks.md](docs/benchmarks.md)); design decisions are in [docs/decisions.md](docs/decisions.md).
 
+## v0.3.2 (unreleased)
+
+Forget now reaches every copy of the text in the database, `hearth repair` stops reporting harmless entries, and the README's links work on PyPI. No schema change, so v0.3.1 can still open the database.
+
+**Forget**
+- Forget also redacts other logged turns that repeat the fact: replies that recited it, turns where you said it again, and summaries of old turns. Before, only the turn the fact came from and the reply to it were redacted (D-056).
+- Turns are matched by rules on the words, with no model call: strictly for your own turns, more readily for replies. A fact with too few distinctive words is reported instead of guessed at.
+- A restatement still waiting for extraction can't bring the fact back, even if the model is already reading it.
+- A person, pet or place known only from the forgotten facts is deleted too, and the old profile text no longer stays on disk until the next write.
+- The command and the `memory_forget` tool say how many other turns were redacted, never their text.
+
+**Backups**
+- `hearth forget` says how many backup files still hold the old text. It never deletes them: they are the way back from an upgrade.
+- New: `hearth backups` lists them, and `hearth backups --delete NAME` deletes one by its exact name (D-057).
+
+**Repair**
+- A possession filed under itself ("The user's soundbar ..." under `soundbar`) and an empty entry left over under your name are no longer reported as held (D-058).
+
+**Extraction**
+- The prompt is unchanged. Nine new eval turns show that Qwen3.5-9B, asked the way Hermes asks, misses many standing instructions ("never spell out web addresses"): it stores 4 of 10 (`bench/results/extract-compare-qwen3.5-9b-hermes-20270101-202641.json`). Three prompt changes were measured and none was good enough to keep (D-059).
+- `bench/extract_compare.py` takes `--base-url`.
+
+**Packaging**
+- README links are absolute, so they work on the PyPI page. A test fails on any new relative link, and on a link to a file that doesn't exist.
+- Badges, a `Changelog` link on PyPI, and a quick start that begins with `pip install hearthmem`.
+- macOS is supported and has its own CI job (Python 3.12).
+
+**Python API:** `MemoryStore.forget` returns a `ForgetReport` instead of a count. `HearthEngine.forget` still returns the deleted facts, with the counts in `.report`.
+
 ## v0.3.1 (2026-12-22)
 
 Fixes a v0.3.0 bug seen on the first night live: asking "can you tell me something about myself" twice stored Jarvis's answer, recited from memory, as four new facts. They were filed under a new "Ishaan" entity, duplicated facts about the user, and nightly dedupe refused to merge them (D-055). No schema change, so v0.3.0 can still open the database.
