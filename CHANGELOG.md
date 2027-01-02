@@ -2,7 +2,7 @@
 
 One entry per release. Numbers come from committed files under [`bench/results/`](bench/results/) (see [docs/benchmarks.md](docs/benchmarks.md)); design decisions are in [docs/decisions.md](docs/decisions.md).
 
-## v0.3.2 (unreleased)
+## v0.3.2 (2027-01-01)
 
 Forget now reaches every copy of the text in the database, `hearth repair` stops reporting harmless entries, and the README's links work on PyPI. No schema change, so v0.3.1 can still open the database.
 
